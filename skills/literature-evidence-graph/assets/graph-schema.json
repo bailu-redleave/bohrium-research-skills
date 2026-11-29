@@ -1,0 +1,313 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/literature-evidence-graph.schema.json",
+  "title": "Literature evidence graph exchange format",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "case_id",
+    "topic",
+    "sources",
+    "nodes",
+    "edges",
+    "alignments",
+    "conflicts",
+    "uncertainties",
+    "change_log"
+  ],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "case_id": {"type": "string", "minLength": 1},
+    "topic": {"type": "string", "minLength": 1},
+    "sources": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/source"}
+    },
+    "nodes": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/node"}
+    },
+    "edges": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/edge"}
+    },
+    "alignments": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/alignment"}
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/conflict"}
+    },
+    "uncertainties": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/uncertainty"}
+    },
+    "change_log": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/changeRecord"}
+    },
+    "metadata": {"type": "object"}
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "source": {
+      "type": "object",
+      "required": ["source_id", "title", "material_path"],
+      "properties": {
+        "source_id": {"type": "string", "minLength": 1},
+        "doi": {"type": ["string", "null"]},
+        "title": {"type": "string", "minLength": 1},
+        "authors": {"type": "array", "items": {"type": "string"}},
+        "material_path": {"type": "string", "minLength": 1},
+        "sha256": {"type": ["string", "null"]},
+        "license": {"type": ["string", "null"]},
+        "paragraph_count": {"type": "integer", "minimum": 0}
+      },
+      "additionalProperties": true
+    },
+    "evidence": {
+      "type": "object",
+      "required": ["source_id", "paragraph_id", "quote", "strength"],
+      "properties": {
+        "source_id": {"type": "string", "minLength": 1},
+        "paragraph_id": {"type": "string", "minLength": 1},
+        "section": {"type": ["string", "null"]},
+        "quote": {"type": "string", "minLength": 1},
+        "strength": {"enum": ["direct", "secondary"]}
+      },
+      "additionalProperties": true
+    },
+    "attribute": {
+      "type": "object",
+      "required": ["name", "value", "source_id", "conditions"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "value": {"type": ["string", "number", "boolean"]},
+        "unit": {"type": ["string", "null"]},
+        "source_id": {"type": "string", "minLength": 1},
+        "conditions": {"type": "string", "minLength": 1},
+        "evidence": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/evidence"}}
+      },
+      "additionalProperties": true
+    },
+    "node": {
+      "type": "object",
+      "required": [
+        "node_id",
+        "type",
+        "canonical_name",
+        "scope",
+        "aliases",
+        "source_ids",
+        "attributes",
+        "evidence"
+      ],
+      "properties": {
+        "node_id": {"type": "string", "minLength": 1},
+        "type": {
+          "enum": [
+            "Researcher",
+            "Paper",
+            "Material",
+            "Method",
+            "Task",
+            "Metric",
+            "Result",
+            "Sample",
+            "Dataset",
+            "Condition",
+            "Concept",
+            "Other"
+          ]
+        },
+        "canonical_name": {"type": "string", "minLength": 1},
+        "scope": {"enum": ["concept", "study_instance"]},
+        "aliases": {"type": "array", "items": {"type": "string"}},
+        "source_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "attributes": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/attribute"}
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/evidence"}
+        }
+      },
+      "additionalProperties": true
+    },
+    "edge": {
+      "type": "object",
+      "required": [
+        "edge_id",
+        "subject",
+        "predicate",
+        "object",
+        "conditions",
+        "claim_type",
+        "evidence_strength",
+        "source_ids",
+        "evidence"
+      ],
+      "properties": {
+        "edge_id": {"type": "string", "minLength": 1},
+        "subject": {"type": "string", "minLength": 1},
+        "predicate": {
+          "enum": [
+            "uses",
+            "investigates",
+            "evaluates",
+            "measures",
+            "reports",
+            "compares_with",
+            "outperforms",
+            "supports",
+            "contradicts",
+            "has_result",
+            "has_value",
+            "has_condition",
+            "applied_to",
+            "part_of",
+            "authored_by",
+            "causes",
+            "increases",
+            "decreases",
+            "other"
+          ]
+        },
+        "predicate_label": {"type": "string"},
+        "object": {"type": "string", "minLength": 1},
+        "conditions": {"type": "string", "minLength": 1},
+        "claim_type": {
+          "enum": ["author_result", "author_interpretation", "cited_report"]
+        },
+        "evidence_strength": {"enum": ["direct", "secondary"]},
+        "source_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/evidence"}
+        }
+      },
+      "additionalProperties": true
+    },
+    "alignment": {
+      "type": "object",
+      "required": [
+        "alignment_id",
+        "decision",
+        "canonical_node_id",
+        "member_node_ids",
+        "rationale",
+        "evidence"
+      ],
+      "properties": {
+        "alignment_id": {"type": "string", "minLength": 1},
+        "decision": {"enum": ["merged", "kept_distinct", "candidate_unresolved"]},
+        "canonical_node_id": {"type": ["string", "null"]},
+        "member_node_ids": {
+          "type": "array",
+          "minItems": 2,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "candidate_node_ids": {
+          "type": "array",
+          "minItems": 2,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "rationale": {"type": "string", "minLength": 1},
+        "evidence": {
+          "type": "array",
+          "minItems": 2,
+          "items": {"$ref": "#/$defs/evidence"}
+        }
+      },
+      "additionalProperties": true
+    },
+    "conflict": {
+      "type": "object",
+      "required": [
+        "conflict_id",
+        "kind",
+        "description",
+        "resolution",
+        "related_node_ids",
+        "related_edge_ids",
+        "evidence"
+      ],
+      "properties": {
+        "conflict_id": {"type": "string", "minLength": 1},
+        "kind": {
+          "enum": ["identity", "numeric", "qualitative", "condition", "metadata"]
+        },
+        "description": {"type": "string", "minLength": 1},
+        "resolution": {"enum": ["kept_distinct", "both_retained", "unresolved"]},
+        "source_ids": {"type": "array", "items": {"type": "string"}},
+        "related_node_ids": {"type": "array", "items": {"type": "string"}},
+        "related_edge_ids": {"type": "array", "items": {"type": "string"}},
+        "evidence": {"type": "array", "items": {"$ref": "#/$defs/evidence"}}
+      },
+      "additionalProperties": true
+    },
+    "uncertainty": {
+      "type": "object",
+      "required": [
+        "uncertainty_id",
+        "kind",
+        "description",
+        "source_ids",
+        "paragraph_ids",
+        "related_node_ids",
+        "related_edge_ids",
+        "evidence"
+      ],
+      "properties": {
+        "uncertainty_id": {"type": "string", "minLength": 1},
+        "kind": {
+          "enum": [
+            "not_reported",
+            "unresolved_identity",
+            "unresolved_relation",
+            "parse_failure",
+            "source_conflict",
+            "missing_material"
+          ]
+        },
+        "description": {"type": "string", "minLength": 1},
+        "source_ids": {"type": "array", "items": {"type": "string"}},
+        "paragraph_ids": {"type": "array", "items": {"type": "string"}},
+        "related_node_ids": {"type": "array", "items": {"type": "string"}},
+        "related_edge_ids": {"type": "array", "items": {"type": "string"}},
+        "evidence": {"type": "array", "items": {"$ref": "#/$defs/evidence"}}
+      },
+      "additionalProperties": true
+    },
+    "changeRecord": {
+      "type": "object",
+      "required": ["change_id", "operation", "target_ids", "details"],
+      "properties": {
+        "change_id": {"type": "string", "minLength": 1},
+        "operation": {
+          "enum": ["added", "merged", "kept_distinct", "unresolved", "conflict_retained", "updated"]
+        },
+        "target_ids": {"type": "array", "items": {"type": "string"}},
+        "source_id": {"type": ["string", "null"]},
+        "details": {"type": "string", "minLength": 1}
+      },
+      "additionalProperties": true
+    }
+  }
+}

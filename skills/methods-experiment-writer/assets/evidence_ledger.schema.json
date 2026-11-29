@@ -1,0 +1,290 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "evidence_ledger.schema.json",
+  "title": "Methods and Experiments evidence ledger",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "entries"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "case_id": {
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ]
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "claim",
+          "status",
+          "sources",
+          "draft_locator"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^E[0-9]{3,}$"
+          },
+          "kind": {
+            "enum": [
+              "parameter",
+              "procedure",
+              "dataset",
+              "setting",
+              "baseline",
+              "metric",
+              "result",
+              "limitation",
+              "citation",
+              "execution",
+              "other"
+            ]
+          },
+          "claim": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value": true,
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Use object, stage, and context to align parameter CSV; retain additional run/dataset/arm/version keys when useful."
+          },
+          "status": {
+            "enum": [
+              "supported",
+              "inferred",
+              "conflict",
+              "missing",
+              "not_applicable"
+            ]
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "path",
+                "locator"
+              ],
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "locator": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "quote": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": true
+            }
+          },
+          "rationale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "author_query": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "draft_locator": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": true,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "enum": [
+                    "supported",
+                    "inferred"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "sources": {
+                  "minItems": 1
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "inferred"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "rationale"
+              ],
+              "properties": {
+                "rationale": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "conflict"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "author_query"
+              ],
+              "properties": {
+                "sources": {
+                  "minItems": 2
+                },
+                "author_query": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "missing"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "author_query"
+              ],
+              "properties": {
+                "author_query": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "not_applicable"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "rationale"
+              ],
+              "properties": {
+                "rationale": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "parameter"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "name",
+                "value",
+                "unit",
+                "scope"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "scope": {
+                  "type": "object",
+                  "required": [
+                    "object",
+                    "stage",
+                    "context"
+                  ],
+                  "properties": {
+                    "object": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "stage": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "context": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,55 @@
+{
+  "_comment": "ILLUSTRATIVE INTERNAL TEMPLATE ONLY. Adapt to the original output_contract; this is not a prepared answer.",
+  "case_id": "example-case",
+  "status": "success | partial | unverifiable | refused",
+  "task_mode": "extraction | verification | qa | translation | knowledge_structuring",
+  "sources": [
+    {
+      "source_id": "src-1",
+      "file_name": "paper.pdf",
+      "sha256": "64 lowercase hexadecimal characters from the actual file",
+      "title": null,
+      "authors": [],
+      "year": null,
+      "doi": null,
+      "version": null
+    }
+  ],
+  "claims": [
+    {
+      "claim_id": "clm-1",
+      "target_id": null,
+      "statement": "One atomic, fully qualified scientific claim.",
+      "subject": {"label": "resolved subject", "source_term": "term used in source"},
+      "predicate": "associated_with",
+      "object": {"label": "object or comparator", "value": null, "unit": null},
+      "qualifiers": {"population": null, "conditions": null, "comparator": null, "time": null},
+      "polarity": "positive",
+      "modality": "asserted",
+      "evidence_status": "direct_evidence",
+      "evidence": [
+        {
+          "evidence_id": "evd-1",
+          "source_id": "src-1",
+          "quote": "Exact contiguous source quotation; whitespace normalization only.",
+          "pdf_page": 1,
+          "section": null,
+          "figure": null,
+          "table": null,
+          "panel": null,
+          "extraction": "pdftotext",
+          "role": "support"
+        }
+      ],
+      "derivation": null,
+      "confidence_basis": "Direct normalized quote match; complete subject-relation-object and scope coverage.",
+      "uncertainties": []
+    }
+  ],
+  "answer": null,
+  "translations": [],
+  "uncertainties": [],
+  "changes": [
+    {"item": "validation", "change": "Describe checks actually run and substantive repairs.", "status": "completed"}
+  ]
+}
