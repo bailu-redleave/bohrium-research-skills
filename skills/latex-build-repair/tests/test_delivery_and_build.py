@@ -27,6 +27,29 @@ class DeliveryTests(unittest.TestCase):
         if text:self.assertIn(text,json.dumps(report)+proc.stderr)
         return report
     def test_valid_optional_absent(self):self.run_validator()
+    def test_inspector_find_root_and_preserve_existing_delivery(self):
+        project = self.base / "project"
+        project.mkdir()
+        (project / "paper.tex").write_text(
+            "\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}Sample\\end{document}\n",
+            encoding="utf-8",
+        )
+        case = self.base / "case.json"
+        case.write_text(json.dumps(self.case), encoding="utf-8")
+        existing = self.out / "result.json"
+        original = json.dumps(self.result).encode("utf-8")
+        existing.write_bytes(original)
+        proc = subprocess.run(
+            [sys.executable, str(ROOT / "scripts/inspect_project.py"), "--case", str(case), "--input",
+             str(project), "--work", str(self.base / "work"), "--output", str(self.out)],
+            capture_output=True, text=True, encoding="utf-8",
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        result = json.loads(proc.stdout)
+        self.assertEqual(result["project"]["tex_root"], "paper.tex")
+        self.assertEqual(result["project"]["packages"], ["amsmath"])
+        self.assertEqual(result["result_checkpoint"], "preserved_existing")
+        self.assertEqual(existing.read_bytes(), original)
     def test_harness_preserves_all_fields(self):
         self.run_validator(1,'required result fields',extra=['--harness-contract'])
         self.result['note']=None;self.run_validator(extra=['--harness-contract'])
@@ -142,5 +165,18 @@ class BuildTests(unittest.TestCase):
         invoke.assert_not_called()
         report = json.loads((self.output/'build-report.json').read_text(encoding='utf-8'))
         self.assertIn('required biber backend', report['failure'])
+    def test_analyze_log_captures_macro_context_and_blg(self):
+        log_file = self.base / 'err.log'
+        log_file.write_text('This is pdfTeX\n! Undefined control sequence.\nl.42 \\badmacro{x}\n', encoding='utf-8')
+        info = build.analyze_log(log_file)
+        self.assertEqual(info['error_count'], 1)
+        self.assertEqual(info['diagnostics'][0]['line'], 42)
+        self.assertIn('\\badmacro', info['diagnostics'][0].get('context', ''))
+        blg_file = self.base / 'main.blg'
+        blg_file.write_text("Warning--I didn't find a database entry for \"smith2024\"\nRepeated entry---line 10 of file refs.bib\n", encoding='utf-8')
+        blg_items = build.analyze_blg(blg_file)
+        cats = {item['category'] for item in blg_items}
+        self.assertIn('undefined_citation', cats)
+        self.assertIn('duplicate_bib_entry', cats)
 
 if __name__=='__main__':unittest.main(verbosity=2)

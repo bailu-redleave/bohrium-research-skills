@@ -5,6 +5,16 @@ description: 解析 born-digital 或扫描版科研 PDF，并完成任务要求�
 
 # 科研 PDF 证据链解析
 
+## 快速开始
+
+先解析实际 PDF，再核对结果引用的页码与原件。下列命令用于单份 PDF 的交付；多份 PDF 按各自索引分别核对：
+
+```sh
+python3 "$SKILL_DIR/scripts/validate_result.py" check --harness-contract --case /input/case.json --result /app/output/result.json --output-dir /app/output --document /app/output/parsed/document.json --source-pdf /input/paper.pdf
+```
+
+在长任务中，可先用同一脚本的 `init --case /input/case.json --input /input --output /app/output` 登记文件和初始状态。已有结果会保留。判读扫描和跨页表格时同时查看原图、原生层与 OCR 层。
+
 ## 目标与边界
 
 将实际 PDF 转为可复核的结构化结果，再完成 `task.md` 指定的动作。最终答案必须回到原文页码与区块，不得用文件名、领域惯例或模型记忆补齐未读内容。图表与公式默认作为结构元素处理；只有任务明确要求时才解释其科学含义。

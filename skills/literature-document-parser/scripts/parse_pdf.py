@@ -9,6 +9,7 @@ No network access, shell interpolation, or PDF-content execution is used.
 from __future__ import annotations
 
 import argparse
+from contextlib import redirect_stdout
 import csv
 import hashlib
 import io
@@ -135,17 +136,16 @@ def join_sequenced_words(words: Sequence[dict[str, Any]]) -> str:
 
 
 def import_pymupdf() -> Any | None:
-    try:
-        import pymupdf  # type: ignore
-
-        return pymupdf
-    except ImportError:
+    with redirect_stdout(sys.stderr):
         try:
-            import fitz  # type: ignore
-
-            return fitz
+            import pymupdf  # type: ignore
+            return pymupdf
         except ImportError:
-            return None
+            try:
+                import fitz  # type: ignore
+                return fitz
+            except ImportError:
+                return None
 
 
 def tool_version(command: str, args: Sequence[str] = ("-v",)) -> str | None:

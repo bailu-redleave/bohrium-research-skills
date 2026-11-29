@@ -253,6 +253,18 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(set(result), {'manuscript', 'optional_note'})
         self.assertEqual(metadata['case_id'], self.case['case_id'])
 
+    def test_init_generates_source_digest_with_parameters(self):
+        (self.source / 'config.yaml').write_text('learning_rate: 3e-4\nbatch_size: 64\nseed: 42\n', encoding='utf-8')
+        save(self.source / 'case.json', self.case)
+        proc = self.run_cli('init')
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        digest = json.loads((self.base / 'work' / 'source_digest.json').read_text(encoding='utf-8'))
+        self.assertGreaterEqual(len(digest['text_parameter_candidates']), 1)
+        cfg = [c for c in digest['text_parameter_candidates'] if c['relative_path'].endswith('config.yaml')]
+        self.assertTrue(cfg)
+        self.assertEqual(cfg[0]['candidate_lines'][0]['line'], 1)
+        self.assertIn('learning_rate', cfg[0]['candidate_lines'][0]['text'])
+
     def test_python38_syntax(self):
         ast.parse(SCRIPT.read_text(encoding='utf-8'), feature_version=(3, 8))
 

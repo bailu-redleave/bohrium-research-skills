@@ -289,20 +289,43 @@ def build_units(blocks, id_prefix, source_type):
 
 def extract_pdf(source, raw_path, args):
     executable = shutil.which("pdftotext")
-    if not executable:
-        raise RuntimeError("pdftotext is unavailable; use the runtime PDF/OCR tools and record this extraction failure")
-    command = [executable, "-enc", "UTF-8"]
-    if args.layout:
-        command.append("-layout")
-    if args.first_page is not None:
-        command.extend(["-f", str(args.first_page)])
-    if args.last_page is not None:
-        command.extend(["-l", str(args.last_page)])
-    command.extend([str(source), str(raw_path)])
-    completed = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", timeout=120)
-    if completed.returncode != 0:
-        raise RuntimeError(f"pdftotext failed with exit {completed.returncode}: {completed.stderr.strip()}")
-    return raw_path.read_text(encoding="utf-8-sig"), completed.stderr.strip()
+    if executable:
+        command = [executable, "-enc", "UTF-8"]
+        if args.layout:
+            command.append("-layout")
+        if args.first_page is not None:
+            command.extend(["-f", str(args.first_page)])
+        if args.last_page is not None:
+            command.extend(["-l", str(args.last_page)])
+        command.extend([str(source), str(raw_path)])
+        completed = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", timeout=120)
+        if completed.returncode != 0:
+            raise RuntimeError(f"pdftotext failed with exit {completed.returncode}: {completed.stderr.strip()}")
+        return raw_path.read_text(encoding="utf-8-sig"), completed.stderr.strip(), "pdftotext"
+    try:
+        import contextlib
+        with contextlib.redirect_stdout(sys.stderr):
+            try:
+                import pymupdf as _pdf_mod  # type: ignore
+            except ImportError:
+                import fitz as _pdf_mod  # type: ignore
+    except ImportError:
+        raise RuntimeError("pdftotext is unavailable and PyMuPDF is not installed; use the runtime PDF/OCR tools and record this extraction failure")
+    doc = _pdf_mod.open(str(source))
+    try:
+        if getattr(doc, "needs_pass", False):
+            raise RuntimeError("PDF is encrypted and requires a password")
+        total = int(doc.page_count)
+        start = max(1, args.first_page or 1)
+        end = min(total, args.last_page or total)
+        if start > end:
+            raise RuntimeError("requested PDF page range exceeds document page count")
+        pages = [doc.load_page(i - 1).get_text("text", sort=bool(args.layout)) or "" for i in range(start, end + 1)]
+    finally:
+        doc.close()
+    text = "\f".join(pages) + "\f"
+    raw_path.write_text(text, encoding="utf-8")
+    return text, "extracted via PyMuPDF fallback (pdftotext unavailable)", "pymupdf"
 
 
 def main():
@@ -349,8 +372,7 @@ def main():
     raw_path = out / "extracted.txt"
     try:
         if source.suffix.lower() == ".pdf":
-            text, parser_warning = extract_pdf(source, raw_path, args)
-            parser = "pdftotext"
+            text, parser_warning, parser = extract_pdf(source, raw_path, args)
             first_page = args.first_page or 1
             source_type = "pdf"
         else:

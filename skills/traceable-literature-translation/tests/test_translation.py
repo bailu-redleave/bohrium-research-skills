@@ -7,6 +7,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 ROOT=Path(__file__).resolve().parents[1]
 SPEC=importlib.util.spec_from_file_location('prepare_source',ROOT/'scripts/prepare_source.py')
 prepare=importlib.util.module_from_spec(SPEC);SPEC.loader.exec_module(prepare)
@@ -34,6 +36,24 @@ class TranslationTests(unittest.TestCase):
         self.assertEqual(proc.returncode,expected,proc.stdout+proc.stderr)
     def test_positive_audit_render(self):
         self.audit();self.render();self.assertIn('使用2 mg',(self.base/'bilingual.md').read_text(encoding='utf-8'))
+    def test_pymupdf_fallback_preserves_requested_page(self):
+        try:
+            import pymupdf
+        except ImportError:
+            self.skipTest("PyMuPDF is optional")
+        pdf = self.base / "two-pages.pdf"
+        with pymupdf.open() as document:
+            for text in ("First source page", "Second source page"):
+                document.new_page().insert_text((50, 50), text)
+            document.save(pdf)
+        with patch.object(prepare.shutil, "which", return_value=None):
+            raw, warning, backend = prepare.extract_pdf(pdf, self.base / "raw.txt",
+                                                        SimpleNamespace(layout=False, first_page=2, last_page=2))
+        self.assertEqual(backend, "pymupdf")
+        self.assertIn("Second source page", raw)
+        self.assertNotIn("First source page", raw)
+        self.assertIn("fallback", warning)
+        self.assertTrue(raw.endswith("\f"), "page separator must also preserve a final blank PDF page")
     def test_quantity_unit_swap(self):
         self.translation['target']='使用5 mg和2 mL。';self.audit(1,'unit_mismatch')
     def test_missing_traceability(self):

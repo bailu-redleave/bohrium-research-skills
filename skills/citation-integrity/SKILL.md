@@ -5,6 +5,16 @@ description: 用于真实稿件与文献库的参考文献和引用管理，包�
 
 # Citation Integrity：论断—证据—条目一致性工作流
 
+## 快速开始
+
+在 Bohrium 中以任务目录和正式输出路径初始化：
+
+```sh
+python3 "$SKILL_DIR/scripts/citation_audit.py" init --case /input/case.json --input-root /input --work-dir /app/work --output-dir /app/output
+```
+
+用 `input_snapshot.json` 区分稿件和文献库，再定位待处理论断。已有 `result.json` 保留。阶段文件中的空值要在正式核验前按任务契约补齐或说明缺失。可用 `assets/citation_map.schema.json` 和 `assets/dedup_report.template.json` 组织映射和去重记录。
+
 ## 目标与边界
 
 以实际稿件、文献库、原文和任务约束为依据，交付可继续编辑的稿件、同步的参考文献表以及可复核的证据和修改记录。核心不是增加引用数量，而是使每个引用落在其真正支持的论断处、每个条目指向真实作品、正文与列表使用同一作品身份。

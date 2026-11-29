@@ -364,6 +364,32 @@ Literal code is not a citation: `[9]`.
         self.assertEqual(2, code)
         self.assertEqual(before, self.manuscript.read_bytes())
 
+    def test_init_creates_snapshot_and_early_result(self):
+        import contextlib, io
+        case_path = self.root / "case.json"
+        case_path.write_text(json.dumps({
+            "case_id": "cit-init-01",
+            "output_contract": {
+                "type": "object",
+                "properties": {"status": {"type": "string"}, "manuscript": {"type": ["string", "null"]}},
+                "required": ["status", "manuscript"],
+            },
+        }), encoding="utf-8")
+        work_dir = self.root / "work"
+        out_dir = self.root / "out"
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = citation_audit.main(["init", "--case", str(case_path), "--input-root", str(self.root), "--work-dir", str(work_dir), "--output-dir", str(out_dir)])
+        self.assertEqual(0, code)
+        summary = json.loads(buf.getvalue())
+        self.assertEqual(summary["case_id"], "cit-init-01")
+        self.assertEqual(summary["result_checkpoint"], "created_partial")
+        self.assertGreaterEqual(summary["manuscript_count"], 1)
+        self.assertTrue((work_dir / "input_snapshot.json").is_file())
+        early = json.loads((out_dir / "result.json").read_text(encoding="utf-8"))
+        self.assertEqual(early["case_id"], "cit-init-01")
+        self.assertEqual(early["status"], "in_progress")
+
 
 if __name__ == "__main__":
     unittest.main()

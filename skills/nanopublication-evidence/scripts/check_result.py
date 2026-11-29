@@ -545,13 +545,16 @@ def check_index_origins(indexes, pdf_paths, issues, warnings):
             issues.append({"code": 4, "path": index["path"], "message": "index hash/file_name does not match any supplied original PDF"})
             continue
         extraction = header["extraction"]
-        if extraction not in {"pdftotext", "pdftotext-layout"}:
+        if extraction not in {"pdftotext", "pdftotext-layout", "pymupdf", "pymupdf-layout"}:
             warnings.append("Index {} uses {}; manual page-image verification is required.".format(index["path"], extraction))
             continue
         key = (str(matches[0]), extraction)
         if key not in cache:
             try:
-                cache[key] = extract_pages(matches[0], layout=extraction == "pdftotext-layout")[0]
+                backend = "pymupdf" if extraction.startswith("pymupdf") else "pdftotext"
+                cache[key] = extract_pages(
+                    matches[0], layout=extraction.endswith("-layout"), backend=backend
+                )[0]
             except PdfIndexError as exc:
                 raise InputError("cannot re-extract original PDF: {}".format(exc))
         expected = {number: text for number, text in enumerate(cache[key], 1)}

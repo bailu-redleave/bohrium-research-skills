@@ -145,5 +145,54 @@ class ParserTests(unittest.TestCase):
         qc=json.loads((self.base/'parsed/qc_report.json').read_text(encoding='utf-8'))
         self.assertEqual(qc['status'],'partial')
         self.assertIn('requested_page_range_truncated',[w['code'] for w in qc['warnings']])
+    def test_pymupdf_pure_json_stdout_and_protect_existing_output(self):
+        if module.import_pymupdf() is None:
+            self.skipTest('PyMuPDF not installed')
+        proc = self.cli(['--backend', 'pymupdf', '--ocr', 'never'])
+        summary = json.loads(proc.stdout)
+        self.assertEqual(summary['backend'], 'pymupdf')
+        self.assertEqual(summary['pages'], 1)
+        proc2 = self.cli(['--backend', 'pymupdf', '--ocr', 'never'], expected=2)
+        self.assertEqual(proc2.returncode, 2)
+        self.assertIn("fresh empty output directory", proc2.stderr)
+    def test_validate_result_init_and_check_harness_contract(self):
+        validator = ROOT / 'scripts/validate_result.py'
+        case_path = self.base / 'case.json'
+        out_dir = self.base / 'out'
+        case_path.write_text(json.dumps({
+            'case_id': 'doc-01',
+            'output_contract': {
+                'type': 'object',
+                'properties': {'status': {'type': 'string'}, 'answer': {'type': 'string'}, 'note': {'type': ['string', 'null']}},
+                'required': ['status', 'answer'],
+            },
+        }), encoding='utf-8')
+        p_init = subprocess.run([sys.executable, '-B', str(validator), 'init', '--case', str(case_path), '--input', str(self.base), '--output', str(out_dir)], capture_output=True, text=True, encoding='utf-8')
+        self.assertEqual(p_init.returncode, 0, p_init.stderr)
+        init_out = json.loads(p_init.stdout)
+        self.assertEqual(init_out['pdf_count'], 1)
+        self.assertEqual(init_out['result_checkpoint'], 'created_partial')
+        doc_path = self.base / 'doc.json'
+        doc_path.write_text(json.dumps({'pages': [{'page': 1}]}), encoding='utf-8')
+        # Valid check with harness-contract
+        p_ok = subprocess.run([sys.executable, '-B', str(validator), 'check', '--harness-contract', '--case', str(case_path), '--result', str(out_dir / 'result.json'), '--output-dir', str(out_dir), '--document', str(doc_path)], capture_output=True, text=True, encoding='utf-8')
+        self.assertEqual(p_ok.returncode, 0, p_ok.stdout + p_ok.stderr)
+        # Out-of-range page should fail
+        bad_res = json.loads((out_dir / 'result.json').read_text(encoding='utf-8'))
+        bad_res['evidence'] = [{'pdf_page': 9}]
+        (out_dir / 'result.json').write_text(json.dumps(bad_res), encoding='utf-8')
+        p_bad = subprocess.run([sys.executable, '-B', str(validator), 'check', '--harness-contract', '--case', str(case_path), '--result', str(out_dir / 'result.json'), '--output-dir', str(out_dir), '--document', str(doc_path)], capture_output=True, text=True, encoding='utf-8')
+        self.assertEqual(p_bad.returncode, 1)
+        self.assertIn('outside parsed document pages', p_bad.stdout)
+
+        doc_path.write_text(json.dumps({'pages': [{'page': 1}], 'source': {'sha256': '0' * 64}}), encoding='utf-8')
+        bad_res['evidence'][0]['pdf_page'] = 1
+        (out_dir / 'result.json').write_text(json.dumps(bad_res), encoding='utf-8')
+        p_hash = subprocess.run([sys.executable, '-B', str(validator), 'check', '--harness-contract',
+                                 '--case', str(case_path), '--result', str(out_dir / 'result.json'),
+                                 '--output-dir', str(out_dir), '--document', str(doc_path), '--source-pdf', str(self.pdf)],
+                                capture_output=True, text=True, encoding='utf-8')
+        self.assertEqual(p_hash.returncode, 1)
+        self.assertIn('source PDF SHA-256 differs', p_hash.stdout)
 
 if __name__=='__main__': unittest.main(verbosity=2)

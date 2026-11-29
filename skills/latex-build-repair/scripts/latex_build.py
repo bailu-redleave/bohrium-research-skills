@@ -431,15 +431,26 @@ def analyze_log(log_path: Path) -> dict[str, Any]:
             seen.add(key)
             items.append(item)
 
-    for raw in lines:
+    for idx, raw in enumerate(lines):
         line = raw.strip()
         match = FILE_LINE_ERROR.match(line)
         if match:
             message = match.group("message").strip()
-            add(diagnostic("error", message, match.group("file"), int(match.group("line"))))
+            item = diagnostic("error", message, match.group("file"), int(match.group("line")))
+            ctx = [lines[j].strip() for j in range(idx + 1, min(idx + 5, len(lines))) if lines[j].strip()]
+            if ctx:
+                item["context"] = " | ".join(ctx[:3])[:240]
+            add(item)
             continue
         if line.startswith("!"):
-            add(diagnostic("error", line.lstrip("! ")))
+            item = diagnostic("error", line.lstrip("! "))
+            ctx = [lines[j].strip() for j in range(idx + 1, min(idx + 5, len(lines))) if lines[j].strip()]
+            if ctx:
+                item["context"] = " | ".join(ctx[:3])[:240]
+                line_ref = next((re.match(r"l\.(\d+)\b", c) for c in ctx if re.match(r"l\.(\d+)\b", c)), None)
+                if line_ref and item.get("line") is None:
+                    item["line"] = int(line_ref.group(1))
+            add(item)
             continue
         missing_content = re.match(r"No file\s+(.+?\.(?:tex|ltx))\.", line, flags=re.IGNORECASE)
         if missing_content:
@@ -480,6 +491,38 @@ def analyze_log(log_path: Path) -> dict[str, Any]:
         "rerun_required": rerun,
         "engine_version": version,
     }
+
+
+def analyze_blg(blg_path: Path) -> list[dict[str, Any]]:
+    """Extract actionable BibTeX/Biber diagnostics from a .blg file if present."""
+    if not blg_path.is_file():
+        return []
+    items: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    for raw in blg_path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        severity = None
+        if line.startswith(("ERROR -", "I found no ", "Repeated entry", "I couldn't open ")):
+            severity = "error"
+        elif line.startswith(("WARN -", "Warning--")):
+            severity = "warning"
+        if severity:
+            key = (severity, line)
+            if key not in seen:
+                seen.add(key)
+                item = diagnostic(severity, line, file=blg_path.name)
+                if "didn't find a database entry" in line.lower() or "was not found" in line.lower():
+                    item["category"] = "undefined_citation"
+                    item["next_check"] = "Check the missing citation key against the .bib file without inventing metadata."
+                elif "repeated entry" in line.lower():
+                    item["category"] = "duplicate_bib_entry"
+                    item["next_check"] = "Deduplicate or reconcile the repeated BibTeX key in the .bib file."
+                else:
+                    item["category"] = "bibliography_tool"
+                items.append(item)
+    return items[:100]
 
 
 def merge_diagnostics(report: dict[str, Any], items: Iterable[dict[str, Any]]) -> None:
@@ -813,6 +856,7 @@ def main() -> int:
                             f"{backend}-{stage_suffix}",
                         )
                         report["commands"].append(bibliography_command)
+                        merge_diagnostics(report, analyze_blg(build_dir / f"{bibliography_job}.blg"))
                         if bibliography_command["exit_code"] != 0:
                             report["status"] = "failed"
                             report["failure"] = f"Bibliography stage failed: {backend}; see {bibliography_command['output_log']}"

@@ -5,6 +5,16 @@ description: Author, migrate, compile, diagnose, and repair editable LaTeX proje
 
 # LaTeX build and repair
 
+## Inspect, build and verify
+
+For a supplied TeX project, inspect the usable entry point, engine candidates, bibliography backend and local tool availability before editing:
+
+```sh
+python3 /skills/weekly-skill/scripts/inspect_project.py --case /input/case.json --input /input --work /app/work --output /app/output
+```
+
+Use the report to choose the actual project root. For PDF-to-LaTeX tasks, inspect the source pages and target template first, then inspect the assembled TeX project. Retain a preliminary result while work is in progress. Build from the delivered source tree into a fresh directory, validate the exact artifact paths and hashes, and inspect rendered pages. Use the saved TeX error context and BibTeX/Biber diagnostics to repair the earliest independent failure. The change log may follow `assets/change_log.template.json` when the case permits.
+
 Produce an editable project that preserves the supplied scientific meaning, conforms to the required template, and builds reproducibly. A generated PDF alone is not completion: retain sources, dependencies, build evidence, source-to-output changes, and unresolved limitations.
 
 ## Runtime contract

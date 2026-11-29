@@ -589,7 +589,7 @@ def audit_termbase(path: Path, target: str, errors: list[dict[str, Any]],
         aliases = term.get("aliases", [])
         remaining = sorted({
             alias for alias in aliases
-            if alias and alias != canonical and term_present(target, alias)
+            if alias and alias not in (canonical, term.get("abbreviation")) and term_present(target, alias)
         })
         if remaining:
             errors.append({

@@ -60,9 +60,11 @@ def write_json(path: Path, value: object, force: bool = False) -> None:
         raise CitationToolError(f"Refusing to overwrite existing output: {path}; use --force")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(
             json.dumps(value, ensure_ascii=False, allow_nan=False, indent=2) + "\n", encoding="utf-8"
         )
+        tmp.replace(path)
     except OSError as exc:
         raise CitationToolError(f"{path}: cannot write: {exc}") from exc
 
@@ -1251,6 +1253,111 @@ def check_contract(case_path: Path, result_path: Path, output_root: Path, harnes
     }
 
 
+def _placeholder_value(key: str, prop: object) -> object:
+    if key == "status":
+        if isinstance(prop, dict) and isinstance(prop.get("enum"), list) and prop["enum"]:
+            for pref in ("in_progress", "partial"):
+                if pref in prop["enum"]:
+                    return pref
+            return prop["enum"][0]
+        return "in_progress"
+    if not isinstance(prop, dict):
+        return None
+    t = prop.get("type")
+    types = t if isinstance(t, list) else ([t] if isinstance(t, str) else [])
+    if "null" in types:
+        return None
+    if "array" in types:
+        return []
+    if "object" in types:
+        return {}
+    if "string" in types:
+        if isinstance(prop.get("enum"), list) and prop["enum"]:
+            return prop["enum"][0]
+        return ""
+    return None
+
+
+def command_init(args: argparse.Namespace) -> int:
+    case = strict_json(read_text(args.case))
+    if not isinstance(case, dict):
+        raise CitationToolError("case.json must contain a top-level object")
+    case_id = case.get("case_id", case.get("id"))
+    input_root = args.input_root.expanduser().resolve()
+    work_dir = args.work_dir.expanduser().resolve()
+    output_dir = args.output_dir.expanduser().resolve()
+    if not input_root.is_dir():
+        raise CitationToolError(f"input directory does not exist: {input_root}")
+    work_dir.mkdir(parents=True, exist_ok=True)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    manuscript_exts = {".md", ".txt", ".tex", ".ltx", ".docx", ".html", ".htm"}
+    library_exts = {".bib", ".ris", ".enw", ".nbib", ".csl"}
+    manuscripts: List[Dict[str, object]] = []
+    libraries: List[Dict[str, object]] = []
+    other_files: List[Dict[str, object]] = []
+    if input_root.is_dir():
+        for p in sorted(input_root.rglob("*")):
+            if not p.is_file() or p.is_symlink() or not p.resolve().is_relative_to(input_root):
+                continue
+            if any(p.resolve().is_relative_to(generated) for generated in (work_dir, output_dir) if generated != input_root):
+                continue
+            rel = p.relative_to(input_root).as_posix()
+            h = hashlib.sha256()
+            with p.open("rb") as fh:
+                for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+                    h.update(chunk)
+            rec = {"path": str(p), "relative_path": rel, "size_bytes": p.stat().st_size, "sha256": h.hexdigest(), "suffix": p.suffix.lower()}
+            if p.name == "case.json" or p.name == "task.md":
+                other_files.append(rec)
+            elif p.suffix.lower() in library_exts or (p.suffix.lower() == ".json" and any(k in p.name.lower() for k in ("ref", "bib", "csl", "lib"))):
+                libraries.append(rec)
+            elif p.suffix.lower() in manuscript_exts:
+                manuscripts.append(rec)
+            else:
+                other_files.append(rec)
+
+    snapshot_path = work_dir / "input_snapshot.json"
+    write_json(snapshot_path, {
+        "case_id": case_id,
+        "input_root": str(input_root),
+        "manuscripts": manuscripts,
+        "libraries": libraries,
+        "other_files": other_files,
+    }, force=True)
+
+    result_path = output_dir / "result.json"
+    if result_path.exists():
+        checkpoint = "preserved_existing"
+    else:
+        schema = contract_schema(case.get("output_contract", {})) if "output_contract" in case else {"properties": {}, "required": [], "additionalProperties": True}
+        early: Dict[str, object] = {}
+        if case_id is not None:
+            early["case_id"] = case_id
+        props = schema.get("properties", {}) if isinstance(schema, dict) else {}
+        if isinstance(props, dict):
+            for k, prop in props.items():
+                if k != "case_id":
+                    early[k] = _placeholder_value(k, prop)
+        for req in schema.get("required", []) if isinstance(schema, dict) else []:
+            if req not in early:
+                early[req] = _placeholder_value(req, props.get(req) if isinstance(props, dict) else None)
+        if schema.get("additionalProperties") is not False:
+            early.setdefault("status", "in_progress")
+            early.setdefault("uncertainties", ["Early initialization checkpoint; citation audit and verification in progress."])
+        write_json(result_path, early, force=False)
+        checkpoint = "created_partial"
+
+    print(json.dumps({
+        "case_id": case_id,
+        "manuscript_count": len(manuscripts),
+        "library_count": len(libraries),
+        "snapshot": str(snapshot_path),
+        "result_checkpoint": checkpoint,
+    }, ensure_ascii=False, indent=2))
+    return 0
+
+
 def command_contract(args: argparse.Namespace) -> int:
     report = check_contract(args.case, args.result, args.output_root, args.harness_contract)
     write_json(args.report, report, args.force)
@@ -1283,6 +1390,13 @@ def build_parser() -> argparse.ArgumentParser:
     snapshot.add_argument("--force", action="store_true")
     snapshot.add_argument("inputs", type=Path, nargs="+")
     snapshot.set_defaults(func=command_snapshot)
+
+    init_cmd = subparsers.add_parser("init", help="Snapshot inputs and create non-overwriting early partial result.json")
+    init_cmd.add_argument("--case", type=Path, required=True)
+    init_cmd.add_argument("--input-root", type=Path, required=True)
+    init_cmd.add_argument("--work-dir", type=Path, required=True)
+    init_cmd.add_argument("--output-dir", type=Path, required=True)
+    init_cmd.set_defaults(func=command_init)
 
     contract = subparsers.add_parser("contract-check", help="Check result.json against explicit case contract fields")
     contract.add_argument("--case", type=Path, required=True)

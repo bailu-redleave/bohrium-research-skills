@@ -194,5 +194,43 @@ class ValidatorTests(unittest.TestCase):
         self.records[1]['text']=forged; self.records[0]['text_character_count']=len(forged)
         self.cli(4,'differs from fresh',extra=['--pdf',str(self.pdf)])
 
+    def test_real_pdf_end_to_end_pymupdf_and_bootstrap(self):
+        try:
+            import pymupdf  # noqa: F401
+        except ImportError:
+            self.skipTest('PyMuPDF not installed')
+        self.evidence['extraction'] = 'pymupdf'
+        self.write_inputs()
+        proc = subprocess.run([sys.executable, '-B', str(INDEXER), '--pdf', str(self.pdf), '--source-id', 'src-1', '--backend', 'pymupdf', '--output', str(self.index)], capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        idx_out = json.loads(proc.stdout)
+        self.assertEqual(idx_out['extraction'], 'pymupdf')
+        report = self.cli(extra=['--pdf', str(self.pdf)], rewrite=False)
+        self.assertEqual(report['counts']['original_indexes_verified'], 1)
+        self.assertEqual(report['warnings'], [])
+        # Test forged index detection with pymupdf backend
+        lines = [json.loads(l) for l in self.index.read_text(encoding='utf-8').splitlines()]
+        lines[1]['text'] = lines[1]['text'] + ' Forged.'
+        lines[0]['text_character_count'] = len(lines[1]['text'])
+        self.index.write_text('\n'.join(json.dumps(r) for r in lines) + '\n', encoding='utf-8')
+        self.cli(4, 'differs from fresh', extra=['--pdf', str(self.pdf)], rewrite=False)
+        # Test bootstrap_case.py
+        work = self.base / 'bwork'
+        out = self.base / 'bout'
+        bproc = subprocess.run([sys.executable, '-B', str(ROOT / 'scripts/bootstrap_case.py'), '--case', str(self.base / 'case.json'), '--input', str(self.base), '--work', str(work), '--output', str(out), '--backend', 'pymupdf'], capture_output=True, text=True)
+        self.assertEqual(bproc.returncode, 0, bproc.stderr)
+        bsum = json.loads(bproc.stdout)
+        self.assertEqual(len(bsum['indexed_pdfs']), 1)
+        self.assertEqual(bsum['result_checkpoint'], 'created_partial')
+        self.assertTrue((out / 'result.json').is_file())
+        second = self.base / 'supplement' / self.pdf.name
+        second.parent.mkdir()
+        shutil.copyfile(self.pdf, second)
+        bproc = subprocess.run(bproc.args, capture_output=True, text=True)
+        self.assertEqual(bproc.returncode, 0, bproc.stderr)
+        bsum = json.loads(bproc.stdout)
+        self.assertEqual(bsum['result_checkpoint'], 'preserved_existing')
+        self.assertEqual(len({row['index'] for row in bsum['indexed_pdfs']}), 2)
+
 
 if __name__ == '__main__': unittest.main(verbosity=2)

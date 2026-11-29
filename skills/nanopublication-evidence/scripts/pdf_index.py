@@ -5,11 +5,13 @@ Requires Python 3 and Poppler's pdftotext. No third-party Python packages.
 """
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -55,41 +57,85 @@ def source_sha256(path):
     return digest.hexdigest()
 
 
-def extract_pages(pdf_path, layout=False, timeout=120.0):
-    command = ["pdftotext", "-enc", "UTF-8"]
-    if layout:
-        command.append("-layout")
-    command.extend([str(pdf_path), "-"])
+def _extract_pages_pymupdf(pdf_path, layout=False):
     try:
-        process = subprocess.run(
-            command,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            check=False,
-            timeout=timeout,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise PdfIndexError("pdftotext failed to run for {}: {}".format(pdf_path, exc))
-
-    if process.returncode != 0:
-        diagnostic = process.stderr.decode("utf-8", "replace").strip()
-        raise PdfIndexError(
-            "pdftotext exited {} for {}: {}".format(
-                process.returncode, pdf_path, diagnostic[-4000:]
-            )
-        )
+        with contextlib.redirect_stdout(sys.stderr):
+            try:
+                import pymupdf as _pdf_mod  # type: ignore
+            except ImportError:
+                import fitz as _pdf_mod  # type: ignore
+    except ImportError as exc:
+        raise PdfIndexError("PyMuPDF is not installed: {}".format(exc))
     try:
-        text = process.stdout.decode("utf-8", "strict")
-    except UnicodeDecodeError:
-        raise PdfIndexError("pdftotext returned invalid UTF-8 for {}".format(pdf_path))
-
-    if not text:
+        doc = _pdf_mod.open(str(pdf_path))
+    except Exception as exc:
+        raise PdfIndexError("PyMuPDF could not open {}: {}".format(pdf_path, exc))
+    try:
+        if getattr(doc, "needs_pass", False):
+            raise PdfIndexError("PDF is encrypted and requires a password: {}".format(pdf_path))
         pages = []
-    else:
-        pages = text.split("\f")
-        if text.endswith("\f"):
-            pages.pop()
-    warning = process.stderr.decode("utf-8", "replace").strip()
+        for idx in range(doc.page_count):
+            page = doc.load_page(idx)
+            text = page.get_text("text", sort=bool(layout)) or ""
+            pages.append(text)
+    finally:
+        doc.close()
+    return pages, ""
+
+
+def extract_pages_with_backend(pdf_path, layout=False, timeout=120.0, backend="auto"):
+    if backend not in ("auto", "pdftotext", "pymupdf"):
+        raise PdfIndexError("unsupported backend: {}".format(backend))
+    if backend in ("auto", "pdftotext") and shutil.which("pdftotext"):
+        command = ["pdftotext", "-enc", "UTF-8"]
+        if layout:
+            command.append("-layout")
+        command.extend([str(pdf_path), "-"])
+        try:
+            process = subprocess.run(
+                command,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                check=False,
+                timeout=timeout,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise PdfIndexError("pdftotext failed to run for {}: {}".format(pdf_path, exc))
+
+        if process.returncode != 0:
+            diagnostic = process.stderr.decode("utf-8", "replace").strip()
+            raise PdfIndexError(
+                "pdftotext exited {} for {}: {}".format(
+                    process.returncode, pdf_path, diagnostic[-4000:]
+                )
+            )
+        try:
+            text = process.stdout.decode("utf-8", "strict")
+        except UnicodeDecodeError:
+            raise PdfIndexError("pdftotext returned invalid UTF-8 for {}".format(pdf_path))
+
+        if not text:
+            pages = []
+        else:
+            pages = text.split("\f")
+            if text.endswith("\f"):
+                pages.pop()
+        warning = process.stderr.decode("utf-8", "replace").strip()
+        label = "pdftotext-layout" if layout else "pdftotext"
+        return pages, warning, label
+
+    if backend in ("auto", "pymupdf"):
+        pages, warning = _extract_pages_pymupdf(pdf_path, layout=layout)
+        label = "pymupdf-layout" if layout else "pymupdf"
+        return pages, warning, label
+
+    raise PdfIndexError("pdftotext is not available on PATH for {}".format(pdf_path))
+
+
+def extract_pages(pdf_path, layout=False, timeout=120.0, backend="auto"):
+    pages, warning, _label = extract_pages_with_backend(
+        pdf_path, layout=layout, timeout=timeout, backend=backend
+    )
     return pages, warning
 
 
@@ -134,7 +180,13 @@ def build_parser():
     parser.add_argument(
         "--layout",
         action="store_true",
-        help="Use pdftotext -layout; useful for tables but changes quote contiguity",
+        help="Preserve layout ordering (pdftotext -layout or PyMuPDF sort=True); useful for tables",
+    )
+    parser.add_argument(
+        "--backend",
+        choices=("auto", "pdftotext", "pymupdf"),
+        default="auto",
+        help="PDF text backend: auto prefers pdftotext and falls back silently to PyMuPDF",
     )
     parser.add_argument("--timeout", type=float, default=120.0, help="pdftotext timeout in seconds")
     return parser
@@ -152,14 +204,16 @@ def main(argv=None):
         if destination == pdf_path:
             raise PdfIndexError("output must not overwrite the input PDF")
 
-        pages, warning = extract_pages(pdf_path, args.layout, args.timeout)
+        pages, warning, extraction_label = extract_pages_with_backend(
+            pdf_path, layout=args.layout, timeout=args.timeout, backend=args.backend
+        )
         sha256 = source_sha256(pdf_path)
         header = {
             "record_type": "source",
             "source_id": args.source_id,
             "file_name": pdf_path.name,
             "sha256": sha256,
-            "extraction": "pdftotext-layout" if args.layout else "pdftotext",
+            "extraction": extraction_label,
             "page_count": len(pages),
             "text_character_count": sum(len(page) for page in pages),
             "tool_warning": warning or None,

@@ -163,6 +163,16 @@ class PolishTests(unittest.TestCase):
         self.assertTrue(any(issue["check"] == "terminology_scope" and issue["details"] == ["S1"]
                             for issue in issues))
 
+    def test_declared_abbreviation_can_also_be_source_alias(self):
+        self.fixture(["Critical Signal (CS) is observable.", "CS is stable."],
+                     ["Critical Signal (CS) is observable.", "CS is stable."])
+        terms = self.root / "terms.json"
+        terms.write_text(json.dumps({"terms": [{"canonical": "Critical Signal", "aliases": ["CS"],
+                                                "abbreviation": "CS", "full_form": "Critical Signal"}]}),
+                         encoding="utf-8")
+        report = self.cli(0, "--termbase", terms)
+        self.assertEqual(report["termbase"]["terms"][0]["abbreviation_first_use"], "pass")
+
     def test_duplicate_change_log_keys_are_rejected(self):
         self.fixture(["Keep."], ["Keep."])
         self.edits.write_text(self.edits.read_text().replace('"id": "S1"', '"id": "S1", "id": "S2"'))

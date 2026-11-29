@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.0",
+  "case_id": "<exact case_id from case.json>",
+  "changes": [
+    {
+      "change_id": "CHG-001",
+      "file": "source/main.tex",
+      "line": 42,
+      "category": "undefined_command | package_conflict | table_alignment | bibliography | math_delimiter | template_metadata",
+      "before": "<original snippet or behavior>",
+      "after": "<repaired snippet or behavior>",
+      "reason": "<root cause evidenced by build log>",
+      "source_evidence": "build/command-01-pdflatex-pass-1.log"
+    }
+  ],
+  "unresolved_limitations": []
+}

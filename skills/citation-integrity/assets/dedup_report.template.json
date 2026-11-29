@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0",
+  "case_id": "<exact case_id from case.json>",
+  "clusters": [
+    {
+      "work_id": "W001",
+      "member_record_ids": ["R001", "R007"],
+      "decision": "merged | kept_distinct | needs_review",
+      "rule": "exact_doi_compatible_title | exact_title_year_first_author | manual_review",
+      "evidence_source": "<library file and line/key>",
+      "affected_old_labels": ["3", "7"],
+      "conflicts": []
+    }
+  ]
+}

@@ -6,6 +6,7 @@ across the challenge runtime and ordinary local use.
 """
 
 import argparse
+import contextlib
 import csv
 import decimal
 import hashlib
@@ -14,6 +15,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
 import zipfile
 from xml.etree import ElementTree
@@ -66,9 +68,11 @@ def write_json(path, data, overwrite=True):
     if target.exists() and not overwrite:
         return False
     target.parent.mkdir(parents=True, exist_ok=True)
-    with target.open("w", encoding="utf-8", newline="\n") as handle:
+    tmp = target.with_name(target.name + ".tmp")
+    with tmp.open("w", encoding="utf-8", newline="\n") as handle:
         json.dump(data, handle, ensure_ascii=False, indent=2)
         handle.write("\n")
+    os.replace(str(tmp), str(target))
     return True
 
 
@@ -162,6 +166,8 @@ def inventory_tree(root):
                 candidates.append(Path(current, filename))
     for path in candidates:
         try:
+            if path.is_symlink():
+                continue
             stat = path.stat()
             record = {
                 "path": str(path.resolve()),
@@ -174,6 +180,103 @@ def inventory_tree(root):
             record = {"path": str(path), "error": str(exc)}
         records.append(record)
     return records
+
+
+PARAM_HINT_RE = re.compile(
+    r"(?:learning[_\s-]?rate|\blr\b|batch[_\s-]?size|epoch|seed|optimizer|weight[_\s-]?decay|"
+    r"dropout|scheduler|warmup|split|train|val(?:idation)?|test|dataset|model|metric|"
+    r"gpu|cuda|cpu|precision|fp16|bf16|steps|layers|hidden|dim|heads|temperature|top_?[pk]|"
+    r"sample[_\s-]?size|replicates?|folds?|alpha|beta|version|python|pytorch|torch|tensorflow)",
+    re.IGNORECASE,
+)
+KV_NUM_RE = re.compile(r"^\s*[\w.\-\"']+\s*[:=]\s*[^\s#].*\d")
+
+
+def _silent_pdf_summary(pdf_path):
+    """Extract compact page count and per-page head snippets without stdout pollution."""
+    try:
+        with contextlib.redirect_stdout(sys.stderr):
+            try:
+                import pymupdf as _pdf_mod  # type: ignore
+            except ImportError:
+                import fitz as _pdf_mod  # type: ignore
+        doc = _pdf_mod.open(str(pdf_path))
+        try:
+            pages = []
+            total_chars = 0
+            for idx in range(min(doc.page_count, 30)):
+                txt = doc.load_page(idx).get_text("text") or ""
+                total_chars += len(txt)
+                first_lines = [ln.strip() for ln in txt.splitlines() if ln.strip()][:3]
+                pages.append({"page": idx + 1, "chars": len(txt), "preview": " | ".join(first_lines)[:200]})
+            return {"backend": "pymupdf", "page_count": int(doc.page_count), "sampled_chars": total_chars, "pages": pages}
+        finally:
+            doc.close()
+    except Exception:
+        pass
+    pdftotext = shutil.which("pdftotext")
+    if pdftotext:
+        try:
+            proc = subprocess.run([pdftotext, "-enc", "UTF-8", str(pdf_path), "-"], capture_output=True, timeout=30, check=False)
+            if proc.returncode == 0:
+                raw = proc.stdout.decode("utf-8", errors="replace")
+                split_pages = raw.split("\f")
+                if raw.endswith("\f") and split_pages:
+                    split_pages.pop()
+                pages = []
+                for idx, txt in enumerate(split_pages[:30], 1):
+                    first_lines = [ln.strip() for ln in txt.splitlines() if ln.strip()][:3]
+                    pages.append({"page": idx, "chars": len(txt), "preview": " | ".join(first_lines)[:200]})
+                return {"backend": "pdftotext", "page_count": len(split_pages), "sampled_chars": len(raw), "pages": pages}
+        except Exception:
+            pass
+    return {"backend": "unavailable", "page_count": None, "note": "No PDF text backend available; use runtime PDF tools."}
+
+
+def build_source_digest(inventory_records):
+    """Pre-extract candidate experimental parameter lines and PDF page outlines for fast evidence discovery."""
+    text_candidates = []
+    pdf_summaries = []
+    scanned_text_files = 0
+    for rec in inventory_records:
+        raw_path = rec.get("path")
+        if not raw_path or "error" in rec:
+            continue
+        p = Path(raw_path)
+        suffix = p.suffix.lower()
+        rel = rec.get("relative_path", p.name)
+        if suffix == ".pdf":
+            if len(pdf_summaries) >= 8:
+                continue
+            info = _silent_pdf_summary(p)
+            info["relative_path"] = rel
+            pdf_summaries.append(info)
+        elif suffix in TEXT_SUFFIXES and rec.get("size_bytes", 0) <= 2 * 1024 * 1024 and scanned_text_files < 40:
+            scanned_text_files += 1
+            hits = []
+            try:
+                lines = p.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+            except OSError:
+                continue
+            for lineno, line in enumerate(lines, 1):
+                stripped = line.strip()
+                if not stripped or len(stripped) > 300:
+                    continue
+                if PARAM_HINT_RE.search(stripped) or KV_NUM_RE.search(stripped):
+                    hits.append({"line": lineno, "text": stripped[:220]})
+                    if len(hits) >= 40:
+                        break
+            if hits:
+                text_candidates.append({"relative_path": rel, "line_count": len(lines), "candidate_lines": hits})
+    return {
+        "schema_version": "1.0",
+        "note": "Automated candidate pre-scan only; verify every parameter and scope against the full source file before citing.",
+        "scanned_text_files": scanned_text_files,
+        "omitted_pdf_count": max(0, sum(str(rec.get("relative_path", "")).lower().endswith(".pdf")
+                                       for rec in inventory_records) - len(pdf_summaries)),
+        "text_parameter_candidates": text_candidates,
+        "pdf_summaries": pdf_summaries,
+    }
 
 
 def command_init(args):
@@ -218,13 +321,20 @@ def command_init(args):
             preserved.append(str(metadata_path))
 
     inventory_path = work_dir / "source_inventory.json"
+    inv_files = inventory_tree(args.input_root)
     inventory = {
         "case_id": case_id,
         "input_root": str(Path(args.input_root).resolve()),
-        "files": inventory_tree(args.input_root),
+        "files": inv_files,
     }
     write_json(inventory_path, inventory)
     created.append(str(inventory_path))
+
+    digest_path = work_dir / "source_digest.json"
+    digest = build_source_digest(inv_files)
+    digest["case_id"] = case_id
+    write_json(digest_path, digest)
+    created.append(str(digest_path))
 
     query_path = output_dir / "author_queries.md"
     if not query_path.exists():
@@ -251,6 +361,10 @@ def command_init(args):
         "contract_fields": fields,
         "created": created,
         "preserved": preserved,
+        "digest_summary": {
+            "text_files_with_candidates": len(digest["text_parameter_candidates"]),
+            "pdf_count": len(digest["pdf_summaries"]),
+        },
     }, ensure_ascii=False, indent=2))
     if case_id is None:
         print("WARNING: case_id was not found; populate it from the actual case before submission.", file=sys.stderr)
@@ -386,7 +500,7 @@ def check_source(source, location, input_root, output_dir, case_path, report, st
         if source_path.stat().st_size > 32 * 1024 * 1024:
             report.warning("quote_not_checked", "Text source exceeds 32 MiB; verify its quote manually.", location)
             return
-        content = source_path.read_text(encoding="utf-8", errors="replace")
+        content = source_path.read_text(encoding="utf-8-sig", errors="replace")
     except OSError as exc:
         report.error("source_unreadable", str(exc), location)
         return
@@ -663,7 +777,7 @@ def check_coverage(output_dir, entries, report, stats):
         report.error("coverage_matrix_missing", "Coverage matrix is missing: %s" % path, "coverage_matrix.md")
         return {}
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
     except OSError as exc:
         report.error("coverage_matrix_unreadable", str(exc), str(path))
         return {}

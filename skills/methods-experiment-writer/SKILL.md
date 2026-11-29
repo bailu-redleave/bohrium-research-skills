@@ -6,6 +6,16 @@ description: >-
 
 # Evidence-grounded Methods and Experiments Writer
 
+## Run the first pass
+
+Initialize before drafting. Resolve `SKILL_DIR` to the installed Skill directory.
+
+```sh
+python3 "$SKILL_DIR/scripts/evidence_audit.py" init --case /input/case.json --input-root /input --work-dir /app/work --output-dir /app/output
+```
+
+Use `source_digest.json` to locate candidate parameter lines and PDF pages. The scan reports omitted PDFs. Confirm each important value, unit, scope and effective configuration in the full source before recording it in the ledger. Draft the requested editable chapter early, then run the chapter audit and verify the preview. Read the exact case contract before using the preliminary result as a delivery. Log gaps in material separately from parameters absent in supplied sources.
+
 ## Responsibility
 
 Turn the supplied materials into an editable, publication-ready Methods/Experiments deliverable whose parameters, procedures, dataset statements, comparisons, and reproducibility conditions can be traced to exact evidence. Expose gaps and conflicts instead of making the prose fluent by guessing. Preserve the requested task, audience, language, venue, length, citation style, and output contract.

@@ -5,6 +5,16 @@ description: 用于科研论文、PDF 或补充材料的 Nanopublication 构建�
 
 # Nanopublication：原子断言与证据绑定
 
+## 快速开始
+
+可先生成原件清单、PDF 页索引和阶段结果：
+
+```sh
+python3 "$SKILL_DIR/scripts/bootstrap_case.py" --case /input/case.json --input /input --work /app/work --output /app/output
+```
+
+从 `bootstrap-summary.json` 查索引与失败源，避免把同名 PDF 的索引混在一起。PDF 可用 Poppler 或 PyMuPDF 提取。校验时连同 `--index` 提供原 `--pdf`，按索引所记引擎重提。文本原件用 `--text` 核验编码和行区间后，将来源登记中的提取方法改为 `utf8-text`。最后逐条检查引文是否足以支持断言及其限定条件。
+
 ## 目标与边界
 
 把任务要求的科研内容转换为**可独立判定、可回到原文、可由程序解析**的记录。核心交付不是段落摘要，而是“断言—证据—位置—来源—判定依据”的完整链路。优先忠实与可复核，不追求断言数量，不补充原文没有的信息。

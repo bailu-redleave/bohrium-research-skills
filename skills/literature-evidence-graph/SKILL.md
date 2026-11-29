@@ -5,6 +5,16 @@ description: 从两篇或多篇科研论文的 JSON 材料（含 JATS 段落 ID�
 
 # 文献证据知识图谱
 
+## 快速开始
+
+用一条命令登记材料、索引段落并保留阶段结果：
+
+```sh
+python3 "$SKILL_ROOT/scripts/bootstrap_case.py" --case /input/case.json --input /input --work /app/work --output /app/output
+```
+
+查 `bootstrap-summary.json` 中的 DOI、来源 ID、各来源段落数和索引错误。先按来源分别抽取和核验 JATS 段落引文，再比较跨篇候选对齐。对同名对象尤其要核对对象身份与实验条件。最终执行任务要求的实际查询，记录返回证据，并验证导出的图谱和预览。
+
 ## 目标与边界
 
 把实际提供的论文转换为可查询、可导出、可逐条回查的图谱。每个实质节点和边必须有独立论文的 `source_id`、组织方 JATS `paragraph_id` 及连续原文短引。不得用常识补充实体，不得把共现写成因果或优劣势，不得把根级第一篇论文的 DOI、题名、作者赋给第二篇。

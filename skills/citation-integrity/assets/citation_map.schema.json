@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Citation Integrity Claim-to-Evidence Map",
+  "type": "object",
+  "required": ["schema_version", "case_id", "citations"],
+  "properties": {
+    "schema_version": {"type": "string", "const": "1.0"},
+    "case_id": {"type": ["string", "integer"]},
+    "citations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "citation_id", "work_id", "manuscript_locator", "claim_text",
+          "old_label", "new_label", "metadata_status", "claim_support",
+          "evidence_level", "source_locator", "rationale", "action"
+        ],
+        "properties": {
+          "citation_id": {"type": "string"},
+          "work_id": {"type": "string"},
+          "manuscript_locator": {"type": "string"},
+          "claim_text": {"type": "string"},
+          "old_label": {"type": ["string", "null"]},
+          "new_label": {"type": ["string", "null"]},
+          "metadata_status": {"enum": ["verified", "partial", "conflict", "unverified"]},
+          "claim_support": {"enum": ["supported", "partially_supported", "unsupported", "indeterminate", "not_applicable"]},
+          "evidence_level": {"enum": ["fulltext", "abstract", "metadata_only", "provided_material", "not_checked"]},
+          "source_locator": {"type": "string"},
+          "rationale": {"type": "string"},
+          "action": {"enum": ["keep", "insert", "move", "merge", "replace", "remove", "flag_for_review"]}
+        }
+      }
+    }
+  }
+}

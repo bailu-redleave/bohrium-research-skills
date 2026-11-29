@@ -801,6 +801,33 @@ class WorkflowTest(unittest.TestCase):
         ET.parse(export_dir / "knowledge-graph.svg")
         self.assertIn("demo-a", markdown_path.read_text(encoding="utf-8"))
 
+    def test_bootstrap_case_indexes_and_checkpoints(self):
+        case_path = self.root / "boot_case.json"
+        case_path.write_text(json.dumps({
+            "case_id": "boot-graph-01",
+            "output_contract": {
+                "type": "object",
+                "properties": {"status": {"type": "string"}, "answer": {"type": "string"}, "graph": {"type": "object"}},
+                "required": ["status", "answer", "graph"],
+            },
+        }), encoding="utf-8")
+        work_dir = self.root / "bwork"
+        out_dir = self.root / "bout"
+        proc = subprocess.run(
+            [sys.executable, "-B", str(SCRIPTS / "bootstrap_case.py"), "--case", str(case_path), "--input", str(self.input_dir), "--work", str(work_dir), "--output", str(out_dir)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        self.assertEqual(0, proc.returncode, msg=proc.stdout + proc.stderr)
+        summary = json.loads(proc.stdout)
+        self.assertEqual(summary["case_id"], "boot-graph-01")
+        self.assertEqual(summary["result_checkpoint"], "created_partial")
+        self.assertGreaterEqual(len(summary["sources"]), 1)
+        self.assertGreater(sum(source["paragraph_count"] for source in summary["sources"]), 0)
+        self.assertTrue((work_dir / "material-index.json").is_file())
+        self.assertTrue((out_dir / "result.json").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()
