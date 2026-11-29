@@ -604,7 +604,15 @@ NUMERIC_GROUP = r"\s*(\d+(?:\s*(?:,|，|;|；|-|–|—)\s*\d+)*)\s*"
 NUMERIC_CITATION = re.compile(
     r"(?<![\\\[［])(?:\[" + NUMERIC_GROUP + r"\]|［" + NUMERIC_GROUP + r"］)(?!\(|\[[^\d\]])"
 )
-CITE_KEY = re.compile(r"\[\[cite:([A-Za-z0-9_.:-]+)\]\]|\\cite[A-Za-z]*\*?(?:\[[^\]]*\])*\{([^}]+)\}")
+CITE_ARGUMENT = r"(?:[ \t]*\[[^\]]*\])*[ \t]*\{[^{}]+\}"
+CITE_KEY = re.compile(
+    r"\[\[cite:(?P<marker>[A-Za-z0-9_.:-]+)\]\]|"
+    r"\\(?:cites|(?:paren|text|auto|foot|super|smart|full)cites)\*?(?P<multi>(?:" + CITE_ARGUMENT + r")+)|"
+    r"\\(?:cite[A-Za-z]*|(?:paren|text|auto|foot|super|smart|full)cite)\*?(?P<single>" + CITE_ARGUMENT + r")",
+    re.IGNORECASE
+)
+CITE_ARGUMENT_KEYS = re.compile(r"(?:[ \t]*\[[^\]]*\])*[ \t]*\{([^{}]+)\}")
+TEX_COMMENT = re.compile(r"(?<!\\)(?:\\\\)*%")
 PANDOC_GROUP = re.compile(r"(?<![\\\[])\[((?:[^\[\]\n]*?)(?<![\w@])@[\w][^\[\]\n]*)\](?!\()")
 PANDOC_KEY = re.compile(r"(?<![\w@])@([\w][\w:.#$/%&+?<>~\-]*)")
 REFERENCE_HEADINGS = {"references", "reference", "bibliography", "reference list", "参考文献", "引用文献"}
@@ -637,7 +645,7 @@ def manuscript_text(path: Path) -> Tuple[str, List[str], str]:
     if path.suffix.lower() == ".docx":
         text, locators = docx_visible_text(path)
         return text, locators, "docx-visible-text"
-    if path.suffix.lower() not in {".md", ".markdown", ".txt", ".tex", ".html", ".htm"}:
+    if path.suffix.lower() not in {".md", ".markdown", ".txt", ".tex", ".ltx", ".html", ".htm"}:
         raise CitationToolError("Unsupported manuscript format; use Markdown/TXT/TeX/HTML, or DOCX for visible-text audit")
     text = read_text(path)
     locators = [f"{path}:line {index}" for index in range(1, len(text.splitlines()) + 1)]
@@ -756,8 +764,9 @@ def citation_keys(lines: Sequence[str], locators: Sequence[str], excluded: Optio
         searchable = inline_without_code(line)
         matches = []
         for match in CITE_KEY.finditer(searchable):
-            raw_keys = match.group(1) or match.group(2) or ""
-            matches.append((match, [key.strip() for key in raw_keys.split(",") if key.strip()]))
+            groups = ([match["marker"]] if match["marker"] else
+                      CITE_ARGUMENT_KEYS.findall(match["multi"] or match["single"]))
+            matches.append((match, [key.strip() for group in groups for key in group.split(",") if key.strip()]))
         for match in PANDOC_GROUP.finditer(searchable):
             matches.append((match, PANDOC_KEY.findall(match.group(1))))
         for match, keys in sorted(matches, key=lambda pair: pair[0].start()):
@@ -771,9 +780,13 @@ def citation_keys(lines: Sequence[str], locators: Sequence[str], excluded: Optio
 def audit_manuscript(path: Path, records: Sequence[Dict[str, object]]) -> Dict[str, object]:
     text, locators, mode = manuscript_text(path)
     lines = text.splitlines()
+    if path.suffix.lower() in {".tex", ".ltx"}:
+        lines = [TEX_COMMENT.split(line, maxsplit=1)[0] for line in lines]
     section = reference_section(lines)
     excluded = (int(section["start"]), int(section["end"])) if section else None
-    numeric = numeric_citations(lines, locators, excluded)
+    # A numeric postnote such as [4] inside a cite command denotes a page, not a second citation.
+    prose_lines = [CITE_KEY.sub(lambda m: " " * len(m.group()), line) for line in lines]
+    numeric = numeric_citations(prose_lines, locators, excluded)
     keyed = citation_keys(lines, locators, excluded)
     entries = list(section["entries"]) if section else []
     cited_labels = list(dict.fromkeys(label for citation in numeric for label in citation["labels"]))
@@ -866,7 +879,11 @@ def renumber_manuscript(source: Path, output: Path, uncited: str,
     if not section:
         raise CitationToolError("No reference section found; cannot synchronize citations and reference list")
     excluded = (int(section["start"]), int(section["end"]))
-    citations = numeric_citations(lines, locators, excluded)
+    # Use the same visible prose and command boundaries for planning and applying edits.
+    visible = ([TEX_COMMENT.split(line, maxsplit=1)[0] for line in lines]
+               if source.suffix.lower() in {".tex", ".ltx"} else lines)
+    prose_lines = [CITE_KEY.sub(lambda m: " " * len(m.group()), line) for line in visible]
+    citations = numeric_citations(prose_lines, locators, excluded)
     entries = list(section["entries"])
     if not citations or not entries:
         raise CitationToolError("Both numeric citations and numeric reference entries are required")
@@ -920,7 +937,7 @@ def renumber_manuscript(source: Path, output: Path, uncited: str,
             new_lines.append(line)
             continue
         if not fenced:
-            protected = inline_without_code(line)
+            protected = inline_without_code(prose_lines[index])
             pieces: List[str] = []
             last = 0
             for match in NUMERIC_CITATION.finditer(protected):
@@ -1256,10 +1273,7 @@ def check_contract(case_path: Path, result_path: Path, output_root: Path, harnes
 def _placeholder_value(key: str, prop: object) -> object:
     if key == "status":
         if isinstance(prop, dict) and isinstance(prop.get("enum"), list) and prop["enum"]:
-            for pref in ("in_progress", "partial"):
-                if pref in prop["enum"]:
-                    return pref
-            return prop["enum"][0]
+            return next((value for value in ("in_progress", "partial", "pending") if value in prop["enum"]), None)
         return "in_progress"
     if not isinstance(prop, dict):
         return None
@@ -1273,7 +1287,7 @@ def _placeholder_value(key: str, prop: object) -> object:
         return {}
     if "string" in types:
         if isinstance(prop.get("enum"), list) and prop["enum"]:
-            return prop["enum"][0]
+            return None
         return ""
     return None
 

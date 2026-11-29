@@ -80,7 +80,7 @@ python "$SKILL_ROOT/scripts/validate_result.py" \
 | relation | 至少一个 `subject`、`object`、`predicate`、`source_id`、`claim_type` | 满足过滤条件的有向关系 |
 | attribute | `node`；可选 `attribute_name` | 来源和条件保留的属性值 |
 | compare | `node` 或 `nodes` 数组；可选 `predicate` | 各来源相关关系、对齐记录及是否真正跨篇 |
-| path | `from`、`to`；可选 `max_depth=3`、`max_paths=5`、`directed=false` | 最短路径上的全部节点、边和证据 |
+| path | `from`、`to`，可选 `predicate`、`source_id`、`max_depth=3`、`max_paths=5`、`directed=false` | 在指定关系和来源内查找最短路径，返回沿途的节点、边和原文证据 |
 
 每类查询可接受 `source_id` 限定来源。例如 `{"query_id":"q-local","question":"这篇论文报告了什么关系？","type":"relation","predicate":"uses","source_id":"paper-a"}`。将示例 ID 替换为实际材料的 ID。
 

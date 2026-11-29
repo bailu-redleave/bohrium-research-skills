@@ -21,6 +21,7 @@ from latex_build import (
     bibliography_backend,
     dependency_closure,
     locate_root,
+    package_declarations,
     read_sources,
     relative_display,
     select_engine,
@@ -30,7 +31,7 @@ from latex_build import (
 from validate_delivery import delivery_schema, read_json
 
 
-PKG_RE = re.compile(r"\\(?:usepackage|RequirePackage)(?:\s*\[[^]]*\])?\s*\{([^{}]+)\}")
+
 CLS_RE = re.compile(r"\\documentclass(?:\s*\[[^]]*\])?\s*\{([^{}]+)\}")
 TOOLS = ("pdflatex", "xelatex", "lualatex", "tectonic", "biber", "bibtex", "bibtex8", "pdftotext", "pdftoppm")
 
@@ -48,10 +49,7 @@ def default_value_for_schema(prop: Any) -> Any:
         return {}
     if "string" in types:
         if isinstance(prop.get("enum"), list) and prop["enum"]:
-            for pref in ("partial", "in_progress", "blocked"):
-                if pref in prop["enum"]:
-                    return pref
-            return prop["enum"][0]
+            return None
         return ""
     return None
 
@@ -72,7 +70,7 @@ def build_early_result(case: dict[str, Any]) -> dict[str, Any]:
                 if key == "status":
                     enum = prop.get("enum") if isinstance(prop, dict) else None
                     if isinstance(enum, list) and enum:
-                        result[key] = next((v for v in ("partial", "in_progress", "blocked") if v in enum), enum[0])
+                        result[key] = next((v for v in ("partial", "in_progress", "pending") if v in enum), None)
                     else:
                         result[key] = "partial"
                 else:
@@ -123,14 +121,8 @@ def inspect_project(project_dir: Path) -> dict[str, Any]:
             name = m.group(1).strip()
             if name and name not in cls_set:
                 cls_set.append(name)
-        pkg_set: list[str] = []
-        for m in PKG_RE.finditer(joined):
-            for item in m.group(1).split(","):
-                name = item.strip()
-                if name and name not in pkg_set:
-                    pkg_set.append(name)
         classes = cls_set
-        packages = pkg_set
+        packages = list(dict.fromkeys(name for name, _ in package_declarations(joined) if name))
     except ValueError as exc:
         root_error = str(exc)
 

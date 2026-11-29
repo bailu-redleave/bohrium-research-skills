@@ -14,6 +14,15 @@ SPEC=importlib.util.spec_from_file_location('prepare_source',ROOT/'scripts/prepa
 prepare=importlib.util.module_from_spec(SPEC);SPEC.loader.exec_module(prepare)
 
 class TranslationTests(unittest.TestCase):
+    def test_grouped_decimal_and_translated_citation_delimiters(self):
+        self.source["source"] = "A mass of 1,234.56 mg was reported [2–4]."
+        self.translation.update(source=self.source["source"], target="报告的质量为 1234.56 mg［2—4］。")
+        self.audit()
+        self.translation["target"] = "报告的质量为 1,234.57 mg［2—4］。"
+        self.audit(1, "number_mismatch")
+        self.translation["target"] = "报告的质量为 1234.56 mg，对应数值 2 和 4。"
+        self.audit(1, "citation_mismatch")
+
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
         self.base=Path(self.temp.name)

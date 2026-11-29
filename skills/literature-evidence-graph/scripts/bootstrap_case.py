@@ -54,7 +54,7 @@ def _placeholder(key, prop):
     if key == "status":
         enum = prop.get("enum") if isinstance(prop, dict) else None
         if isinstance(enum, list) and enum:
-            return next((v for v in ("partial", "in_progress") if v in enum), enum[0])
+            return next((v for v in ("partial", "in_progress", "pending") if v in enum), None)
         return "partial"
     if not isinstance(prop, dict):
         return None
@@ -68,7 +68,7 @@ def _placeholder(key, prop):
         return {}
     if "string" in types:
         enum = prop.get("enum")
-        return enum[0] if isinstance(enum, list) and enum else ""
+        return None if isinstance(enum, list) and enum else ""
     return None
 
 
@@ -78,6 +78,8 @@ def main(argv=None):
     parser.add_argument("--input", required=True, type=Path)
     parser.add_argument("--work", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--material", action="append", type=Path, default=[],
+                        help="Explicit material JSON path for nonstandard filenames; repeat for multiple papers")
     args = parser.parse_args(argv)
 
     case = _read_json(args.case)
@@ -89,8 +91,11 @@ def main(argv=None):
 
     index_path = work_dir / "material-index.json"
     indexer = Path(__file__).resolve().parent / "material_index.py"
+    command = [sys.executable, "-B", str(indexer), "--input", str(args.input), "--output", str(index_path)]
+    for material in args.material:
+        command.extend(["--material", str(material)])
     proc = subprocess.run(
-        [sys.executable, "-B", str(indexer), "--input", str(args.input), "--output", str(index_path)],
+        command,
         capture_output=True,
         text=True,
         encoding="utf-8",

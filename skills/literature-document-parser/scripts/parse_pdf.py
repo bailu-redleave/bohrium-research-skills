@@ -635,7 +635,13 @@ def reading_order_xy_cut(blocks: Sequence[dict[str, Any]], page_width: float, de
         _, _, left, right = max(vertical_choices, key=lambda choice: choice[0])
         return reading_order_xy_cut(left, page_width, depth + 1) + reading_order_xy_cut(right, page_width, depth + 1)
     if horizontal_gaps:
-        start, end, _ = max(horizontal_gaps, key=lambda gap: gap[2])
+        # Isolate spanning titles or captions before splitting whitespace inside columns.
+        # Otherwise an unusually large paragraph gap can interleave two independent columns.
+        spanning = [b["bbox"] for b in blocks if b["bbox"][2] - b["bbox"][0] >= page_width * 0.72]
+        tops = {float(box[1]) for box in spanning}
+        bottoms = {float(box[3]) for box in spanning}
+        separators = [gap for gap in horizontal_gaps if gap[0] in bottoms or gap[1] in tops]
+        start, end, _ = max(separators or horizontal_gaps, key=lambda gap: gap[2])
         cut = (start + end) / 2.0
         above = [block for block in blocks if box_center(block["bbox"])[1] < cut]
         below = [block for block in blocks if box_center(block["bbox"])[1] >= cut]

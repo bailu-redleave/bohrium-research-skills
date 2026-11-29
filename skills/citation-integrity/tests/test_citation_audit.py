@@ -14,6 +14,34 @@ SPEC.loader.exec_module(citation_audit)
 
 
 class CitationAuditTests(unittest.TestCase):
+    def test_biblatex_multicite_keeps_each_key_once_and_notes_out_of_numbering(self):
+        manuscript = self.root / "draft.tex"
+        manuscript.write_text(r"\parencites[2]{alpha2024}[see][8]{beta2024,beta_preprint}.", encoding="utf-8")
+        result = citation_audit.audit_manuscript(manuscript, citation_audit.load_libraries([self.library]))
+        self.assertEqual(result["keyed_citations"][0]["keys"], ["alpha2024", "beta2024", "beta_preprint"])
+        self.assertEqual(result["numeric_citations"], [])
+
+    def test_renumber_preserves_tex_postnotes_and_comments(self):
+        draft = self.root / "numbers.ltx"
+        draft.write_text("See [2] and " + r"\textcite[99]{alpha2024}. % [8]" +
+                         "\nThen [1].\n\nReferences\n[1] First.\n[2] Second.\n", encoding="utf-8")
+        target = self.root / "result.ltx"
+        citation_audit.renumber_manuscript(draft, target, "error")
+        self.assertIn(r"See [1] and \textcite[99]{alpha2024}. % [8]", target.read_text(encoding="utf-8"))
+        self.assertIn("Then [2].", target.read_text(encoding="utf-8"))
+
+    def test_biblatex_notes_comments_and_missing_keys(self):
+        manuscript = self.root / "draft.tex"
+        manuscript.write_text(
+            r"\Textcite[see][4]{alpha2024} at 80\% and \parencite{missing2025}. % \cite{unused}[8]",
+            encoding="utf-8",
+        )
+        report = citation_audit.audit_manuscript(manuscript, citation_audit.load_libraries([self.library]))
+        self.assertEqual([item["keys"] for item in report["keyed_citations"]], [["alpha2024"], ["missing2025"]])
+        self.assertEqual(report["numeric_citations"], [])
+        self.assertEqual([issue["keys"] for issue in report["issues"] if issue["code"] == "missing_bibliography_keys"],
+                         [["missing2025"]])
+
     def setUp(self):
         # CITATION_TEST_TMP may name a pre-created parent with one empty
         # subdirectory per test; this is useful in restricted sandboxes.

@@ -14,6 +14,13 @@ SCRIPT = Path(os.environ.get("POLISH_TEST_AUDITOR", ROOT / "scripts/fidelity_aud
 
 
 class PolishTests(unittest.TestCase):
+    def test_threshold_direction_and_inclusivity(self):
+        self.fixture(["Pass if p < 0.05 and x ≥ 2."], ["Pass if p > 0.05 and x > 2."])
+        report = self.cli(1)
+        self.assertFalse(report["checks"]["numeric_bounds"]["pass"])
+        self.fixture(["Pass if x >= 2."], ["Pass if x ≥ 2."])
+        self.assertEqual(self.cli()["status"], "pass")
+
     def setUp(self):
         sandbox = tempfile.TemporaryDirectory()
         self.addCleanup(sandbox.cleanup)

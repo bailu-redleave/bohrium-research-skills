@@ -21,6 +21,8 @@ from typing import Any, Iterable
 NUMBER_BODY = r"(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?"
 NUMBER_PREFIX = r"(?<![A-Za-z0-9_.])(?:[-+±−]\s*)?"
 NUMBER_RE = re.compile(NUMBER_PREFIX + NUMBER_BODY)
+BOUND_RE = re.compile(r"(<=|>=|!=|≤|≥|≠|<|>)\s*([-+−]?\s*" + NUMBER_BODY + r")")
+BOUND_SYMBOL = {"<=": "≤", ">=": "≥", "!=": "≠"}
 
 UNITS = [
     "mol%", "wt%", "vol%", "at%", "ppm", "ppb", "ppt",
@@ -215,6 +217,8 @@ def qualifier_counts(text: str, patterns: list[tuple[str, re.Pattern[str]]]) -> 
 def invariants(text: str) -> dict[str, Any]:
     return {
         "numbers": counter_for(NUMBER_RE, text),
+        "numeric_bounds": Counter(BOUND_SYMBOL.get(op, op) + compact_measurement(value)
+                                  for op, value in BOUND_RE.findall(text)),
         "measurements": counter_for(MEASUREMENT_RE, text, compact_measurement),
         "math": nonoverlapping_math(text),
         "citations": labeled_events(text, "citations"),
@@ -450,7 +454,7 @@ def validate_edit_records(
         before = invariants(record["source"])
         after = invariants(record["polished"])
         issue: dict[str, Any] = {"id": record["id"], "differences": {}}
-        for key in ("numbers", "measurements"):
+        for key in ("numbers", "measurements", "numeric_bounds"):
             difference = counter_diff(before[key], after[key])
             if difference:
                 issue["differences"][key] = difference
@@ -734,7 +738,7 @@ def run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
     warnings: list[dict[str, Any]] = []
 
     checks: dict[str, Any] = {}
-    for key in ("numbers", "measurements"):
+    for key in ("numbers", "measurements", "numeric_bounds"):
         difference = counter_diff(before[key], after[key])
         checks[key] = {
             "pass": not difference,

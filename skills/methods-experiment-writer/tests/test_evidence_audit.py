@@ -19,6 +19,13 @@ def save(path, value):
 
 
 class AuditTests(unittest.TestCase):
+    def test_compact_units_and_unicode_minus_are_audited_in_chapter(self):
+        (self.out / "chapter.md").write_text(
+            "At −16 °C, latency was 8ms for model16 and trial08.\n", encoding="utf-8")
+        report = self.audit()
+        warning = next(item for item in report["warnings"] if item["code"] == "unmatched_numbers")
+        self.assertEqual([row["value"] for row in json.loads(warning["message"])], ["−16", "8"])
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

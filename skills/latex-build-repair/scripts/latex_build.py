@@ -265,6 +265,16 @@ def dependency_closure(
     return selected
 
 
+PACKAGE_DECLARATION = re.compile(r"\\(?:usepackage|RequirePackage)\s*(?:\[([^]]*)\]\s*)?\{([^{}]+)\}")
+
+
+def package_declarations(content: str):
+    """Yield individual package names with the options of their declaration."""
+    for options, group in PACKAGE_DECLARATION.findall(content):
+        for name in group.split(","):
+            yield name.strip(), options
+
+
 def select_engine(main: Path, sources: dict[Path, str], requested: str) -> tuple[str, str]:
     if requested != "auto":
         return requested, "explicit command-line selection"
@@ -276,9 +286,10 @@ def select_engine(main: Path, sources: dict[Path, str], requested: str) -> tuple
             return aliases.get(name, name), "TeX engine directive in root document"
         raise ValueError(f"Unsupported TeX engine directive: {directive.group(1)}")
     content = "\n".join(strip_tex_comments(text) for text in sources.values())
-    if re.search(r"\\(?:usepackage|RequirePackage)(?:\s*\[[^]]*\])?\s*\{(?:luatexja|luacode|luaotfload)", content):
+    packages = {name for name, _ in package_declarations(content)}
+    if packages & {"luatexja", "luacode", "luaotfload"} or any(name.startswith("luatexja-") for name in packages):
         return "lualatex", "LuaTeX-specific package detected"
-    if re.search(r"\\(?:usepackage|RequirePackage)(?:\s*\[[^]]*\])?\s*\{(?:fontspec|xeCJK|ctex|unicode-math)", content):
+    if packages & {"fontspec", "xeCJK", "ctex", "unicode-math"}:
         return "xelatex", "Unicode/CJK/fontspec preamble heuristic"
     return "pdflatex", "default for a project without an engine directive or Unicode-only package"
 
@@ -577,13 +588,10 @@ run_command.sequence = 1
 
 def bibliography_backend(sources: dict[Path, str]) -> str | None:
     content = "\n".join(strip_tex_comments(text) for text in sources.values())
-    if re.search(r"\\(?:usepackage|RequirePackage)(?:\s*\[([^]]*)\])?\s*\{biblatex\}", content):
-        options = re.search(r"\\(?:usepackage|RequirePackage)\s*\[([^]]*)\]\s*\{biblatex\}", content)
-        if options:
-            backend = re.search(r"\bbackend\s*=\s*(biber|bibtex8|bibtex)\b", options.group(1))
-            if backend:
-                return backend.group(1)
-        return "biber"
+    options = [setting for name, setting in package_declarations(content) if name == "biblatex"]
+    if options:
+        backend = re.search(r"\bbackend\s*=\s*(biber|bibtex8|bibtex)\b", ",".join(options))
+        return backend.group(1) if backend else "biber"
     if re.search(r"\\bibliography\s*\{", content):
         return "bibtex"
     return None

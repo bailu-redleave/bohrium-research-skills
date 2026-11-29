@@ -10,10 +10,11 @@ description: 用于真实稿件与文献库的参考文献和引用管理，包�
 在 Bohrium 中以任务目录和正式输出路径初始化：
 
 ```sh
+SKILL_DIR="${SKILL_DIR:-/skills/weekly-skill}"
 python3 "$SKILL_DIR/scripts/citation_audit.py" init --case /input/case.json --input-root /input --work-dir /app/work --output-dir /app/output
 ```
 
-用 `input_snapshot.json` 区分稿件和文献库，再定位待处理论断。已有 `result.json` 保留。阶段文件中的空值要在正式核验前按任务契约补齐或说明缺失。可用 `assets/citation_map.schema.json` 和 `assets/dedup_report.template.json` 组织映射和去重记录。
+用 `input_snapshot.json` 找到稿件和文献库。TeX 稿件按正文中实际出现的键与文献库核对，例如 `\parencites[2]{alpha}[8]{beta}` 引用了两篇作品，方括号内是页码。遇到作者自定义引用宏时，先读宏定义，再按展开后的键复核。阶段结果中的空值按任务契约补齐，可用 `assets/citation_map.schema.json` 与 `assets/dedup_report.template.json` 记录论断归属和去重决定。
 
 ## 目标与边界
 

@@ -39,6 +39,18 @@ def save(path, value):
 
 
 class ValidatorTests(unittest.TestCase):
+    def test_quoted_quantity_must_start_and_end_at_numeric_boundaries(self):
+        path = self.base / "notes.txt"
+        path.write_text("The retained mass was 15.5 mg.", encoding="utf-8")
+        del self.evidence["pdf_page"]
+        self.evidence.update(line_start=1, extraction="utf8-text", quote="5.5 mg")
+        self.result["sources"][0].update(file_name=path.name, sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+        self.cli(4, "not found", extra=["--text", str(path)])
+        self.evidence["quote"] = "The retained mass was 15"
+        self.cli(4, "not found", extra=["--text", str(path)])
+        self.evidence["quote"] = "15.5 mg"
+        self.assertEqual(self.cli(extra=["--text", str(path)])["quote_matches"][0]["selected_start"], 22)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
         self.base = Path(self.temp.name)

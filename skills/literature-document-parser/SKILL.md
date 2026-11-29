@@ -7,7 +7,14 @@ description: 解析 born-digital 或扫描版科研 PDF，并完成任务要求�
 
 ## 快速开始
 
-先解析实际 PDF，再核对结果引用的页码与原件。下列命令用于单份 PDF 的交付；多份 PDF 按各自索引分别核对：
+以单份论文为例，把路径换成实际输入。先解析材料，再按任务撰写结果并核对引文。多份 PDF 分别保存索引。
+
+```sh
+SKILL_DIR="${SKILL_DIR:-/skills/weekly-skill}"
+python3 "$SKILL_DIR/scripts/parse_pdf.py" --input /input/paper.pdf --output /app/output/parsed --ocr auto
+```
+
+写好任务要求的 `result.json` 后，用同一份 PDF 核对来源和输出字段。
 
 ```sh
 python3 "$SKILL_DIR/scripts/validate_result.py" check --harness-contract --case /input/case.json --result /app/output/result.json --output-dir /app/output --document /app/output/parsed/document.json --source-pdf /input/paper.pdf
@@ -37,7 +44,7 @@ python3 "$SKILL_DIR/scripts/validate_result.py" check --harness-contract --case 
 
 先读实际任务范围，再用 [references/task-quality-gates.md](references/task-quality-gates.md) 做任务内容复核。先完成主产物及关键来源，再按需生成侧文件；本地结构测试和报告不能替代实际案例质量或基础 Agent 对照证据。在平台 64 次请求/900 秒预算内及时保存部分主结果，优先修复影响任务答案的错误。
 
-已知关键词或候选引文时，用 `scripts/find_evidence.py` 直接找回页码、区块和原文行坐标。返回所有候选总数，可以迅速识别重名和重复文字。参见 [查找命令](references/result-contract.md)。
+已知关键词时，用 `scripts/find_evidence.py` 找回页码、区块和行坐标。如果复制的词含印刷连字（如 `eﬃciency`），可用 `--match-mode typography` 搜索 `efficiency`。命中后从 `lines[].text` 取原文，保留行框和原始字符。跨栏标题或题注把正文分成多个区域时，逐区核对左、右栏的续接。[查找命令](references/result-contract.md)
 
 ## 1. 识别真实输入并提前保存
 

@@ -69,6 +69,17 @@ def edge(edge_id, subject, predicate, obj, source, evidence, conditions="Synthet
 
 
 class WorkflowTest(unittest.TestCase):
+    def test_path_predicate_filters_before_selecting_shortest_evidence(self):
+        graph = self.merged()
+        record = graph["edges"][0]
+        same = self.run_graph_query(graph, type="path", **{"from": record["subject"], "to": record["object"]},
+                                    predicate=record["predicate"], directed=True)
+        self.assertEqual(same["status"], "answered")
+        other = self.run_graph_query(graph, type="path", **{"from": record["subject"], "to": record["object"]},
+                                     predicate="absent_relation", directed=True)
+        self.assertEqual(other["status"], "not_reported_in_supplied_corpus")
+        self.assertEqual(other["evidence"], [])
+
     def setUp(self):
         external_root = os.environ.get("LEG_TEST_ROOT")
         if external_root:

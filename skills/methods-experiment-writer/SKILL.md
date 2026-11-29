@@ -11,10 +11,13 @@ description: >-
 Initialize before drafting. Resolve `SKILL_DIR` to the installed Skill directory.
 
 ```sh
+SKILL_DIR="${SKILL_DIR:-/skills/weekly-skill}"
 python3 "$SKILL_DIR/scripts/evidence_audit.py" init --case /input/case.json --input-root /input --work-dir /app/work --output-dir /app/output
 ```
 
 Use `source_digest.json` to locate candidate parameter lines and PDF pages. The scan reports omitted PDFs. Confirm each important value, unit, scope and effective configuration in the full source before recording it in the ledger. Draft the requested editable chapter early, then run the chapter audit and verify the preview. Read the exact case contract before using the preliminary result as a delivery. Log gaps in material separately from parameters absent in supplied sources.
+
+For each measured quantity in the draft, keep the unit and operating condition alongside the value. The audit recognizes compact forms such as `8ms` and the Unicode minus in `−16 °C`. When an unmatched number is reported, follow its line or Word paragraph back to the ledger and the source. Use the source to distinguish an actual measurement from a model identifier.
 
 ## Responsibility
 

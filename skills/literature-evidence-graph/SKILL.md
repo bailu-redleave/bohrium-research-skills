@@ -10,10 +10,15 @@ description: 从两篇或多篇科研论文的 JSON 材料（含 JATS 段落 ID�
 用一条命令登记材料、索引段落并保留阶段结果：
 
 ```sh
+SKILL_ROOT="${SKILL_ROOT:-/skills/weekly-skill}"
 python3 "$SKILL_ROOT/scripts/bootstrap_case.py" --case /input/case.json --input /input --work /app/work --output /app/output
 ```
 
 查 `bootstrap-summary.json` 中的 DOI、来源 ID、各来源段落数和索引错误。先按来源分别抽取和核验 JATS 段落引文，再比较跨篇候选对齐。对同名对象尤其要核对对象身份与实验条件。最终执行任务要求的实际查询，记录返回证据，并验证导出的图谱和预览。
+
+查询“这个方法沿哪些 `uses` 关系连接到目标”时，使用 `type=path`、`predicate=uses`，并按问题指定 `directed` 和 `source_id`。核对沿途每条边的引文。保留空结果及检索范围，避免将其他关系误写为该方法的证据。
+
+若论文材料采用自定义文件名，可向上述命令重复传入 `--material /input/paper-a.json` 和 `--material /input/paper-b.json`。显式列表应包含本次需要索引的全部论文。
 
 ## 目标与边界
 

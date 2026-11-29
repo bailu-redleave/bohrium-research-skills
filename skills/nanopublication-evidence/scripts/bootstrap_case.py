@@ -51,7 +51,7 @@ def _placeholder(key, prop):
     if key == "status":
         enum = prop.get("enum") if isinstance(prop, dict) else None
         if isinstance(enum, list) and enum:
-            return next((v for v in ("partial", "in_progress") if v in enum), enum[0])
+            return next((v for v in ("partial", "in_progress", "pending") if v in enum), None)
         return "partial"
     if not isinstance(prop, dict):
         return None
@@ -65,7 +65,7 @@ def _placeholder(key, prop):
         return {}
     if "string" in types:
         enum = prop.get("enum")
-        return enum[0] if isinstance(enum, list) and enum else ""
+        return None if isinstance(enum, list) and enum else ""
     return None
 
 

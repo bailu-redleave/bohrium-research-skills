@@ -12,7 +12,7 @@ from pathlib import Path
 
 VERSION = "1.0.0"
 STATUSES = {"pending", "translated", "preserved", "uncertain", "untranslated", "excluded"}
-NUM_CORE = r"[+-]?(?:\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?"
+NUM_CORE = r"[+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?"
 NUMBER_RE = re.compile(r"(?<![A-Za-z0-9_.])(?P<number>" + NUM_CORE + r")(?P<percent>\s*%)?")
 UNITS = [
     "°C", "°F", "μm", "µm", "μL", "µL", "μg", "µg", "μM", "µM", "μmol", "µmol",
@@ -24,7 +24,8 @@ UNITS = [
 UNIT_RE = re.compile(
     r"(?<![A-Za-z0-9_.])(?P<number>" + NUM_CORE + r")\s*(?P<unit>" + "|".join(re.escape(unit) for unit in sorted(UNITS, key=len, reverse=True)) + r")(?![A-Za-z])"
 )
-CITATION_RE = re.compile(r"\[\s*\d+\s*(?:(?:[-–,;])\s*\d+\s*)*\]")
+CITATION_RE = re.compile(r"\[\s*\d+\s*(?:(?:[-,;])\s*\d+\s*)*\]")
+CITATION_PUNCT = str.maketrans({"［": "[", "］": "]", "，": ",", "；": ";", "–": "-", "—": "-"})
 EQUATION_NUMBER_RE = re.compile(r"\(\s*\d+(?:\.\d+)*[a-z]?\s*\)")
 DOI_RE = re.compile(r"\b10\.\d{4,9}/[-._;()/:A-Z0-9]+", re.I)
 URL_RE = re.compile(r"https?://[^\s<>]+", re.I)
@@ -117,7 +118,7 @@ def unit_counter(text):
 
 
 def citation_counter(text):
-    return Counter(re.sub(r"\s+", "", value).replace("–", "-") for value in CITATION_RE.findall(text))
+    return Counter(re.sub(r"\s+", "", value) for value in CITATION_RE.findall(text.translate(CITATION_PUNCT)))
 
 
 def equation_number_counter(text):

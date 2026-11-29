@@ -316,12 +316,17 @@ def execute_query(spec, node_map, edge_map, alignments):
             else:
                 max_depth = int(spec.get("max_depth", 3))
                 max_paths = int(spec.get("max_paths", 5))
-                directed = bool(spec.get("directed", False))
+                directed = spec.get("directed", False)
+                if not isinstance(directed, bool):
+                    raise ValueError("directed must be a JSON boolean")
+                predicate = spec.get("predicate")
+                if predicate is not None and (not isinstance(predicate, str) or not predicate.strip()):
+                    raise ValueError("predicate must be a nonempty relation name")
                 if max_depth < 1 or max_depth > 10 or max_paths < 1 or max_paths > 100:
                     raise ValueError("max_depth must be 1..10 and max_paths 1..100")
                 adjacency = {}
                 for edge_id, edge in sorted(edge_map.items()):
-                    if not in_scope(edge):
+                    if not in_scope(edge) or (predicate is not None and edge.get("predicate") != predicate):
                         continue
                     adjacency.setdefault(edge["subject"], []).append((edge["object"], edge_id))
                     if not directed:

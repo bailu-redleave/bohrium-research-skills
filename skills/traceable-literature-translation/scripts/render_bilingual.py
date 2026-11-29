@@ -120,6 +120,7 @@ def main():
         ("structural_completion_rate", "结构完成率", "completion_total"),
         ("locked_term_compliance_rate", "术语锁定符合率", "term_total"),
         ("number_preservation_rate", "数字保留率", "number_mismatch_total"),
+        ("quantity_unit_preservation_rate", "数值与单位配对保留率", "unit_mismatch_total"),
         ("citation_preservation_rate", "方括号引用保留率", "citation_mismatch_total"),
         ("math_span_preservation_rate", "LaTeX 公式片段保留率", "math_mismatch_total"),
         ("relation_review_confirmation_rate", "逻辑关系核对确认率", "relation_total"),

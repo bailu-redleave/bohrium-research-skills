@@ -100,7 +100,7 @@ def placeholder_for_prop(key: str, prop: Any) -> Any:
     if key == "status":
         enum = prop.get("enum") if isinstance(prop, dict) else None
         if isinstance(enum, list) and enum:
-            return next((v for v in ("partial", "in_progress", "unreadable") if v in enum), enum[0])
+            return next((v for v in ("partial", "in_progress", "pending") if v in enum), None)
         return "partial"
     if not isinstance(prop, dict):
         return None
@@ -114,7 +114,7 @@ def placeholder_for_prop(key: str, prop: Any) -> Any:
         return {}
     if "string" in types:
         if isinstance(prop.get("enum"), list) and prop["enum"]:
-            return prop["enum"][0]
+            return None
         return ""
     return None
 

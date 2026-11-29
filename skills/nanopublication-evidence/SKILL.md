@@ -10,10 +10,13 @@ description: 用于科研论文、PDF 或补充材料的 Nanopublication 构建�
 可先生成原件清单、PDF 页索引和阶段结果：
 
 ```sh
+SKILL_DIR="${SKILL_DIR:-/skills/weekly-skill}"
 python3 "$SKILL_DIR/scripts/bootstrap_case.py" --case /input/case.json --input /input --work /app/work --output /app/output
 ```
 
 从 `bootstrap-summary.json` 查索引与失败源，避免把同名 PDF 的索引混在一起。PDF 可用 Poppler 或 PyMuPDF 提取。校验时连同 `--index` 提供原 `--pdf`，按索引所记引擎重提。文本原件用 `--text` 核验编码和行区间后，将来源登记中的提取方法改为 `utf8-text`。最后逐条检查引文是否足以支持断言及其限定条件。
+
+核对定量断言时，从原句引用完整数值、单位及支持该判断的条件。原文若写 `15.5 mg`，用 `5.5 mg` 引证会被拒绝。若相同引文在同页出现多次，查看 `normalized_char_starts`，再核对上下文并填写 `normalized_char_start`。
 
 ## 目标与边界
 

@@ -10,6 +10,8 @@ description: >-
 
 运行原文提取后先核对页码和翻译范围。缺少 `pdftotext` 时，提取器尝试 PyMuPDF 并在输出标明引擎。保留指定页码，空页仍要检查原图或 OCR。译文中每次出现的图表、公式和分图编号都要和该原文单元对应。表格按单元格翻译，最后用审计结果定位缺译或错译，再渲染双语交付。
 
+核对数字时同时读数值、小数位和单位。`1,234.56 mg` 可排成 `1234.56 mg`，两者均须保留小数部分。中文稿可将 `[2–4]` 排成 `［2—4］`；回填时仍要核对起止编号、顺序和出现次数。
+
 ## 目标与边界
 
 以实际任务说明和原始科研材料为唯一事实依据，交付完整、准确、可定位的双语译文，而非摘要、改写或通用翻译建议。默认产出为 `result.json`、`translation.jsonl`、`glossary.csv`、`bilingual.md` 和 `audit.json`；原任务的输出契约优先于此默认集合。
@@ -54,6 +56,7 @@ description: >-
 对主论文运行：
 
 ```sh
+SKILL_DIR="${SKILL_DIR:-/skills/weekly-skill}"
 python "$SKILL_DIR/scripts/prepare_source.py" \
   --source "<实际论文路径>" \
   --out "/app/work/source"

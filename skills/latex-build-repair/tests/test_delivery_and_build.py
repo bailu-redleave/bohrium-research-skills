@@ -11,6 +11,23 @@ ROOT=Path(__file__).resolve().parents[1]
 SPEC=importlib.util.spec_from_file_location('build',ROOT/'scripts/latex_build.py');build=importlib.util.module_from_spec(SPEC);SPEC.loader.exec_module(build)
 
 class DeliveryTests(unittest.TestCase):
+    def test_inspect_grouped_packages_and_avoid_early_success(self):
+        project = self.base / "project"
+        project.mkdir()
+        (project / "paper.tex").write_text(
+            "\\documentclass{article}\n\\usepackage{amsmath,fontspec}\n"
+            "\\usepackage[backend=bibtex]{csquotes,biblatex}\n\\begin{document}Sample\\end{document}",
+            encoding="utf-8")
+        self.case["output_contract"]["properties"]["status"]["enum"] = ["completed"]
+        case = self.base / "case.json"
+        case.write_text(json.dumps(self.case), encoding="utf-8")
+        result = subprocess.run([sys.executable, str(ROOT / "scripts/inspect_project.py"), "--case", str(case),
+                                 "--input", str(project), "--output", str(self.out), "--work", str(self.base / "work")],
+                                check=True, capture_output=True, text=True, encoding="utf-8")
+        info = json.loads(result.stdout)["project"]
+        self.assertEqual((info["recommended_engine"], info["bibliography_backend"]), ("xelatex", "bibtex"))
+        self.assertIsNone(json.loads((self.out / "result.json").read_text(encoding="utf-8"))["status"])
+
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
         self.base=Path(self.temp.name);self.out=self.base/'output';self.out.mkdir()

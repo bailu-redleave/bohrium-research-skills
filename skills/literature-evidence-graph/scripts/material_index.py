@@ -335,7 +335,7 @@ def build_index(input_dir, explicit_materials):
     for pair, keys in sorted(pair_keys.items()):
         if len(keys) <= 1:
             continue
-        variant_records = [variants[key] for key in sorted(keys)]
+        variant_records = [variants[key] for key in sorted(keys, key=lambda k: (k[2], k[3] or ""))]
         duplicate_conflicts.append(
             {
                 "source_id": pair[0],

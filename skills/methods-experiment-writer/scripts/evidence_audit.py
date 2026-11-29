@@ -26,8 +26,11 @@ TEXT_SUFFIXES = {
     ".csv", ".tsv", ".py", ".r", ".sh", ".ps1", ".tex", ".cfg", ".ini",
     ".log", ".c", ".cc", ".cpp", ".h", ".hpp", ".java", ".js", ".ts",
 }
+# Accept compact quantities (8ms) while keeping identifiers such as model16 and 8msGPU out.
+ATTACHED_UNIT = r"(?:ns|[µμu]s|ms|s|min|h|nm|[µμu]m|mm|cm|km|m|[µμu]g|mg|kg|g|mL|[µμu]L|L|Hz|kHz|MHz|GHz|kPa|MPa|Pa|mV|V|mW|W|K|rpm)"
 NUMBER_RE = re.compile(
-    r"(?<![A-Za-z0-9_.])[-+]?(?:\d+\.\d+|\.\d+|\d+)(?:[eE][-+]?\d+)?(?![A-Za-z0-9_]|\.\d)"
+    r"(?<![A-Za-z0-9_.])[-+−]?(?:\d+\.\d+|\.\d+|\d+)(?:[eE][-+−]?\d+)?"
+    r"(?=(?:" + ATTACHED_UNIT + r")?(?![A-Za-z0-9_]|\.\d))"
 )
 MARKER_RE = re.compile(
     r"\[(?:作者确认|Author confirmation)\s*[:：][^\]]+\]|\b(?:TBD|TODO)\b|待确认|待定",
@@ -644,7 +647,7 @@ def numeric_tokens(value):
     tokens = set()
     for token in NUMBER_RE.findall(value):
         try:
-            tokens.add(str(decimal.Decimal(token).normalize()))
+            tokens.add(str(decimal.Decimal(token.replace("−", "-")).normalize()))
         except decimal.InvalidOperation:
             continue
     return tokens
@@ -834,7 +837,7 @@ def parameter_values_match(table_value, ledger_value):
         return True
     if NUMBER_RE.fullmatch(left) and NUMBER_RE.fullmatch(right):
         try:
-            return decimal.Decimal(left) == decimal.Decimal(right)
+            return decimal.Decimal(left.replace("−", "-")) == decimal.Decimal(right.replace("−", "-"))
         except decimal.InvalidOperation:
             return False
     return False

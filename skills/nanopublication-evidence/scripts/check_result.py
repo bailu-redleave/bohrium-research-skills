@@ -685,6 +685,29 @@ def _source_candidates(item, indexes, source_records):
     return candidates
 
 
+NUMBER_TOKEN = re.compile(r"[+\-−±]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+\-−]?\d+)?")
+
+
+def quote_offsets(region, quote):
+    """Keep literal spans, excluding boundaries that cut a written number in two."""
+    candidates = list(re.finditer(r"(?=" + re.escape(quote) + r")", region))
+    if not candidates:
+        return []
+    cuts = {edge for match in candidates for edge in (match.start(), match.start() + len(quote))}
+    invalid = set()
+    positions = iter(sorted(cuts))
+    position = next(positions, None)
+    for token in NUMBER_TOKEN.finditer(region):
+        while position is not None and position < token.end():
+            if token.start() < position:
+                invalid.add(position)
+            position = next(positions, None)
+        if position is None:
+            break
+    return [match.start() for match in candidates
+            if match.start() not in invalid and match.start() + len(quote) not in invalid]
+
+
 def check_evidence_quotes(evidence, indexes, source_records, issues, warnings):
     matches = []
     for item in evidence:
@@ -730,7 +753,7 @@ def check_evidence_quotes(evidence, indexes, source_records, issues, warnings):
             region = index["pages"][start_line]
         region_text = canonical_quote(region)
         needle = canonical_quote(quote)
-        offsets = [m.start() for m in re.finditer(r"(?=" + re.escape(needle) + r")", region_text)]
+        offsets = quote_offsets(region_text, needle)
         if not offsets:
             issues.append({"code": 4, "path": path + "." + item["quote_key"],
                            "message": "exact normalized quote not found on {} in {}".format(

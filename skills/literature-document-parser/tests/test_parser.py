@@ -32,6 +32,31 @@ def make_pdf(path):
 
 
 class ParserTests(unittest.TestCase):
+    def test_spanning_title_and_caption_preserve_column_order(self):
+        blocks = [
+            ("Title", (40, 30, 550, 45)), ("L1", (40, 55, 270, 70)), ("R1", (310, 55, 550, 70)),
+            ("L2", (40, 160, 270, 175)), ("R2", (310, 160, 550, 175)), ("Caption", (40, 190, 550, 205)),
+        ]
+        page = [{"id": name, "type": "text", "bbox": bbox, "text": name} for name, bbox in blocks]
+        self.assertEqual([block["id"] for block in module.reading_order_xy_cut(page, 600)],
+                         ["Title", "L1", "L2", "R1", "R2", "Caption"])
+
+    def test_typographic_lookup_returns_original_lines_without_folding_exponents(self):
+        line = {"id": "L1", "bbox": [1, 2, 3, 4], "text": "The eﬃciency was measured in m²."}
+        block = {"id": "B1", "type": "text", "source": "native", "lines": [line]}
+        doc = {"source": {"sha256": "abc"}, "pages": [{"page": 1, "blocks": [block]}]}
+        path = self.base / "doc.json"
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        def lookup(quote, *options):
+            result = subprocess.run([sys.executable, str(ROOT / "scripts/find_evidence.py"), "--document",
+                                     str(path), "--quote", quote, *options], capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout)
+        self.assertEqual(lookup("efficiency")["match_count"], 0)
+        hits = lookup("efficiency", "--match-mode", "typography")["matches"]
+        self.assertEqual(hits[0]["lines"], [{"line_id": "L1", "bbox": line["bbox"], "text": line["text"]}])
+        self.assertEqual(lookup("m2", "--match-mode", "typography")["match_count"], 0)
+
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
         self.base=Path(self.temp.name);self.pdf=self.base/'demo.pdf';make_pdf(self.pdf)
