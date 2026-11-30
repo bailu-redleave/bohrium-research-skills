@@ -96,6 +96,8 @@ A zero compiler exit is necessary but not sufficient. Check all of the following
 
 Extract text from the final PDF and compare numbers, technical terms, citations, and section structure with the authoritative inputs. Render representative and previously problematic pages to PNG and inspect them for overflow, clipping, font substitution, displaced floats, and malformed mathematics. Use source page/section/line locations in evidence records. Record any check not performed as an uncertainty instead of implying that it passed.
 
+The build report records layout, duplicate label and index/glossary warnings in `review_items`. Check whether each affects a requested deliverable. For a required missing index or glossary, run the project’s documented tool, then rerun the engine and inspect the page. Report the exact missing item if recovery is blocked. Keep any usable source and PDF and describe their verified scope. For PDF reconstruction or template migration, record the source page or section, corresponding TeX location and rendered page for each critical equation, table or template element in the case's evidence fields.
+
 ### 5. Rebuild the exact deliverable cleanly
 
 Copy the final editable project to `/app/output/source`, including all local `.tex`, `.bib`, `.cls`, `.sty`, figures, and other required resources. Exclude editor backups, unrelated material, and generated state such as `.aux`, `.toc`, `.bcf`, `.fls`, and `.run.xml`; retain `.bbl` only when it is intentionally part of the deliverable. Rebuild from this delivered tree rather than relying on stale auxiliary files:
@@ -113,7 +115,7 @@ Use the actual root filename in `--main`. The `--clean` guard refuses a nonempty
 
 For byte-level reproducibility, repeat the clean build into a separate new temporary directory and compare source/PDF hashes. PDF timestamps and metadata can make hashes differ even when content is stable; in that case compare page count, extracted text, and rendered pages and report the distinction. Do not claim deterministic bytes without a passing comparison.
 
-The build runner checks the PDF header before accepting a compiler result. The delivery validator checks that the declared TeX entry and editable project agree with the compiled entry recorded in the build report. Open or render the accepted PDF to verify its pages.
+The build runner checks the PDF header and build log. Use any available PDF reader or renderer to verify pages and record what you inspected. The delivery validator checks source and PDF identity against the supplied build report. Keep the build outcome, whether the build evidence was verified, and any remaining layout review separate in the handoff.
 
 ### 6. Deliver a structured, checkable result
 
@@ -149,10 +151,13 @@ python /skills/weekly-skill/scripts/validate_delivery.py --harness-contract \
   --case /input/case.json \
   --output /app/output \
   --result /app/output/result.json \
+  --build-report /app/output/build/build-report.json \
   --report /app/output/delivery-validation.json
 ```
 
 The validator checks the case identifier, required contract fields, supported scalar/nested types and enums, extra-field constraints, and common scalar/object artifact paths, and containment of claimed deliverables within the output tree. It treats input provenance and before/after/deleted-file change paths as source records rather than final artifacts. It cannot verify scientific fidelity or visual quality; perform those checks separately. Retain every contract field even when an artifact is unavailable: use `null` or an object such as `{"available": false, "reason": "xelatex is not installed", "path": "build/main.pdf"}`. The validator exempts that object's missing file but still checks its declared containment, and rejects unavailable or null required artifacts in a `completed` result. Required nullable non-artifact fields may remain null if the schema allows it. Unsupported schema constraints return `manual_review_required` with a nonzero exit rather than certifying a pass. Reports must use distinct paths; the build report must be a .json file outside the source tree or inside the separate build directory. A partial delivery must say exactly which requested outputs or checks remain incomplete.
+
+The command above is for a finished clean build. Use the actual report path. For an editable-only delivery without a build report, omit `--build-report` and describe the outstanding evidence in the case output. Write the validation report outside the delivered source tree to keep its hashes stable.
 
 ## Minimal invocation example (illustrative, not a case result)
 

@@ -86,6 +86,19 @@ class DeliveryTests(unittest.TestCase):
         self.case['output_contract']['properties']['status']['pattern']='completed';self.run_validator(1,'manual_review_required')
     def test_artifact_escape(self):
         self.result['main_artifact']='../outside.tex';self.run_validator(1,'outside')
+    def test_root_availability_keeps_artifact_checks(self):
+        self.result.update(available=False, artifacts=["missing.pdf"])
+        self.run_validator(1, "paths claimed as available artifacts do not exist")
+    def test_report_insulates_source_and_unrelated_json(self):
+        source = self.out / "source"
+        source.mkdir()
+        target = source / "new-validation.json"
+        self.run_validator(2, "outside the delivered source tree", extra=["--report", str(target)])
+        self.assertFalse(target.exists())
+        recorded = self.out / "metadata.json"
+        recorded.write_text('{"document":true}', encoding="utf-8")
+        self.run_validator(2, "existing unrelated file", extra=["--report", str(recorded)])
+        self.assertEqual(recorded.read_text(encoding="utf-8"), '{"document":true}')
     def test_empty_available_artifact(self):
         (self.out/'main.tex').write_text('');self.run_validator(1,'empty')
     def test_unavailable_partial(self):
@@ -146,8 +159,11 @@ class BuildTests(unittest.TestCase):
                 (out/'main.pdf').write_bytes(b'placeholder instead of PDF' if mode == 'fake_pdf'
                                               else b'%PDF-1.4\nsynthetic fixture only\n%%EOF')
                 (out/'main.aux').write_text(('\\bibdata{refs}\n' if bib else '')+(str(passes[0]) if mode=='nonconverge' else 'stable'))
-                (out/'main.fls').write_text('OUTPUT '+str(out/'main.aux')+'\n')
-            if stage.startswith('bibtex-'):(out/'main.bbl').write_text('synthetic bibliography')
+                (out/'main.fls').write_text(f'PWD {cwd}\nOUTPUT main.aux\n')
+            if stage.startswith('bibtex-'):
+                (out/'main.bbl').write_text('synthetic bibliography')
+                if mode == 'bib_error':
+                    (out/'main.blg').write_text("Warning--I didn't find a database entry for \"x\"")
             return {'stage':stage,'argv':argv,'exit_code':1 if mode=='failure' else 0,'output_log':'synthetic-fixture.log'}
         with patch.object(build,'parse_args',return_value=self.args),patch.object(build.shutil,'which',return_value=sys.executable),patch.object(build,'run_command',side_effect=fake):
             code=build.main()
@@ -156,6 +172,11 @@ class BuildTests(unittest.TestCase):
         code,report=self.execute();self.assertEqual(code,0);self.assertEqual(report['status'],'success');self.assertEqual(report['engine_passes'],2)
     def test_synthetic_bibliography(self):
         code,report=self.execute(bib=True);self.assertEqual(code,0);self.assertEqual(report['bibliography_backend'],'bibtex');self.assertEqual(report['bibliography_jobs'],['main'])
+        self.assertIn('bibtex-main', [command['stage'] for command in report['commands']])
+    def test_missing_bibtex_key_blocks_zero_exit(self):
+        code, report = self.execute("bib_error", bib=True)
+        self.assertEqual((code, report["status"]), (1, "failed"))
+        self.assertIn("undefined_citation", {d["category"] for d in report["outcome_diagnostics"]})
     def test_synthetic_failure(self):
         code,report=self.execute('failure');self.assertEqual(code,1);self.assertNotEqual(report['pdf_state'],'verified')
     def test_synthetic_nonconvergence(self):

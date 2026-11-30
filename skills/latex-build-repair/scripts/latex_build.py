@@ -339,7 +339,7 @@ def set_outcome_diagnostics(report: dict[str, Any]) -> None:
     known = {(item.get("severity"), item.get("category"), item.get("file"), item.get("line"), item.get("message"))
              for item in outcome}
     for item in report.get("diagnostics", []):
-        if "engine_pass" in item or item.get("severity") != "error":
+        if "engine_pass" in item:
             continue
         key = (item.get("severity"), item.get("category"), item.get("file"), item.get("line"), item.get("message"))
         if key not in known:
@@ -371,6 +371,14 @@ def capture_pdf(report: dict[str, Any], pdf_path: Path, build_succeeded: bool) -
 
 def finish(report: dict[str, Any], report_path: Path, exit_code: int, pdf_path: Path | None = None) -> int:
     set_outcome_diagnostics(report)
+    report["review_items"] = [
+        item for item in report.get("final_diagnostics", [])
+        if item["category"] in {"layout", "missing_generated_index", "duplicate_label"}
+    ]
+    report["layout_review"] = (
+        "needs_inspection" if any(item["category"] == "layout" for item in report["review_items"])
+        else "not_recorded"
+    )
     if pdf_path is not None:
         capture_pdf(report, pdf_path, report["status"] == "success")
     write_json(report_path, report)
@@ -470,6 +478,18 @@ def analyze_log(log_path: Path) -> dict[str, Any]:
             item["next_check"] = "Restore the included TeX source and verify its case-sensitive path before treating the PDF as complete."
             add(item)
             continue
+        if re.fullmatch(r"No file\s+.+\.(?:ind|gls|acr|nls)\.", line, re.IGNORECASE):
+            item = diagnostic("warning", line)
+            item["category"] = "missing_generated_index"
+            item["next_check"] = "If required, run the project's index or glossary tool and recompile."
+            add(item)
+            continue
+        if "Warning:" in line and re.search(r"\bmultiply[- ]defined\b", line, re.IGNORECASE):
+            item = diagnostic("warning", line)
+            item["category"] = "duplicate_label"
+            item["next_check"] = "Check whether the duplicate labels affect the delivered references."
+            add(item)
+            continue
         citation = CITATION_WARNING.search(line)
         if citation:
             add(diagnostic("warning", line, line=int(citation.group("line"))))
@@ -515,16 +535,19 @@ def analyze_blg(blg_path: Path) -> list[dict[str, Any]]:
         if not line:
             continue
         severity = None
-        if line.startswith(("ERROR -", "I found no ", "Repeated entry", "I couldn't open ")):
+        lower = line.lower()
+        missing_key = "didn't find a database entry" in lower
+        if (missing_key or re.search(r"\bERROR\s+-", line)
+                or line.startswith(("I found no ", "Repeated entry", "I couldn't open "))):
             severity = "error"
-        elif line.startswith(("WARN -", "Warning--")):
+        elif re.search(r"\bWARN\s+-", line) or line.startswith("Warning--"):
             severity = "warning"
         if severity:
             key = (severity, line)
             if key not in seen:
                 seen.add(key)
                 item = diagnostic(severity, line, file=blg_path.name)
-                if "didn't find a database entry" in line.lower() or "was not found" in line.lower():
+                if missing_key or "was not found" in lower:
                     item["category"] = "undefined_citation"
                     item["next_check"] = "Check the missing citation key against the .bib file without inventing metadata."
                 elif "repeated entry" in line.lower():
@@ -533,7 +556,7 @@ def analyze_blg(blg_path: Path) -> list[dict[str, Any]]:
                 else:
                     item["category"] = "bibliography_tool"
                 items.append(item)
-    return items[:100]
+    return items
 
 
 def merge_diagnostics(report: dict[str, Any], items: Iterable[dict[str, Any]]) -> None:
@@ -603,14 +626,20 @@ def discover_bibtex_jobs(build_dir: Path, project: Path, job: str) -> list[str]:
     recorder = build_dir / f"{job}.fls"
     aux_paths: set[Path] = set()
     if recorder.is_file():
+        recorder_cwd = project
+        resolved_build = build_dir.resolve()
         for line in recorder.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("PWD "):
+                recorder_cwd = project / Path(line[4:])
+                continue
             if not line.startswith("OUTPUT ") or not line.endswith(".aux"):
                 continue
             raw_path = Path(line[7:])
-            candidate = raw_path if raw_path.is_absolute() else project / raw_path
-            candidate = candidate.resolve()
-            if candidate.is_relative_to(build_dir.resolve()) and candidate.is_file():
-                aux_paths.add(candidate)
+            for base in (recorder_cwd, project, build_dir):
+                candidate = (base / raw_path).resolve()
+                if candidate.is_relative_to(resolved_build) and candidate.is_file():
+                    aux_paths.add(candidate)
+                    break
     elif main_aux.is_file():
         aux_paths.add(main_aux.resolve())
     elif not main_aux.exists():
@@ -653,15 +682,23 @@ def run_tectonic(report, argv, project, build_dir, timeout, environment, backend
         version_lines = version_log.read_text(encoding="utf-8", errors="replace").splitlines()
         if version_lines:
             report["engine_version"] = version_lines[0].strip()
-    command = run_command(argv, project, build_dir, timeout, environment, "tectonic")
-    report["commands"].append(command)
     log_path = build_dir / (Path(report["main"]).stem + ".log")
     pdf_path = log_path.with_suffix(".pdf")
+    if backend == "bibtex":
+        pdf_path.with_suffix(".blg").unlink(missing_ok=True)
+    command = run_command(argv, project, build_dir, timeout, environment, "tectonic")
+    report["commands"].append(command)
     analysis = analyze_log(log_path)
     report["final_diagnostics"] = analysis["diagnostics"]
     report["final_error_count"] = analysis["error_count"]
     report["final_warning_count"] = analysis["warning_count"]
     report["rerun_required_at_exit"] = analysis["rerun_required"]
+    bibliography_diagnostics = analyze_blg(pdf_path.with_suffix(".blg")) if backend == "bibtex" else []
+    merge_diagnostics(report, bibliography_diagnostics)
+    if any(item["severity"] == "error" for item in bibliography_diagnostics):
+        report["status"] = "failed"
+        report["failure"] = "Tectonic's BibTeX stage reported an error; see outcome_diagnostics."
+        return 1
     if command["exit_code"] or analysis["error_count"] or analysis["rerun_required"]:
         report["status"] = "failed"
         report["failure"] = "Tectonic did not complete a quiet build. Check the command log and local bundle cache."
@@ -776,7 +813,7 @@ def main() -> int:
         job = main_path.stem
         pdf_path = build_dir / f"{job}.pdf"
         log_path = build_dir / f"{job}.log"
-        for generated in (pdf_path, log_path):
+        for generated in (pdf_path, log_path, build_dir / f"{job}.fls"):
             if generated.exists():
                 generated.unlink()
                 report["artifacts_replaced"].append(str(generated))
@@ -855,6 +892,8 @@ def main() -> int:
                         return finish(report, report_path, 2, pdf_path)
                     for bibliography_job in bibliography_jobs:
                         stage_suffix = re.sub(r"[^A-Za-z0-9_.-]+", "-", bibliography_job)
+                        blg_path = build_dir / f"{bibliography_job}.blg"
+                        blg_path.unlink(missing_ok=True)
                         bibliography_command = run_command(
                             [bibliography_executable, bibliography_job],
                             build_dir,
@@ -864,13 +903,16 @@ def main() -> int:
                             f"{backend}-{stage_suffix}",
                         )
                         report["commands"].append(bibliography_command)
-                        merge_diagnostics(report, analyze_blg(build_dir / f"{bibliography_job}.blg"))
-                        if bibliography_command["exit_code"] != 0:
+                        bibliography_diagnostics = analyze_blg(blg_path)
+                        merge_diagnostics(report, bibliography_diagnostics)
+                        if bibliography_command["exit_code"] != 0 or any(
+                            item["severity"] == "error" for item in bibliography_diagnostics
+                        ):
                             report["status"] = "failed"
                             report["failure"] = f"Bibliography stage failed: {backend}; see {bibliography_command['output_log']}"
                             bibliography_item = diagnostic(
                                 "error",
-                                f"Bibliography tool {backend} for {bibliography_job} exited with {bibliography_command['exit_code']}",
+                                f"Bibliography tool {backend} for {bibliography_job} reported an error (exit {bibliography_command['exit_code']})",
                             )
                             bibliography_item["category"] = "bibliography_tool"
                             bibliography_item["evidence"] = bibliography_command["output_log"]

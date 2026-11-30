@@ -14,6 +14,7 @@ import json
 import math
 from pathlib import Path
 import sys
+import tempfile
 from typing import Any, Iterator
 
 from latex_build import file_hash, has_pdf_header, tree_hash
@@ -59,6 +60,7 @@ DELIVERY_LOCATION_HINTS = {
 PROVENANCE_LEAF_KEYS = {"source_path", "input_path", "original_path", "before_path", "after_path", "old_path", "deleted_path"}
 PROVENANCE_ANCESTORS = {"changes", "change_records", "modifications", "revision_history", "provenance", "fact_sources", "source_changes"}
 ARTIFACT_SCALAR_FIELDS = {"main_artifact", "compiled_pdf", "editable_project", "build_report", "validation_report", "manuscript", "latex_source"}
+ARTIFACT_LIST_FIELDS = {"artifacts", "deliverables", "previews"}
 COMPLETED_STATUSES = {"complete", "completed", "success", "succeeded"}
 EXPLANATION_KEYS = ("reason", "error", "failure", "diagnostic", "uncertainty", "message", "description")
 
@@ -204,11 +206,14 @@ def walk_paths(
 ) -> Iterator[tuple[dict[str, Any] | None, dict[str, Any] | None]]:
     """Yield available path records or unavailable final-artifact records."""
     if isinstance(value, dict):
-        if value.get("available") is False:
-            if is_deliverable_location(prefix):
+        if value.get("available") is False and is_deliverable_location(prefix) and (
+            any(key in value for key in PATH_KEYS) or not any(isinstance(child, (list, dict)) for child in value.values())
+        ):
+            references = [value[key] for key in PATH_KEYS if isinstance(value.get(key), str) and value[key].strip()]
+            for reference in references or [None]:
                 yield None, {
                     "json_location": prefix,
-                    "reference": next((value[key] for key in PATH_KEYS if isinstance(value.get(key), str)), None),
+                    "reference": reference,
                     "has_explanation": has_explanation(value, result),
                 }
             return
@@ -224,7 +229,11 @@ def walk_paths(
             yield from walk_paths(child, result, location)
     elif isinstance(value, list):
         for index, child in enumerate(value):
-            yield from walk_paths(child, result, f"{prefix}[{index}]")
+            location = f"{prefix}[{index}]"
+            if isinstance(child, str) and child.strip() and location_components(prefix)[-1] in ARTIFACT_LIST_FIELDS:
+                yield {"json_location": location, "reference": child.strip(), "empty_path": False}, None
+            else:
+                yield from walk_paths(child, result, location)
 
 
 def resolve_reference(reference: str, output: Path) -> Path:
@@ -236,9 +245,52 @@ def resolve_reference(reference: str, output: Path) -> Path:
 
 def write_report(path: Path, report: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    temporary.replace(path)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
+        temporary = Path(handle.name)
+    try:
+        temporary.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def guard_report_target(path, output, case_path, result_path, build_path, result, required):
+    if path.suffix.lower() != ".json":
+        raise ValueError("validation report must use a .json path")
+    if path in {case_path, result_path, build_path}:
+        raise ValueError("report must not overwrite the case, result, or build report")
+    if path.is_relative_to((output / "source").resolve()):
+        raise ValueError("validation report must stay outside the delivered source tree")
+    if build_path is not None and build_path.is_relative_to(output) and build_path.is_file():
+        try:
+            build = read_json(build_path)
+        except (OSError, ValueError):
+            build = {}
+        if isinstance(build, dict) and isinstance(build.get("project"), str) and build["project"]:
+            source = resolve_reference(build["project"], output)
+            build_dir = resolve_reference(build["build_dir"], output) if isinstance(build.get("build_dir"), str) else None
+            if path.is_relative_to(source) and (build_dir is None or not path.is_relative_to(build_dir)):
+                raise ValueError("validation report must stay outside the hashed source tree")
+    for available, unavailable in walk_paths(result, result):
+        record = available or unavailable
+        if record is None or not record.get("reference"):
+            continue
+        location = record["json_location"]
+        if resolve_reference(record["reference"], output) == path and location_components(location)[1] != "validation_report":
+            raise ValueError("validation report must not overwrite a referenced artifact")
+    if any(resolve_reference(reference, output) == path for reference in required):
+        raise ValueError("validation report must not overwrite a required artifact")
+    if path.exists():
+        try:
+            prior = read_json(path)
+        except (OSError, ValueError):
+            prior = None
+        if not (isinstance(prior, dict) and prior.get("scope") == VALIDATION_SCOPE
+                and prior.get("case") == str(case_path) and prior.get("result") == str(result_path)):
+            raise ValueError("validation report must not overwrite an existing unrelated file")
+
+
+VALIDATION_SCOPE = "Contract, artifact-containment, and local path checks only; scientific and visual checks remain separate."
 
 
 def verify_build(build_path, output, result, report):
@@ -250,6 +302,13 @@ def verify_build(build_path, output, result, report):
         raise ValueError("build report must be a JSON object")
     verified = {"report": str(build_path), "status": build.get("status")}
     report["build_verification"] = verified
+    declared_report = result.get("build_report")
+    references = [declared_report] if isinstance(declared_report, str) else []
+    if isinstance(declared_report, dict) and declared_report.get("available") is not False:
+        references = [declared_report[key] for key in PATH_KEYS
+                      if isinstance(declared_report.get(key), str) and declared_report[key].strip()]
+    if any(resolve_reference(reference, output) != build_path for reference in references if reference.strip()):
+        raise ValueError("result build_report differs from the report being verified")
     if build.get("status") != "success" or build.get("pdf_state") != "generated_by_successful_build":
         raise ValueError("build report does not record a successful PDF build")
     sources = build.get("source_auxiliary_state_files", [])
@@ -292,6 +351,7 @@ def verify_build(build_path, output, result, report):
                     raise ValueError(f"result {key} points to a different root .tex file from the build report")
         verified["compiled_root"] = str(main)
     verified.update({"pdf_sha256": build["pdf_sha256"], "source_tree_sha256": source_hash})
+    verified["layout_review"] = build.get("layout_review", "not_recorded")
 
 
 def main() -> int:
@@ -301,14 +361,10 @@ def main() -> int:
     result_path = Path(args.result).expanduser().resolve()
     report_path = Path(args.report).expanduser().resolve()
     build_path = args.build_report.expanduser().resolve() if args.build_report else None
-    input_paths = {case_path, result_path, build_path}
-    if report_path in input_paths or report_path.with_name(report_path.name + ".tmp") in input_paths:
-        print("ERROR: report must not overwrite the case, result, or build report", file=sys.stderr)
-        return 2
     report: dict[str, Any] = {
         "schema_version": 1,
         "valid": False,
-        "scope": "Contract, artifact-containment, and local path checks only; scientific and visual checks remain separate.",
+        "scope": VALIDATION_SCOPE,
         "case": str(case_path),
         "result": str(result_path),
         "output": str(output),
@@ -328,13 +384,22 @@ def main() -> int:
         "warnings": [],
         "errors": [],
         "manual_checks": [],
+        "build_evidence": "unchecked",
     }
 
+    result = {}
     try:
-        case = read_json(case_path)
         result = read_json(result_path)
+        case = read_json(case_path)
     except (OSError, UnicodeError, ValueError) as error:
         report["errors"].append(f"Could not read case or result JSON: {type(error).__name__}: {error}")
+    try:
+        guard_report_target(report_path, output, case_path, result_path, build_path,
+                            result if isinstance(result, dict) else {}, args.require)
+    except (OSError, ValueError) as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        return 2
+    if report["errors"]:
         write_report(report_path, report)
         return 2
 
@@ -377,7 +442,9 @@ def main() -> int:
     if build_path is not None:
         try:
             verify_build(build_path, output, result, report)
+            report["build_evidence"] = "verified"
         except (OSError, ValueError, TypeError, KeyError) as error:
+            report["build_evidence"] = "unverified"
             destination = report["errors"] if completed else report["warnings"]
             destination.append("Build verification: " + str(error))
     if completed:
