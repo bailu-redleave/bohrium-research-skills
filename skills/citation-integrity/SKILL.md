@@ -5,17 +5,6 @@ description: 用于真实稿件与文献库的参考文献和引用管理，包�
 
 # Citation Integrity：论断—证据—条目一致性工作流
 
-## 快速开始
-
-在 Bohrium 中以任务目录和正式输出路径初始化：
-
-```sh
-SKILL_DIR="${SKILL_DIR:-/skills/weekly-skill}"
-python3 "$SKILL_DIR/scripts/citation_audit.py" init --case /input/case.json --input-root /input --work-dir /app/work --output-dir /app/output
-```
-
-用 `input_snapshot.json` 找到稿件和文献库。TeX 稿件按正文中实际出现的键与文献库核对，例如 `\parencites[2]{alpha}[8]{beta}` 引用了两篇作品，方括号内是页码。遇到作者自定义引用宏时，先读宏定义，再按展开后的键复核。阶段结果中的空值按任务契约补齐，可用 `assets/citation_map.schema.json` 与 `assets/dedup_report.template.json` 记录论断归属和去重决定。
-
 ## 目标与边界
 
 以实际稿件、文献库、原文和任务约束为依据，交付可继续编辑的稿件、同步的参考文献表以及可复核的证据和修改记录。核心不是增加引用数量，而是使每个引用落在其真正支持的论断处、每个条目指向真实作品、正文与列表使用同一作品身份。
@@ -50,7 +39,7 @@ python3 "$SKILL_DIR/scripts/citation_audit.py" init --case /input/case.json --in
 
 ### 1. 建立覆盖矩阵和稳定作品身份
 
-在改动前列出全部章节、图注、表注、脚注、附录、正文引用点和文献条目。为每条输入记录分配稳定 `record_id`，为每部独立作品分配稳定 `work_id`；旧编号只作为属性，不能充当身份。
+在改动前列出全部章节、图注、表注、脚注、附录、正文引用点和文献条目。为每条输入记录保留来源路径与原 key。脚本的 `record_id` 是本次运行的序号，跨轮追踪使用 `source_id` 与输入快照哈希。相同内容的记录在交换文献库加载顺序后保留相同 source_id。修改原始字段会产生新的 source_id，在 changes 中保留前后映射。
 
 对稿件和文献库执行基线审计：
 
@@ -61,7 +50,7 @@ python "$SKILL_DIR/scripts/citation_audit.py" audit \
   --output /app/work/audit_before.json
 ```
 
-可重复传入 `--library`。支持 UTF-8 的 Markdown/TXT/TeX/HTML 稿件，以及 BibTeX、RIS、EndNote tagged、CSL-JSON 文献库；DOCX 仅支持可见文本审计。其他格式先用实际可用的文档工具转为保留定位信息的工作副本，不能把转换文本当成可编辑 Office 成品。
+可重复传入 `--library`。支持 UTF-8 的 Markdown/TXT/TeX/HTML 稿件，以及 BibTeX、RIS、EndNote tagged、CSL-JSON 文献库；DOCX 仅支持可见文本审计。重复 BibTeX 字段会明确报错。脚本展开在前文定义的本地 @string 和 # 拼接，未解析字段保留在 unresolved_fields 并提示核验，其余记录继续审计。先处理这些字段再进行身份合并。其他格式先用实际可用的文档工具转为保留定位信息的工作副本，不能把转换文本当成可编辑 Office 成品。
 
 根据任务建立覆盖矩阵：`输入范围 | 原引用/条目 | 所需动作 | 目标位置 | 状态 | 证据/异常`。全部章节和条目都应有最终状态；明确“不修改”也是状态。
 
@@ -69,7 +58,7 @@ python "$SKILL_DIR/scripts/citation_audit.py" audit \
 
 运行审计获得重复候选，随后按下述证据层级决策：
 
-- 可在无字段冲突时自动合并：相同规范化 DOI，且题名相容；或完全相同题名、相同年份和相同第一作者。
+- 可在无字段冲突时自动合并：相同规范化 DOI，且题名相容；或完全相同题名、相同年份和相容的第一作者完整姓名。三条及以上记录形成候选簇时，簇内每一对记录都必须独立满足自动规则；仅凭连通关系或缺失字段桥接的簇全部进入人工复核。
 - 必须进一步核验：模糊题名相似、作者或年份缺失、中英文题名、预印本—正式版、会议—期刊扩展版、同名作品。没有明确版本关系证据时不得自动合并。
 - 不得仅凭相同作者、年份、期刊或相似题名合并。DOI 相同但题名指向不同作品时，报告字段冲突，不选择“看起来更合理”的一条覆盖另一条。
 - 合并字段时保留有来源的值；冲突值全部写入 `conflicts`，记录采用值及其来源。预印本 DOI、正式版 DOI、arXiv ID、其他数据库 ID 不应因合并而丢失。
@@ -85,11 +74,15 @@ python "$SKILL_DIR/scripts/citation_audit.py" audit \
 每个引用点至少在 `citation_map.json` 记录：
 
 ```text
-citation_id | work_id | manuscript_locator | claim_text | old_label | new_label
+citation_id | source_id | work_id | manuscript_locator | claim_text | old_label | new_label
 metadata_status | claim_support | evidence_level | source_locator | rationale | action
 ```
 
 `claim_support` 使用 `supported`、`partially_supported`、`unsupported`、`indeterminate` 或 `not_applicable`。`evidence_level` 使用 `fulltext`、`abstract`、`metadata_only`、`provided_material` 或 `not_checked`。题名相似只能说明候选相关，不能证明具体数字、因果、方向或适用条件。只有摘要可用时，只能按摘要实际表述判断并标明层级；关键数字或强论断需要相应原文段落、表图或案例给定底稿。
+
+最终审计可加 `--citation-map /app/output/citation_map.json`。映射文件为 JSON 数组，每行使用最终审计给出的 manuscript_locator、new_label（数字引用）或 key，以及该文献库记录的 source_id、claim_text、claim_support、evidence_level、source_locator、rationale。先以最终稿运行 audit 获取定位，再填核验记录并重新审计。evidence_coverage 会列出漏掉的引用点和无效映射。indeterminate 可如实记录未解决事项，完成状态仍按案例要求的核验范围判断。逐句检查没有引用的关键论断，脚本的覆盖统计限于已检测到的引用点。
+
+reference_library_matches 给出数字条目到文献库的 DOI 或题名候选。unmatched、ambiguous 均需根据原始材料核验，identity_candidate 仍须检查作者、载体和全文证据。元数据不能单独证明论断受到支持。
 
 找不到确切来源时保留原引用或按任务要求标记待确认，列入 `uncertainties`，不得用相近论文补位。DOI 解析失败、网络失败和检索无结果均不等于作品不存在。
 
@@ -117,7 +110,9 @@ python "$SKILL_DIR/scripts/citation_audit.py" renumber \
 
 著者—出版年制不机械改成数字；按目标规范统一正文作者、年份后缀和文末排序，并检查同年同作者歧义。
 
-纯文本重编号支持 `[1]` 和 `［1］`，并保留各处原有的方括号宽度。审计也识别 Pandoc 括号引用组，例如 `[@smith; -@doe:2020]`。用审计结果处理引用键与文献库的对应关系，样式渲染由稿件原有的 Pandoc 或 LaTeX 流程完成。
+纯文本重编号支持 `[1]`、`［1］`，并保留各处原有的方括号宽度；文末条目原有的 `[n]`、`［n］`、`n.`、`n)` 等标记形式也保持不变。围栏代码块、可变长度反引号行内代码、HTML 注释和 Markdown 数字链接定义不参与替换；TeX 注释、`\verb` 及 `verbatim/lstlisting/minted/comment` 环境同样屏蔽。检测到多个参考文献区时停止自动重编号，须先明确全局列表与附录引用的身份策略。
+
+审计识别 Pandoc 括号引用组，例如 `[@smith; -@doe:2020]`，以及 `\cite`、`\nocite`、`\parencite`、`\textcite` 等常见 LaTeX/biblatex 命令；`\nocite{*}` 作为全库通配符记录，不误报为缺失 key。用审计结果处理引用键与文献库的对应关系，样式渲染由稿件原有的 Pandoc 或 LaTeX 流程完成。
 
 ### 6. 生成可编辑成品和真实预览
 
@@ -137,7 +132,7 @@ python "$SKILL_DIR/scripts/citation_audit.py" renumber \
      --report /app/output/contract_check.json
    ```
 
-   检查器会验证支持的字段类型、嵌套必需字段、数组元素、枚举和额外字段约束。若契约形状或约束超出支持范围，返回 `manual_review_required`，必须人工逐字段核对并在 `contract_check.json` 记录实际检查过程；不得把“无法自动解析”或“存在未执行约束”写成通过。
+   检查器会验证支持的字段类型、嵌套必需字段、数组元素、枚举和额外字段约束，并要求 `result.json` 位于 output 根目录内、交付路径非空且文件非空；完成状态下的必需附件不得为 null。无法识别的合同、非法 Schema 形状和未实现的 tuple `items` 等约束返回 `manual_review_required`，必须人工逐字段核对并在 `contract_check.json` 记录实际检查过程；不得把“无法自动解析”或“存在未执行约束”写成通过。验证报告不得覆盖任何已声明交付文件。
 2. 对最终稿件再次运行 `audit`，输出 `/app/output/audit_final.json`。顺序编码制应无悬空引用、无未解释的多余条目、编号从 1 连续且与首次出现顺序一致；每个 key 或编号均能落到唯一作品。
 3. 检查去重后是否仍存在已确认的重复簇，是否误并不同作品；所有 `needs_review`、字段冲突、材料缺口和未核验项都进入 `uncertainties`。
 4. 抽查每个新增或移动引用的 `claim_text` 与 `source_locator`，确保来源支持该具体谓词、条件、数值和方向；无法确认的不得标为 `supported`。
@@ -170,4 +165,4 @@ python "$SKILL_DIR/scripts/citation_audit.py" audit \
 
 ## 维护验证
 
-在 Skill 根目录运行 `python -m unittest discover -s tests -v`。当前回归覆盖引用重编号幂等、冲突去重、可选字段、描述符类型、根级禁止额外字段、布尔 schema、严格 JSON 和路径别名保护。合同中的 case_id 作为平台保留字段允许存在；未实现的约束仍返回 manual_review_required。自动审计不证明文献真实存在或支持科学论断，仍须按来源层级逐条核实。
+在 Skill 根目录运行 `python -m unittest discover -s tests -v`。当前 50 项回归覆盖引用重编号幂等、代码/注释/链接定义保护、BibTeX 边界与宏拒绝、重复簇逐对核验、可选字段、描述符类型、根级禁止额外字段、布尔及无效 Schema、严格 JSON、空附件、结果位置和报告路径碰撞保护。合同中的 case_id 作为平台保留字段允许存在；未实现的约束仍返回 manual_review_required。自动审计不证明文献真实存在或支持科学论断，仍须按来源层级逐条核实。

@@ -12,6 +12,7 @@ import argparse
 import difflib
 import hashlib
 import json
+import math
 import re
 import sys
 import unicodedata
@@ -37,7 +38,6 @@ def strict_json(text: str) -> object:
     def nonfinite(value):
         raise CitationToolError(f"Non-finite JSON number: {value}")
 
-    import math
     def finite_float(value):
         number = float(value)
         if not math.isfinite(number):
@@ -60,11 +60,9 @@ def write_json(path: Path, value: object, force: bool = False) -> None:
         raise CitationToolError(f"Refusing to overwrite existing output: {path}; use --force")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(path.name + ".tmp")
-        tmp.write_text(
+        path.write_text(
             json.dumps(value, ensure_ascii=False, allow_nan=False, indent=2) + "\n", encoding="utf-8"
         )
-        tmp.replace(path)
     except OSError as exc:
         raise CitationToolError(f"{path}: cannot write: {exc}") from exc
 
@@ -136,9 +134,40 @@ def top_level_equal(text: str) -> int:
 
 
 def bib_entry_end(text: str, opening: int) -> int:
+    """Find an entry boundary without treating parentheses in braced values as structural."""
     opener = text[opening]
-    closer = "}" if opener == "{" else ")"
+    if opener not in {"{", "("}:
+        raise CitationToolError(f"Invalid BibTeX entry opener at character {opening}")
+    if opener == "{":
+        depth = 1
+        quoted = False
+        escaped = False
+        for index in range(opening + 1, len(text)):
+            char = text[index]
+            if escaped:
+                escaped = False
+                continue
+            if char == "\\":
+                escaped = True
+                continue
+            if char == '"' and depth == 1:
+                quoted = not quoted
+                continue
+            if quoted:
+                continue
+            if char == "{":
+                depth += 1
+            elif char == "}":
+                depth -= 1
+                if depth == 0:
+                    return index
+        raise CitationToolError(f"Unclosed BibTeX entry at character {opening}")
+
+    # Parenthesis-delimited entries may contain arbitrary balanced parentheses
+    # inside braced or quoted field values. Only outer-level parentheses affect
+    # the entry boundary.
     depth = 1
+    braces = 0
     quoted = False
     escaped = False
     for index in range(opening + 1, len(text)):
@@ -149,14 +178,18 @@ def bib_entry_end(text: str, opening: int) -> int:
         if char == "\\":
             escaped = True
             continue
-        if char == '"':
+        if char == '"' and braces == 0:
             quoted = not quoted
             continue
         if quoted:
             continue
-        if char == opener:
+        if char == "{":
+            braces += 1
+        elif char == "}" and braces:
+            braces -= 1
+        elif braces == 0 and char == "(":
             depth += 1
-        elif char == closer:
+        elif braces == 0 and char == ")":
             depth -= 1
             if depth == 0:
                 return index
@@ -246,6 +279,7 @@ def finalize_record(record: Dict[str, object]) -> Dict[str, object]:
 
 def parse_bibtex(text: str, path: Path) -> List[Dict[str, object]]:
     records: List[Dict[str, object]] = []
+    macros: Dict[str, str] = {}
     pattern = re.compile(r"@\s*([A-Za-z]+)\s*([({])")
     position = 0
     while True:
@@ -257,7 +291,14 @@ def parse_bibtex(text: str, path: Path) -> List[Dict[str, object]]:
         ending = bib_entry_end(text, opening)
         body = text[opening + 1 : ending]
         position = ending + 1
-        if entry_type in {"comment", "preamble", "string"}:
+        if entry_type == "string":
+            equal = top_level_equal(body)
+            if equal < 0:
+                raise CitationToolError(f"{path}: invalid @string definition")
+            name = body[:equal].strip().casefold()
+            macros[name] = expand_bib_value(body[equal + 1:].strip().rstrip(","), macros)
+            continue
+        if entry_type in {"comment", "preamble"}:
             continue
         chunks = split_top_level(body)
         key = chunks[0].strip()
@@ -276,10 +317,33 @@ def parse_bibtex(text: str, path: Path) -> List[Dict[str, object]]:
             name = chunk[:equal].strip().lower()
             if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_:-]*", name):
                 raise CitationToolError(f"{path}:{line}: invalid field name in entry {key}")
-            fields[name] = clean_field(chunk[equal + 1 :])
+            if name in fields:
+                raise CitationToolError(f"{path}:{line}: duplicate field {name!r} in entry {key}")
+            raw_value = chunk[equal + 1 :].strip()
+            try:
+                fields[name] = expand_bib_value(raw_value, macros)
+            except CitationToolError as error:
+                record.setdefault("unresolved_fields", {})[name] = raw_value
+                record.setdefault("parse_warnings", []).append(str(error))
+                fields[name] = ""
         record["fields"] = fields
         records.append(finalize_record(record))
     return records
+
+
+def expand_bib_value(value: str, macros: Dict[str, str]) -> str:
+    pieces = []
+    for token in split_top_level(value, "#"):
+        token = token.strip()
+        if (token.startswith("{") and token.endswith("}")) or (token.startswith('"') and token.endswith('"')):
+            pieces.append(token[1:-1])
+        elif token.isdigit():
+            pieces.append(token)
+        elif token.casefold() in macros:
+            pieces.append(macros[token.casefold()])
+        else:
+            raise CitationToolError(f"Unresolved BibTeX value {token!r}; verify this field")
+    return "".join(pieces)
 
 
 def parse_ris(text: str, path: Path) -> List[Dict[str, object]]:
@@ -400,7 +464,7 @@ def parse_endnote(text: str, path: Path) -> List[Dict[str, object]]:
 
 def parse_csl_json(text: str, path: Path) -> List[Dict[str, object]]:
     try:
-        data = json.loads(text)
+        data = strict_json(text)
     except json.JSONDecodeError as exc:
         raise CitationToolError(f"{path}: invalid CSL JSON: {exc}") from exc
     if isinstance(data, dict) and isinstance(data.get("references"), list):
@@ -476,6 +540,9 @@ def load_libraries(paths: Sequence[Path]) -> List[Dict[str, object]]:
     for path in paths:
         for record in load_library(path):
             record["record_id"] = f"r{len(records) + 1:04d}"
+            identity = json.dumps([record["source_format"], record["key"], record["fields"],
+                                   record.get("unresolved_fields", {})], sort_keys=True, ensure_ascii=False)
+            record["source_id"] = "src-" + hashlib.sha256(identity.encode("utf-8")).hexdigest()[:20]
             records.append(record)
     return records
 
@@ -495,7 +562,25 @@ def record_conflicts(left: Dict[str, object], right: Dict[str, object]) -> Dict[
             if field == "title" and title_similarity(left, right) >= 0.90:
                 continue
             conflicts[field] = [a, b]
+    for field in ("pages", "volume", "number"):
+        a, b = str(left["fields"].get(field, "")).strip(), str(right["fields"].get(field, "")).strip()
+        if a and b and a != b:
+            conflicts[field] = [a, b]
+    a, b = author_identity(left), author_identity(right)
+    if a and b and a != b:
+        conflicts["first_author_name"] = [a, b]
+    if left.get("unresolved_fields") or right.get("unresolved_fields"):
+        conflicts["unresolved_fields"] = [left.get("unresolved_fields", {}), right.get("unresolved_fields", {})]
     return conflicts
+
+
+def author_identity(record: Dict[str, object]) -> str:
+    first = re.split(r"\s+and\s+", str(record["fields"].get("author", "")), flags=re.I)[0]
+    # A conservative full-name comparison retains ambiguous initial/full-name pairs for review.
+    if "," in first:
+        family, given = first.split(",", 1)
+        first = given + " " + family
+    return " ".join(re.findall(r"\w+", unicodedata.normalize("NFKC", first).casefold()))
 
 
 def duplicate_analysis(records: Sequence[Dict[str, object]]) -> Dict[str, object]:
@@ -564,6 +649,11 @@ def duplicate_analysis(records: Sequence[Dict[str, object]]) -> Dict[str, object
     for record in records:
         record_id = str(record["record_id"])
         groups.setdefault(find(record_id), []).append(record_id)
+    by_id = {str(record["record_id"]): record for record in records}
+    automatic_pair_keys = {
+        frozenset(str(record_id) for record_id in pair["record_ids"])
+        for pair in automatic_pairs
+    }
     clusters: List[Dict[str, object]] = []
     review_clusters: List[Dict[str, object]] = []
     for members in groups.values():
@@ -575,7 +665,33 @@ def duplicate_analysis(records: Sequence[Dict[str, object]]) -> Dict[str, object
             candidate for candidate in review
             if set(candidate["record_ids"]).issubset(member_set)
         ]
-        work_id = f"work-{min(members)}"
+        reviewed_pair_keys = {
+            frozenset(str(record_id) for record_id in candidate["record_ids"])
+            for candidate in internal_review
+        }
+        # A connected component is not enough: every pair in an automatic
+        # cluster must independently satisfy an automatic identity rule. This
+        # prevents a partially specified bridge record from joining works that
+        # were never themselves verified as duplicates.
+        for left_index, left_id in enumerate(members):
+            for right_id in members[left_index + 1:]:
+                pair_key = frozenset((left_id, right_id))
+                if pair_key in automatic_pair_keys or pair_key in reviewed_pair_keys:
+                    continue
+                left, right = by_id[left_id], by_id[right_id]
+                internal_review.append({
+                    "record_ids": [left_id, right_id],
+                    "decision": "needs_review",
+                    "reason": "cluster_pair_not_independently_verified",
+                    "title_similarity": round(title_similarity(left, right), 6),
+                    "titles": [left["title"], right["title"]],
+                    "dois": [left["doi"], right["doi"]],
+                    "years": [left["year"], right["year"]],
+                    "first_authors": [left["first_author"], right["first_author"]],
+                    "conflicts": record_conflicts(left, right),
+                })
+                reviewed_pair_keys.add(pair_key)
+        work_id = "work-" + min(str(by_id[member].get("source_id", member)) for member in members)
         if internal_review:
             review_clusters.append({
                 "work_id": work_id, "member_record_ids": members,
@@ -596,7 +712,7 @@ def duplicate_analysis(records: Sequence[Dict[str, object]]) -> Dict[str, object
         "automatic_clusters": clusters,
         "review_clusters": review_clusters,
         "review_candidates": review,
-        "note": "Automatic clusters contain no known internal conflicts. Any internal review pair makes the entire connected cluster needs_review.",
+        "note": "Automatic clusters require every internal pair to satisfy an automatic rule; any conflicting or unverified pair makes the entire cluster needs_review.",
     }
 
 
@@ -604,15 +720,7 @@ NUMERIC_GROUP = r"\s*(\d+(?:\s*(?:,|，|;|；|-|–|—)\s*\d+)*)\s*"
 NUMERIC_CITATION = re.compile(
     r"(?<![\\\[［])(?:\[" + NUMERIC_GROUP + r"\]|［" + NUMERIC_GROUP + r"］)(?!\(|\[[^\d\]])"
 )
-CITE_ARGUMENT = r"(?:[ \t]*\[[^\]]*\])*[ \t]*\{[^{}]+\}"
-CITE_KEY = re.compile(
-    r"\[\[cite:(?P<marker>[A-Za-z0-9_.:-]+)\]\]|"
-    r"\\(?:cites|(?:paren|text|auto|foot|super|smart|full)cites)\*?(?P<multi>(?:" + CITE_ARGUMENT + r")+)|"
-    r"\\(?:cite[A-Za-z]*|(?:paren|text|auto|foot|super|smart|full)cite)\*?(?P<single>" + CITE_ARGUMENT + r")",
-    re.IGNORECASE
-)
-CITE_ARGUMENT_KEYS = re.compile(r"(?:[ \t]*\[[^\]]*\])*[ \t]*\{([^{}]+)\}")
-TEX_COMMENT = re.compile(r"(?<!\\)(?:\\\\)*%")
+CITE_KEY = re.compile(r"\[\[cite:([A-Za-z0-9_.:-]+)\]\]|\\(?:[cC]ite(?:p|t|alp|alt|author|year|yearpar|title|url|num|s)?|[pP]arencites?|[tT]extcites?|[aA]utocites?|[fF]ootcites?|[sS]martcites?|[sS]upercites?|[nN]ocite|[fF]ullcite)\*?(?:\[[^\]]*\])*\{([^}]+)\}")
 PANDOC_GROUP = re.compile(r"(?<![\\\[])\[((?:[^\[\]\n]*?)(?<![\w@])@[\w][^\[\]\n]*)\](?!\()")
 PANDOC_KEY = re.compile(r"(?<![\w@])@([\w][\w:.#$/%&+?<>~\-]*)")
 REFERENCE_HEADINGS = {"references", "reference", "bibliography", "reference list", "参考文献", "引用文献"}
@@ -645,7 +753,7 @@ def manuscript_text(path: Path) -> Tuple[str, List[str], str]:
     if path.suffix.lower() == ".docx":
         text, locators = docx_visible_text(path)
         return text, locators, "docx-visible-text"
-    if path.suffix.lower() not in {".md", ".markdown", ".txt", ".tex", ".ltx", ".html", ".htm"}:
+    if path.suffix.lower() not in {".md", ".markdown", ".txt", ".tex", ".html", ".htm"}:
         raise CitationToolError("Unsupported manuscript format; use Markdown/TXT/TeX/HTML, or DOCX for visible-text audit")
     text = read_text(path)
     locators = [f"{path}:line {index}" for index in range(1, len(text.splitlines()) + 1)]
@@ -667,10 +775,22 @@ def is_reference_heading(title: str) -> bool:
     return cleaned in REFERENCE_HEADINGS
 
 
+def reference_heading_indices(lines: Sequence[str]) -> List[int]:
+    headings = []
+    masker = LiteralMasker()
+    for index, line in enumerate(lines):
+        info = heading_info(masker.mask(line))
+        if info and is_reference_heading(info[1]):
+            headings.append(index)
+    return headings
+
+
 def reference_section(lines: Sequence[str]) -> Optional[Dict[str, object]]:
+    masker = LiteralMasker()
+    searchable_lines = [masker.mask(line) for line in lines]
     start = None
     level = 1
-    for index, line in enumerate(lines):
+    for index, line in enumerate(searchable_lines):
         info = heading_info(line)
         if info and is_reference_heading(info[1]):
             start, level = index, info[0]
@@ -679,7 +799,7 @@ def reference_section(lines: Sequence[str]) -> Optional[Dict[str, object]]:
         return None
     end = len(lines)
     for index in range(start + 1, len(lines)):
-        info = heading_info(lines[index])
+        info = heading_info(searchable_lines[index])
         if info and info[0] <= level and not REFERENCE_ENTRY.match(lines[index]):
             end = index
             break
@@ -718,25 +838,111 @@ def expand_numeric_group(group: str) -> List[str]:
 
 
 def inline_without_code(line: str) -> str:
-    return re.sub(r"`[^`]*`", lambda match: " " * len(match.group(0)), line)
+    """Mask CommonMark-style code spans, including multi-backtick delimiters."""
+    code_span = re.compile(r"(?P<ticks>`+).*?(?P=ticks)")
+    return code_span.sub(lambda match: " " * len(match.group(0)), line)
 
 
-def numeric_citations(lines: Sequence[str], locators: Sequence[str], excluded: Optional[Tuple[int, int]] = None) -> List[Dict[str, object]]:
+def mask_tex_comment(line: str) -> str:
+    for index, character in enumerate(line):
+        if character != "%":
+            continue
+        backslashes = 0
+        cursor = index - 1
+        while cursor >= 0 and line[cursor] == "\\":
+            backslashes += 1
+            cursor -= 1
+        if backslashes % 2 == 0:
+            return line[:index] + " " * (len(line) - index)
+    return line
+
+
+class LiteralMasker:
+    """Stateful, length-preserving masks for non-prose citation lookalikes."""
+
+    def __init__(self) -> None:
+        self.fence_character = ""
+        self.fence_length = 0
+        self.html_comment = False
+        self.tex_literal_environment = ""
+
+    def _mask_html_comments(self, line: str) -> str:
+        characters = list(line)
+        cursor = 0
+        while cursor < len(line):
+            if self.html_comment:
+                ending = line.find("-->", cursor)
+                stop = len(line) if ending < 0 else ending + 3
+                characters[cursor:stop] = [" "] * (stop - cursor)
+                if ending < 0:
+                    cursor = len(line)
+                else:
+                    self.html_comment = False
+                    cursor = stop
+                continue
+            starting = line.find("<!--", cursor)
+            if starting < 0:
+                break
+            ending = line.find("-->", starting + 4)
+            stop = len(line) if ending < 0 else ending + 3
+            characters[starting:stop] = [" "] * (stop - starting)
+            self.html_comment = ending < 0
+            cursor = stop
+        return "".join(characters)
+
+    def mask(self, line: str, tex_mode: bool = False) -> str:
+        if tex_mode:
+            line = mask_tex_comment(line)
+            line = re.sub(r"(\\verb\*?)([^A-Za-z0-9\s])(.*?)\2", lambda m: " " * len(m[0]), line)
+        if self.fence_character:
+            closing = re.match(
+                r"^\s*" + re.escape(self.fence_character) + "{" + str(self.fence_length) + r",}\s*$",
+                line,
+            )
+            if closing:
+                self.fence_character = ""
+                self.fence_length = 0
+            return " " * len(line)
+        opening = re.match(r"^\s*(`{3,}|~{3,})", line)
+        if opening:
+            marker = opening.group(1)
+            self.fence_character = marker[0]
+            self.fence_length = len(marker)
+            return " " * len(line)
+        if tex_mode and self.tex_literal_environment:
+            if re.search(r"\\end\{" + re.escape(self.tex_literal_environment) + r"\}", line):
+                self.tex_literal_environment = ""
+            return " " * len(line)
+        if tex_mode:
+            literal = re.search(r"\\begin\{(verbatim\*?|lstlisting|minted|comment)\}", line)
+            if literal:
+                closing = re.search(r"\\end\{" + re.escape(literal.group(1)) + r"\}", line[literal.end():])
+                if closing:
+                    end = literal.end() + closing.end()
+                    return self.mask(line[:literal.start()] + " " * (end - literal.start()) + line[end:], tex_mode=True)
+                self.tex_literal_environment = literal.group(1)
+                return line[:literal.start()] + " " * (len(line) - literal.start())
+        if re.match(r"^\s{0,3}\[\d+\]\s*:", line):
+            return " " * len(line)
+        masked = self._mask_html_comments(inline_without_code(line))
+        masked = inline_without_code(masked)
+        if tex_mode:
+            verb = re.compile(r"(\\verb\*?)([^A-Za-z0-9\s])(.*?)\2")
+            masked = verb.sub(lambda match: " " * len(match.group(0)), masked)
+            masked = mask_tex_comment(masked)
+        return masked
+
+
+def numeric_citations(
+    lines: Sequence[str], locators: Sequence[str], excluded: Optional[Tuple[int, int]] = None,
+    tex_mode: bool = False,
+) -> List[Dict[str, object]]:
     citations: List[Dict[str, object]] = []
-    fenced = False
-    fence_marker = ""
+    masker = LiteralMasker()
     for index, line in enumerate(lines):
-        fence = re.match(r"^\s*(```|~~~)", line)
-        if fence:
-            marker = fence.group(1)
-            if not fenced:
-                fenced, fence_marker = True, marker
-            elif marker == fence_marker:
-                fenced = False
+        searchable = masker.mask(line, tex_mode=tex_mode)
+        if excluded and excluded[0] <= index < excluded[1]:
             continue
-        if fenced or (excluded and excluded[0] <= index < excluded[1]):
-            continue
-        searchable = inline_without_code(line)
         for match in NUMERIC_CITATION.finditer(searchable):
             citations.append({
                 "locator": locators[index] if index < len(locators) else f"line {index + 1}",
@@ -746,27 +952,20 @@ def numeric_citations(lines: Sequence[str], locators: Sequence[str], excluded: O
     return citations
 
 
-def citation_keys(lines: Sequence[str], locators: Sequence[str], excluded: Optional[Tuple[int, int]] = None) -> List[Dict[str, object]]:
+def citation_keys(
+    lines: Sequence[str], locators: Sequence[str], excluded: Optional[Tuple[int, int]] = None,
+    tex_mode: bool = False,
+) -> List[Dict[str, object]]:
     found: List[Dict[str, object]] = []
-    fenced = False
-    fence_marker = ""
+    masker = LiteralMasker()
     for index, line in enumerate(lines):
-        fence = re.match(r"^\s*(```|~~~)", line)
-        if fence:
-            marker = fence.group(1)
-            if not fenced:
-                fenced, fence_marker = True, marker
-            elif marker == fence_marker:
-                fenced = False
+        searchable = masker.mask(line, tex_mode=tex_mode)
+        if excluded and excluded[0] <= index < excluded[1]:
             continue
-        if fenced or (excluded and excluded[0] <= index < excluded[1]):
-            continue
-        searchable = inline_without_code(line)
         matches = []
         for match in CITE_KEY.finditer(searchable):
-            groups = ([match["marker"]] if match["marker"] else
-                      CITE_ARGUMENT_KEYS.findall(match["multi"] or match["single"]))
-            matches.append((match, [key.strip() for group in groups for key in group.split(",") if key.strip()]))
+            raw_keys = match.group(1) or match.group(2) or ""
+            matches.append((match, [key.strip() for key in raw_keys.split(",") if key.strip()]))
         for match in PANDOC_GROUP.finditer(searchable):
             matches.append((match, PANDOC_KEY.findall(match.group(1))))
         for match, keys in sorted(matches, key=lambda pair: pair[0].start()):
@@ -777,17 +976,14 @@ def citation_keys(lines: Sequence[str], locators: Sequence[str], excluded: Optio
     return found
 
 
-def audit_manuscript(path: Path, records: Sequence[Dict[str, object]]) -> Dict[str, object]:
+def audit_manuscript(path: Path, records: Sequence[Dict[str, object]], citation_map=None) -> Dict[str, object]:
     text, locators, mode = manuscript_text(path)
     lines = text.splitlines()
-    if path.suffix.lower() in {".tex", ".ltx"}:
-        lines = [TEX_COMMENT.split(line, maxsplit=1)[0] for line in lines]
     section = reference_section(lines)
     excluded = (int(section["start"]), int(section["end"])) if section else None
-    # A numeric postnote such as [4] inside a cite command denotes a page, not a second citation.
-    prose_lines = [CITE_KEY.sub(lambda m: " " * len(m.group()), line) for line in lines]
-    numeric = numeric_citations(prose_lines, locators, excluded)
-    keyed = citation_keys(lines, locators, excluded)
+    tex_mode = path.suffix.lower() == ".tex"
+    numeric = numeric_citations(lines, locators, excluded, tex_mode=tex_mode)
+    keyed = citation_keys(lines, locators, excluded, tex_mode=tex_mode)
     entries = list(section["entries"]) if section else []
     cited_labels = list(dict.fromkeys(label for citation in numeric for label in citation["labels"]))
     reference_labels = [str(entry["label"]) for entry in entries]
@@ -798,6 +994,36 @@ def audit_manuscript(path: Path, records: Sequence[Dict[str, object]]) -> Dict[s
     def issue(code: str, severity: str, message: str, **extra: object) -> None:
         issues.append({"code": code, "severity": severity, "message": message, **extra})
 
+    library_matches = []
+    for entry in entries:
+        entry_doi = normalize_doi(str(entry["text"]))
+        entry_text = normalize_title(str(entry["text"]))
+        candidates = []
+        for record in records:
+            title = str(record["title_normalized"])
+            if ((entry_doi and entry_doi == record["doi"])
+                    or (len(title) >= 12 and title in entry_text and
+                        (not record["year"] or str(record["year"]) in str(entry["text"])))):
+                candidates.append(record)
+        match = {"label": entry["label"], "source_ids": [r.get("source_id", r["record_id"]) for r in candidates],
+                 "status": "identity_candidate" if len(candidates) == 1 else "ambiguous" if candidates else "unmatched",
+                 "claim_support": "not_checked"}
+        library_matches.append(match)
+        if len(candidates) != 1:
+            issue("reference_library_identity_unresolved", "warning",
+                  "Match this numbered entry to a unique supplied record before claiming source verification",
+                  label=entry["label"], candidates=match["source_ids"])
+    for record in records:
+        if record.get("unresolved_fields"):
+            issue("unresolved_library_fields", "warning", "Review unresolved BibTeX fields",
+                  record_id=record["record_id"], fields=record["unresolved_fields"])
+    reference_headings = reference_heading_indices(lines)
+    if len(reference_headings) > 1:
+        issue(
+            "multiple_reference_sections", "error",
+            "Multiple reference sections require an explicit global identity/list policy; automatic renumbering is disabled",
+            lines=[index + 1 for index in reference_headings],
+        )
     if numeric and not section:
         issue("reference_section_not_found", "error", "Numeric citations exist but no reference section was detected")
     dangling = sorted(cited_set - reference_set, key=int) if section else []
@@ -815,6 +1041,9 @@ def audit_manuscript(path: Path, records: Sequence[Dict[str, object]]) -> Dict[s
     if cited_labels and cited_labels != [str(value) for value in range(1, len(cited_labels) + 1)]:
         issue("not_first_appearance_order", "warning", "First-appearance citation order differs from 1..N", observed=cited_labels)
     keys = [key for item in keyed for key in item["keys"]]
+    nocite_all_count = sum("*" in row["keys"] and bool(re.match(r"\\[nN]ocite\b", str(row["raw"]))) for row in keyed)
+    keys = [key for row in keyed for key in row["keys"]
+            if key != "*" or not re.match(r"\\[nN]ocite\b", str(row["raw"]))]
     library_keys = [str(record["key"]) for record in records]
     missing_keys = sorted(set(keys) - set(library_keys))
     if missing_keys:
@@ -822,17 +1051,23 @@ def audit_manuscript(path: Path, records: Sequence[Dict[str, object]]) -> Dict[s
     duplicate_keys = sorted({key for key in library_keys if library_keys.count(key) > 1})
     if duplicate_keys:
         issue("duplicate_bibliography_keys", "error", "Bibliography keys occur more than once; record_id remains unambiguous", keys=duplicate_keys)
+    coverage = check_citation_map(citation_map, numeric, keyed, records)
+    if coverage["missing"] or coverage["invalid"]:
+        issue("citation_evidence_incomplete", "warning", "Complete or explain the listed citation evidence",
+              missing=coverage["missing"], invalid=coverage["invalid"])
     return {
         "manuscript": str(path), "read_mode": mode,
         "summary": {
             "numeric_citation_instances": len(numeric),
             "keyed_citation_instances": len(keyed),
+            "nocite_all_instances": nocite_all_count,
             "unique_numeric_labels_cited": len(cited_set),
             "reference_entries": len(entries),
             "library_records": len(records),
             "issue_count": len(issues),
         },
         "numeric_citations": numeric, "keyed_citations": keyed,
+        "reference_library_matches": library_matches, "evidence_coverage": coverage,
         "first_appearance_numeric_labels": cited_labels,
         "reference_entries": [
             {key: value for key, value in entry.items() if not key.endswith("_index") and not key.startswith("block_")}
@@ -844,6 +1079,43 @@ def audit_manuscript(path: Path, records: Sequence[Dict[str, object]]) -> Dict[s
             "Author-year claim support and source identity are not inferred from citation syntax.",
         ],
     }
+
+
+def check_citation_map(rows, numeric, keyed, records):
+    """Check evidence coverage and identities without inferring semantic support."""
+    expected = {(item["locator"], str(label)) for item in numeric for label in item["labels"]}
+    expected.update((item["locator"], str(key)) for item in keyed for key in item["keys"] if key != "*")
+    known = {str(record.get("source_id", record["record_id"])) for record in records}
+    covered, invalid = set(), []
+    if rows is None:
+        return {"state": "not_checked", "missing": sorted(expected), "invalid": []}
+    if not isinstance(rows, list):
+        raise CitationToolError("citation-map must contain a JSON array")
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict):
+            invalid.append({"row": index, "reason": "expected object"})
+            continue
+        label = str(row.get("new_label", row.get("key", "")))
+        pair = (row.get("manuscript_locator"), label)
+        required = ("claim_text", "source_locator", "rationale", "source_id")
+        reason = None
+        if not isinstance(pair[0], str) or pair not in expected:
+            reason = "citation locator or label does not match the final manuscript"
+        elif any(not isinstance(row.get(key), str) or not row[key].strip() for key in required):
+            reason = "claim text, source identity, source locator and rationale required"
+        elif row["source_id"] not in known:
+            reason = "unknown source_id"
+        elif row.get("claim_support") not in {"supported", "partially_supported", "unsupported", "indeterminate", "not_applicable"}:
+            reason = "invalid claim_support"
+        elif row.get("evidence_level") not in {"fulltext", "abstract", "metadata_only", "provided_material", "not_checked"}:
+            reason = "invalid evidence_level"
+        elif row.get("claim_support") == "supported" and row.get("evidence_level") in {"metadata_only", "not_checked"}:
+            reason = "metadata alone does not establish claim support"
+        if reason:
+            invalid.append({"row": index, "reason": reason})
+        else:
+            covered.add(pair)
+    return {"state": "recorded", "missing": sorted(expected - covered), "invalid": invalid}
 
 
 def compress_numbers(values: Sequence[int]) -> str:
@@ -875,15 +1147,16 @@ def renumber_manuscript(source: Path, output: Path, uncited: str,
     trailing_newline = "\n" if text.endswith("\n") else ""
     lines = text.splitlines()
     locators = [f"{source}:line {index}" for index in range(1, len(lines) + 1)]
+    reference_headings = reference_heading_indices(lines)
+    if len(reference_headings) > 1:
+        raise CitationToolError(
+            "Multiple reference sections detected; automatic renumbering requires one explicit global list"
+        )
     section = reference_section(lines)
     if not section:
         raise CitationToolError("No reference section found; cannot synchronize citations and reference list")
     excluded = (int(section["start"]), int(section["end"]))
-    # Use the same visible prose and command boundaries for planning and applying edits.
-    visible = ([TEX_COMMENT.split(line, maxsplit=1)[0] for line in lines]
-               if source.suffix.lower() in {".tex", ".ltx"} else lines)
-    prose_lines = [CITE_KEY.sub(lambda m: " " * len(m.group()), line) for line in visible]
-    citations = numeric_citations(prose_lines, locators, excluded)
+    citations = numeric_citations(lines, locators, excluded, tex_mode=source.suffix.lower() == ".tex")
     entries = list(section["entries"])
     if not citations or not entries:
         raise CitationToolError("Both numeric citations and numeric reference entries are required")
@@ -922,31 +1195,20 @@ def renumber_manuscript(source: Path, output: Path, uncited: str,
         return left + compress_numbers(mapped) + right
 
     new_lines: List[str] = []
-    fenced = False
-    fence_marker = ""
+    masker = LiteralMasker()
+    tex_mode = source.suffix.lower() == ".tex"
     for index, line in enumerate(lines):
+        protected = masker.mask(line, tex_mode=tex_mode)
         if excluded[0] <= index < excluded[1]:
             continue
-        fence = re.match(r"^\s*(```|~~~)", line)
-        if fence:
-            marker = fence.group(1)
-            if not fenced:
-                fenced, fence_marker = True, marker
-            elif marker == fence_marker:
-                fenced = False
-            new_lines.append(line)
-            continue
-        if not fenced:
-            protected = inline_without_code(prose_lines[index])
-            pieces: List[str] = []
-            last = 0
-            for match in NUMERIC_CITATION.finditer(protected):
-                pieces.append(line[last:match.start()])
-                pieces.append(replace_citation(match))
-                last = match.end()
-            pieces.append(line[last:])
-            line = "".join(pieces)
-        new_lines.append(line)
+        pieces: List[str] = []
+        last = 0
+        for match in NUMERIC_CITATION.finditer(protected):
+            pieces.append(line[last:match.start()])
+            pieces.append(replace_citation(match))
+            last = match.end()
+        pieces.append(line[last:])
+        new_lines.append("".join(pieces))
 
     entry_by_label = {str(entry["label"]): entry for entry in entries}
     prefix = lines[int(section["start"]):int(entries[0]["block_start"])]
@@ -957,8 +1219,14 @@ def renumber_manuscript(source: Path, output: Path, uncited: str,
         first = block[0]
         match = REFERENCE_ENTRY.match(first)
         assert match is not None
-        left, right = (("［", "］") if match.group(3) else ("[", "]"))
-        first = match.group(1) + left + mapping[old_label] + right + match.group(5) + match.group(6)
+        if match.group(3):
+            first = match.group(1) + "［" + mapping[old_label] + "］" + match.group(5) + match.group(6)
+        elif match.group(4):
+            punctuation_index = len(match.group(1)) + len(match.group(4))
+            punctuation = first[punctuation_index]
+            first = match.group(1) + mapping[old_label] + punctuation + match.group(5) + match.group(6)
+        else:
+            first = match.group(1) + "[" + mapping[old_label] + "]" + match.group(5) + match.group(6)
         rebuilt.extend([first] + block[1:])
     rebuilt.extend(lines[int(entries[-1]["block_end"]):int(section["end"])])
     insertion = excluded[0]
@@ -983,7 +1251,8 @@ def renumber_manuscript(source: Path, output: Path, uncited: str,
 
 def command_audit(args: argparse.Namespace) -> None:
     records = load_libraries(args.library)
-    report = audit_manuscript(args.manuscript, records)
+    citation_map = strict_json(read_text(args.citation_map)) if args.citation_map else None
+    report = audit_manuscript(args.manuscript, records, citation_map)
     report["duplicates"] = duplicate_analysis(records)
     report["records"] = records
     write_json(args.output, report, args.force)
@@ -1084,12 +1353,22 @@ def contract_schema(contract: object) -> Dict[str, object]:
         required = contract["required"]
         if not all(isinstance(item, str) for item in required):
             raise CitationToolError("output_contract.required must be a string array")
-        properties = {key: value for key, value in contract.items() if key not in CONTRACT_METADATA and key != "required"}
-        return {**contract, "properties": properties, "required": list(dict.fromkeys(required))}
-    properties = {key: value for key, value in contract.items() if key not in CONTRACT_METADATA}
+        properties = {
+            key: value for key, value in contract.items()
+            if key != "required" and (key not in CONTRACT_METADATA or key in required)
+        }
+        return {
+            "type": "object", "properties": properties, "required": list(dict.fromkeys(required)),
+            "additionalProperties": contract.get("additionalProperties", True),
+        }
+    # In the shorthand field-mapping form, names such as title, description and
+    # type are business fields, not global metadata. Only the wrapper-level
+    # additionalProperties keyword retains schema meaning here.
+    properties = {key: value for key, value in contract.items() if key != "additionalProperties"}
     if not properties:
         raise CitationToolError("No result fields found in output_contract; perform a manual contract check")
-    return {"type": "object", "properties": properties, "required": list(properties)}
+    return {"type": "object", "properties": properties, "required": list(properties),
+            "additionalProperties": contract.get("additionalProperties", True)}
 
 
 def contract_field_names(contract: object) -> List[str]:
@@ -1108,7 +1387,11 @@ def json_type_matches(value: object, expected: str) -> bool:
     if expected == "number":
         return isinstance(value, (int, float)) and not isinstance(value, bool)
     if expected == "integer":
-        return isinstance(value, int) and not isinstance(value, bool)
+        if isinstance(value, bool):
+            return False
+        if isinstance(value, int):
+            return True
+        return isinstance(value, float) and math.isfinite(value) and value.is_integer()
     if expected == "string":
         return isinstance(value, str)
     raise CitationToolError(f"Unsupported JSON schema type: {expected}")
@@ -1125,9 +1408,18 @@ def validate_contract_value(
     if schema is False:
         errors.append({"code": "false_schema", "path": path})
         return
-    if isinstance(schema, str) and schema in JSON_SCHEMA_TYPES:
-        schema = {"type": schema}
-    if not isinstance(schema, dict) or not schema:
+    if schema is True:
+        return
+    if isinstance(schema, str):
+        if schema in JSON_SCHEMA_TYPES:
+            schema = {"type": schema}
+        else:
+            manual.append({"code": "unsupported_schema_shorthand", "path": path, "schema": schema})
+            return
+    if not isinstance(schema, dict):
+        manual.append({"code": "invalid_or_unsupported_schema", "path": path, "schema_type": type(schema).__name__})
+        return
+    if not schema:
         return
     supported = {
         "title", "description", "type", "properties", "required", "items",
@@ -1136,6 +1428,19 @@ def validate_contract_value(
     for keyword in schema:
         if keyword not in supported:
             manual.append({"code": "unsupported_schema_keyword", "path": path, "keyword": keyword})
+    if "items" in schema and not isinstance(schema["items"], (dict, bool)):
+        manual.append({"code": "unsupported_items_schema", "path": path, "schema_type": type(schema["items"]).__name__})
+    if "properties" in schema and not isinstance(schema["properties"], dict):
+        manual.append({"code": "invalid_properties_schema", "path": path})
+    if "required" in schema and (
+        not isinstance(schema["required"], list)
+        or not all(isinstance(name, str) for name in schema["required"])
+    ):
+        manual.append({"code": "invalid_required_schema", "path": path})
+    if "additionalProperties" in schema and not isinstance(schema["additionalProperties"], (dict, bool)):
+        manual.append({"code": "invalid_additional_properties_schema", "path": path})
+    if "enum" in schema and not isinstance(schema["enum"], list):
+        manual.append({"code": "invalid_enum_schema", "path": path})
     if "enum" in schema:
         choices = schema["enum"]
         if isinstance(choices, list) and not any(json_type_equal(value, choice) for choice in choices):
@@ -1183,24 +1488,44 @@ def json_type_equal(left, right):
     return left == right and (type(left) is type(right) or isinstance(left, (int, float)) and isinstance(right, (int, float)))
 
 
-def artifact_paths(value: object, output_root: Path) -> List[str]:
+def is_artifact_field_name(name: str) -> bool:
+    lower = name.casefold()
+    return (
+        lower.endswith("_path")
+        or lower in {
+            "path", "file", "file_path", "main_artifact", "compiled_pdf", "manuscript",
+            "library", "editable_project", "artifact", "artifacts", "deliverable", "deliverables",
+        }
+    )
+
+
+def artifact_paths(value: object, output_root: Path, artifact_context=False) -> List[str]:
     """Collect declared artifact paths without treating arbitrary source strings as files."""
     found: List[str] = []
-    if isinstance(value, dict):
+    if artifact_context and isinstance(value, str):
+        if not re.match(r"^[a-z]+://", value, flags=re.I):
+            found.append(value.strip())
+    elif isinstance(value, dict):
+        path_object = any(key.casefold() in {"path", "file", "file_path"} or key.casefold().endswith("_path") for key in value)
         for key, item in value.items():
             lower = key.casefold()
             if lower in {"sources", "source_records", "evidence", "uncertainties", "uncertainty", "changes", "change_log"}:
                 continue
             if lower == "change_records" and not isinstance(item, str):
                 continue
-            is_path_key = lower in {"path", "file", "file_path", "manuscript_path", "library_path", "change_records"} or lower.endswith("_path")
-            if is_path_key and isinstance(item, str) and item and not re.match(r"^[a-z]+://", item, flags=re.I):
-                found.append(item)
+            is_path_key = is_artifact_field_name(lower) or lower == "change_records" or (
+                artifact_context and not path_object and lower not in {"role", "available", "reason", "description", "status"}
+            )
+            if is_path_key and isinstance(item, str):
+                if not item.strip():
+                    found.append("")
+                elif not re.match(r"^[a-z]+://", item, flags=re.I):
+                    found.append(item)
             elif isinstance(item, (dict, list)):
-                found.extend(artifact_paths(item, output_root))
+                found.extend(artifact_paths(item, output_root, is_path_key))
     elif isinstance(value, list):
         for item in value:
-            found.extend(artifact_paths(item, output_root))
+            found.extend(artifact_paths(item, output_root, artifact_context))
     return list(dict.fromkeys(found))
 
 
@@ -1227,10 +1552,15 @@ def check_contract(case_path: Path, result_path: Path, output_root: Path, harnes
         errors.append({"code": "output_contract_missing", "message": "case.json has no output_contract"})
         required: List[str] = []
     else:
-        schema = contract_schema(case["output_contract"])
-        if harness_contract:
-            schema["required"] = list(dict.fromkeys(schema.get("required", []) + list(schema.get("properties", {}))))
-        required = list(schema.get("required", []))
+        try:
+            schema = contract_schema(case["output_contract"])
+        except CitationToolError as exc:
+            manual.append({"code": "unsupported_or_invalid_output_contract", "message": str(exc)})
+            required = []
+        else:
+            if harness_contract:
+                schema["required"] = list(dict.fromkeys(schema.get("required", []) + list(schema.get("properties", {}))))
+            required = list(schema.get("required", []))
     missing = [name for name in required if name not in result]
     if missing:
         errors.append({"code": "required_fields_missing", "fields": missing})
@@ -1238,11 +1568,30 @@ def check_contract(case_path: Path, result_path: Path, output_root: Path, harnes
         # case_id is a reserved runtime field even for field-list contracts.
         schema["properties"].setdefault("case_id", {})
         validate_contract_value(result, schema, "$", errors, manual)
-    if result.get("status") == "in_progress":
-        errors.append({"code": "status_still_in_progress", "message": "Final result cannot remain in_progress"})
+    status_value = result.get("status")
+    if isinstance(status_value, str) and status_value.casefold() in {"in_progress", "pending", "running"}:
+        errors.append({"code": "status_still_in_progress", "message": "Final result cannot remain in an unfinished state"})
+    if "status" not in result:
+        warnings.append({"code": "status_field_not_detected", "message": "Confirm that the case-specific contract records final status"})
+    completed = isinstance(status_value, str) and status_value.casefold() in {"complete", "completed", "success", "succeeded"}
+    if completed:
+        null_artifacts = [
+            name for name in required
+            if name in result and result[name] in (None, "", [], {}) and is_artifact_field_name(name)
+        ]
+        if null_artifacts:
+            errors.append({"code": "completed_artifact_fields_null", "fields": null_artifacts})
     resolved_root = output_root.resolve()
+    try:
+        result_path.resolve().relative_to(resolved_root)
+    except (OSError, ValueError):
+        errors.append({"code": "result_outside_output", "path": str(result_path)})
     checked_paths: List[Dict[str, object]] = []
     for raw_path in artifact_paths(result, resolved_root):
+        if not raw_path.strip():
+            errors.append({"code": "artifact_path_empty"})
+            checked_paths.append({"path": raw_path, "resolved": None, "exists": False})
+            continue
         candidate = Path(raw_path)
         if not candidate.is_absolute():
             candidate = resolved_root / candidate
@@ -1256,6 +1605,8 @@ def check_contract(case_path: Path, result_path: Path, output_root: Path, harnes
         checked_paths.append({"path": raw_path, "resolved": str(resolved), "exists": exists})
         if not exists:
             errors.append({"code": "artifact_missing", "path": raw_path})
+        elif resolved.stat().st_size == 0:
+            errors.append({"code": "artifact_empty", "path": raw_path})
     if not any(key in result for key in ("uncertainties", "uncertainty")):
         warnings.append({"code": "uncertainty_field_not_detected", "message": "Confirm that the case-specific contract records uncertainty"})
     if not any(key in result for key in ("sources", "source_records", "evidence")):
@@ -1270,113 +1621,34 @@ def check_contract(case_path: Path, result_path: Path, output_root: Path, harnes
     }
 
 
-def _placeholder_value(key: str, prop: object) -> object:
-    if key == "status":
-        if isinstance(prop, dict) and isinstance(prop.get("enum"), list) and prop["enum"]:
-            return next((value for value in ("in_progress", "partial", "pending") if value in prop["enum"]), None)
-        return "in_progress"
-    if not isinstance(prop, dict):
-        return None
-    t = prop.get("type")
-    types = t if isinstance(t, list) else ([t] if isinstance(t, str) else [])
-    if "null" in types:
-        return None
-    if "array" in types:
-        return []
-    if "object" in types:
-        return {}
-    if "string" in types:
-        if isinstance(prop.get("enum"), list) and prop["enum"]:
-            return None
-        return ""
-    return None
-
-
-def command_init(args: argparse.Namespace) -> int:
-    case = strict_json(read_text(args.case))
-    if not isinstance(case, dict):
-        raise CitationToolError("case.json must contain a top-level object")
-    case_id = case.get("case_id", case.get("id"))
-    input_root = args.input_root.expanduser().resolve()
-    work_dir = args.work_dir.expanduser().resolve()
-    output_dir = args.output_dir.expanduser().resolve()
-    if not input_root.is_dir():
-        raise CitationToolError(f"input directory does not exist: {input_root}")
-    work_dir.mkdir(parents=True, exist_ok=True)
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    manuscript_exts = {".md", ".txt", ".tex", ".ltx", ".docx", ".html", ".htm"}
-    library_exts = {".bib", ".ris", ".enw", ".nbib", ".csl"}
-    manuscripts: List[Dict[str, object]] = []
-    libraries: List[Dict[str, object]] = []
-    other_files: List[Dict[str, object]] = []
-    if input_root.is_dir():
-        for p in sorted(input_root.rglob("*")):
-            if not p.is_file() or p.is_symlink() or not p.resolve().is_relative_to(input_root):
-                continue
-            if any(p.resolve().is_relative_to(generated) for generated in (work_dir, output_dir) if generated != input_root):
-                continue
-            rel = p.relative_to(input_root).as_posix()
-            h = hashlib.sha256()
-            with p.open("rb") as fh:
-                for chunk in iter(lambda: fh.read(1024 * 1024), b""):
-                    h.update(chunk)
-            rec = {"path": str(p), "relative_path": rel, "size_bytes": p.stat().st_size, "sha256": h.hexdigest(), "suffix": p.suffix.lower()}
-            if p.name == "case.json" or p.name == "task.md":
-                other_files.append(rec)
-            elif p.suffix.lower() in library_exts or (p.suffix.lower() == ".json" and any(k in p.name.lower() for k in ("ref", "bib", "csl", "lib"))):
-                libraries.append(rec)
-            elif p.suffix.lower() in manuscript_exts:
-                manuscripts.append(rec)
-            else:
-                other_files.append(rec)
-
-    snapshot_path = work_dir / "input_snapshot.json"
-    write_json(snapshot_path, {
-        "case_id": case_id,
-        "input_root": str(input_root),
-        "manuscripts": manuscripts,
-        "libraries": libraries,
-        "other_files": other_files,
-    }, force=True)
-
-    result_path = output_dir / "result.json"
-    if result_path.exists():
-        checkpoint = "preserved_existing"
-    else:
-        schema = contract_schema(case.get("output_contract", {})) if "output_contract" in case else {"properties": {}, "required": [], "additionalProperties": True}
-        early: Dict[str, object] = {}
-        if case_id is not None:
-            early["case_id"] = case_id
-        props = schema.get("properties", {}) if isinstance(schema, dict) else {}
-        if isinstance(props, dict):
-            for k, prop in props.items():
-                if k != "case_id":
-                    early[k] = _placeholder_value(k, prop)
-        for req in schema.get("required", []) if isinstance(schema, dict) else []:
-            if req not in early:
-                early[req] = _placeholder_value(req, props.get(req) if isinstance(props, dict) else None)
-        if schema.get("additionalProperties") is not False:
-            early.setdefault("status", "in_progress")
-            early.setdefault("uncertainties", ["Early initialization checkpoint; citation audit and verification in progress."])
-        write_json(result_path, early, force=False)
-        checkpoint = "created_partial"
-
-    print(json.dumps({
-        "case_id": case_id,
-        "manuscript_count": len(manuscripts),
-        "library_count": len(libraries),
-        "snapshot": str(snapshot_path),
-        "result_checkpoint": checkpoint,
-    }, ensure_ascii=False, indent=2))
-    return 0
-
-
 def command_contract(args: argparse.Namespace) -> int:
     report = check_contract(args.case, args.result, args.output_root, args.harness_contract)
+    report_path = args.report.resolve()
+    try:
+        report_path.relative_to(args.output_root.resolve())
+    except (OSError, ValueError):
+        raise CitationToolError("Contract report must be inside --output-root")
+    collisions = [
+        item["path"] for item in report["artifact_paths"]
+        if item.get("resolved") and Path(str(item["resolved"])) == report_path
+    ]
+    if collisions:
+        raise CitationToolError("Contract report must not overwrite a declared artifact")
+    result = strict_json(read_text(args.result))
+    for value in declared_artifact_directories(result, args.output_root):
+        if report_path.is_relative_to(value):
+            raise CitationToolError("Contract report must stay outside declared editable project directories")
     write_json(args.report, report, args.force)
     print(json.dumps({"report": str(args.report), "status": report["status"], "errors": len(report["errors"]), "warnings": len(report["warnings"]), "manual_checks": len(report["manual_checks"])}, ensure_ascii=False))
     return 0 if report["status"] == "passed" else 1
+
+
+def declared_artifact_directories(value, output):
+    for reference in artifact_paths(value, output):
+        path = Path(reference)
+        path = (path if path.is_absolute() else output / path).resolve()
+        if path.is_dir():
+            yield path
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1387,6 +1659,7 @@ def build_parser() -> argparse.ArgumentParser:
     audit.add_argument("--library", type=Path, action="append", required=True)
     audit.add_argument("--output", type=Path, required=True)
     audit.add_argument("--force", action="store_true", help="Allow replacing an existing JSON audit")
+    audit.add_argument("--citation-map", type=Path, help="Check the final manuscript's claim-source coverage")
     audit.set_defaults(func=command_audit)
 
     renumber = subparsers.add_parser("renumber", help="Renumber plain-text numeric citations by first appearance")
@@ -1405,13 +1678,6 @@ def build_parser() -> argparse.ArgumentParser:
     snapshot.add_argument("inputs", type=Path, nargs="+")
     snapshot.set_defaults(func=command_snapshot)
 
-    init_cmd = subparsers.add_parser("init", help="Snapshot inputs and create non-overwriting early partial result.json")
-    init_cmd.add_argument("--case", type=Path, required=True)
-    init_cmd.add_argument("--input-root", type=Path, required=True)
-    init_cmd.add_argument("--work-dir", type=Path, required=True)
-    init_cmd.add_argument("--output-dir", type=Path, required=True)
-    init_cmd.set_defaults(func=command_init)
-
     contract = subparsers.add_parser("contract-check", help="Check result.json against explicit case contract fields")
     contract.add_argument("--case", type=Path, required=True)
     contract.add_argument("--result", type=Path, required=True)
@@ -1428,7 +1694,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parser.parse_args(argv)
     try:
         inputs = []
-        for key in ("manuscript", "library", "inputs", "case", "result"):
+        for key in ("manuscript", "library", "inputs", "case", "result", "citation_map"):
             value = getattr(args, key, None)
             if isinstance(value, Path): inputs.append(value.resolve())
             elif isinstance(value, list): inputs.extend(path.resolve() for path in value)
