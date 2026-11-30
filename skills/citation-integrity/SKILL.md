@@ -80,7 +80,7 @@ metadata_status | claim_support | evidence_level | source_locator | rationale | 
 
 `claim_support` 使用 `supported`、`partially_supported`、`unsupported`、`indeterminate` 或 `not_applicable`。`evidence_level` 使用 `fulltext`、`abstract`、`metadata_only`、`provided_material` 或 `not_checked`。题名相似只能说明候选相关，不能证明具体数字、因果、方向或适用条件。只有摘要可用时，只能按摘要实际表述判断并标明层级；关键数字或强论断需要相应原文段落、表图或案例给定底稿。
 
-最终审计可加 `--citation-map /app/output/citation_map.json`。映射文件为 JSON 数组，每行使用最终审计给出的 manuscript_locator、new_label（数字引用）或 key，以及该文献库记录的 source_id、claim_text、claim_support、evidence_level、source_locator、rationale。先以最终稿运行 audit 获取定位，再填核验记录并重新审计。evidence_coverage 会列出漏掉的引用点和无效映射。indeterminate 可如实记录未解决事项，完成状态仍按案例要求的核验范围判断。逐句检查没有引用的关键论断，脚本的覆盖统计限于已检测到的引用点。
+最终审计可加 `--citation-map /app/output/citation_map.json`。映射文件为 JSON 数组，或包含 citations 数组的对象，每行使用最终审计给出的 manuscript_locator、new_label（数字引用）或 key，以及该文献库记录的 source_id、claim_text、claim_support、evidence_level、source_locator、rationale。先以最终稿运行 audit 获取定位，再填核验记录并重新审计。evidence_coverage 会列出漏掉的引用点和无效映射。indeterminate 可如实记录未解决事项，完成状态仍按案例要求的核验范围判断。逐句检查没有引用的关键论断，脚本的覆盖统计限于已检测到的引用点。
 
 reference_library_matches 给出数字条目到文献库的 DOI 或题名候选。unmatched、ambiguous 均需根据原始材料核验，identity_candidate 仍须检查作者、载体和全文证据。元数据不能单独证明论断受到支持。
 
@@ -166,3 +166,4 @@ python "$SKILL_DIR/scripts/citation_audit.py" audit \
 ## 维护验证
 
 在 Skill 根目录运行 `python -m unittest discover -s tests -v`。当前 50 项回归覆盖引用重编号幂等、代码/注释/链接定义保护、BibTeX 边界与宏拒绝、重复簇逐对核验、可选字段、描述符类型、根级禁止额外字段、布尔及无效 Schema、严格 JSON、空附件、结果位置和报告路径碰撞保护。合同中的 case_id 作为平台保留字段允许存在；未实现的约束仍返回 manual_review_required。自动审计不证明文献真实存在或支持科学论断，仍须按来源层级逐条核实。
+

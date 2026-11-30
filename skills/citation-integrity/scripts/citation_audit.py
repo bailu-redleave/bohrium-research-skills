@@ -1089,6 +1089,8 @@ def check_citation_map(rows, numeric, keyed, records):
     covered, invalid = set(), []
     if rows is None:
         return {"state": "not_checked", "missing": sorted(expected), "invalid": []}
+    if isinstance(rows, dict) and isinstance(rows.get("citations"), list):
+        rows = rows["citations"]
     if not isinstance(rows, list):
         raise CitationToolError("citation-map must contain a JSON array")
     for index, row in enumerate(rows):

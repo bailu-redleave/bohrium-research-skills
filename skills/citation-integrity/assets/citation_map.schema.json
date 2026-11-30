@@ -11,12 +11,14 @@
       "items": {
         "type": "object",
         "required": [
-          "citation_id", "work_id", "manuscript_locator", "claim_text",
+          "citation_id", "source_id", "work_id", "manuscript_locator", "claim_text",
           "old_label", "new_label", "metadata_status", "claim_support",
           "evidence_level", "source_locator", "rationale", "action"
         ],
         "properties": {
           "citation_id": {"type": "string"},
+          "source_id": {"type": "string"},
+          "key": {"type": "string"},
           "work_id": {"type": "string"},
           "manuscript_locator": {"type": "string"},
           "claim_text": {"type": "string"},
