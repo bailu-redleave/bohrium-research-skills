@@ -41,6 +41,9 @@ RERUN_MARKERS = (
     "There were undefined references",
     "undefined on input line",
 )
+INCLUDE_PATTERN = re.compile(
+    r"\\(input|include|subfile|subfileinclude)\b\s*(?:\{([^{}]+)\}|([^\s%]+))"
+)
 SKIP_DIRECTORIES = {".git", ".svn", ".hg", "__pycache__", ".idea", ".vscode"}
 STATE_SUFFIXES = {
     ".aux", ".toc", ".lof", ".lot", ".out", ".bbl", ".bcf", ".blg",
@@ -63,6 +66,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--max-passes", type=int, default=6, help="Maximum engine passes, including the first")
     parser.add_argument("--timeout", type=int, default=180, help="Timeout in seconds for each external command")
+    parser.add_argument("--max-seconds", type=int, default=300, help="Total build budget, including helper tools")
     parser.add_argument(
         "--clean",
         action="store_true",
@@ -71,8 +75,8 @@ def parse_args() -> argparse.Namespace:
     args = parser.parse_args()
     if args.max_passes < 1 or args.max_passes > 20:
         parser.error("--max-passes must be between 1 and 20")
-    if args.timeout < 1:
-        parser.error("--timeout must be positive")
+    if args.timeout < 1 or args.max_seconds < 1:
+        parser.error("--timeout and --max-seconds must be positive")
     return args
 
 
@@ -198,14 +202,17 @@ def resolve_local_reference(
     project: Path,
     sources: dict[Path, str],
     prefer_including_dir: bool = False,
+    main_dir: Path | None = None,
 ) -> Path | None:
     reference = reference.strip().strip('"')
     if not reference or "\\" in reference:
         return None
     reference_path = Path(reference)
     names = [reference] if reference_path.suffix else [reference + suffix]
-    bases = (including_file.parent, project) if prefer_including_dir else (project, including_file.parent)
+    bases = (including_file.parent, project, main_dir) if prefer_including_dir else (project, main_dir)
     for base in bases:
+        if base is None:
+            continue
         for name in names:
             candidate = (base / name).resolve()
             if candidate in sources and candidate.is_relative_to(project.resolve()):
@@ -221,9 +228,6 @@ def dependency_closure(
     pending = [main.resolve()]
     seen: set[Path] = set()
     selected: dict[Path, str] = {}
-    include_pattern = re.compile(
-        r"\\(input|include|subfile|subfileinclude)\s*(?:\{([^{}]+)\}|([^\s%]+))"
-    )
     package_pattern = re.compile(
         r"\\(?:usepackage|RequirePackage)(?:\s*\[[^]]*\])?\s*\{([^{}]+)\}"
     )
@@ -248,7 +252,7 @@ def dependency_closure(
         references.extend((match.group(1), ".cls", False) for match in class_pattern.finditer(text))
         for match in package_pattern.finditer(text):
             references.extend((name.strip(), ".sty", False) for name in match.group(1).split(","))
-        for match in include_pattern.finditer(text):
+        for match in INCLUDE_PATTERN.finditer(text):
             command = match.group(1)
             references.append((match.group(2) or match.group(3), ".tex", command.startswith("subfile")))
         for reference, suffix, subfile_relative in references:
@@ -259,6 +263,7 @@ def dependency_closure(
                 project,
                 resolved_sources,
                 prefer_including_dir=subfile_relative or is_included_subfile,
+                main_dir=main.parent,
             )
             if resolved is not None and resolved not in seen:
                 pending.append(resolved)
@@ -339,7 +344,7 @@ def set_outcome_diagnostics(report: dict[str, Any]) -> None:
     known = {(item.get("severity"), item.get("category"), item.get("file"), item.get("line"), item.get("message"))
              for item in outcome}
     for item in report.get("diagnostics", []):
-        if "engine_pass" in item or item.get("severity") != "error":
+        if "engine_pass" in item:
             continue
         key = (item.get("severity"), item.get("category"), item.get("file"), item.get("line"), item.get("message"))
         if key not in known:
@@ -355,6 +360,32 @@ def has_pdf_header(path: Path) -> bool:
         return False
     with path.open("rb") as source:
         return re.match(rb"%PDF-[0-9]+\.[0-9]+(?:\r|\n)", source.read(16)) is not None
+
+
+def probe_pdf(path: Path, timeout: float = 15) -> int:
+    """Read the actual page tree with a PDF parser and return its page count."""
+    if not has_pdf_header(path):
+        raise ValueError("output lacks a PDF header")
+    pdfinfo = shutil.which("pdfinfo")
+    if pdfinfo:
+        argv = [pdfinfo, str(path)]
+        pattern = r"^Pages:\s*(\d+)\s*$"
+    else:
+        argv = [sys.executable, "-c",
+                "import sys; from pypdf import PdfReader; print(len(PdfReader(sys.argv[1], strict=True).pages))",
+                str(path)]
+        pattern = r"^(\d+)\s*$"
+    try:
+        response = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                  env=dict(os.environ, LC_ALL="C"), timeout=timeout, check=False)
+    except subprocess.TimeoutExpired as error:
+        raise ValueError("PDF parsing timed out") from error
+    if not pdfinfo and "No module named 'pypdf'" in response.stderr:
+        raise ValueError("PDF parsing requires pdfinfo or pypdf in this environment")
+    match = re.search(pattern, response.stdout, re.MULTILINE)
+    if response.returncode or not match or int(match.group(1)) < 1:
+        raise ValueError("PDF could not be parsed as a document with at least one page")
+    return int(match.group(1))
 
 
 def capture_pdf(report: dict[str, Any], pdf_path: Path, build_succeeded: bool) -> None:
@@ -422,9 +453,10 @@ def diagnostic(severity: str, message: str, file: str | None = None, line: int |
 
 
 def analyze_log(log_path: Path) -> dict[str, Any]:
-    if not log_path.exists():
+    content = log_path.read_text(encoding="utf-8", errors="replace") if log_path.is_file() else ""
+    if not content.strip():
         return {
-            "diagnostics": [diagnostic("error", "The engine did not produce its expected log file")],
+            "diagnostics": [diagnostic("error", "The engine did not produce a nonempty log for this pass")],
             "diagnostic_count": 1,
             "error_count": 1,
             "warning_count": 0,
@@ -432,7 +464,14 @@ def analyze_log(log_path: Path) -> dict[str, Any]:
             "rerun_required": False,
             "engine_version": None,
         }
-    lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+    lines = []
+    for raw in content.splitlines():
+        if lines and "Warning:" in lines[-1] and not lines[-1].rstrip().endswith("."):
+            continuation = re.fullmatch(r"\(([\w-]+)\)\s+(.+)", raw)
+            if continuation or (len(lines[-1]) in {79, 255} and raw and not raw.startswith(("!", "\\"))):
+                lines[-1] += " " + continuation[2] if continuation else raw
+                continue
+        lines.append(raw)
     items: list[dict[str, Any]] = []
     seen: set[tuple[Any, ...]] = set()
 
@@ -461,6 +500,18 @@ def analyze_log(log_path: Path) -> dict[str, Any]:
                 line_ref = next((re.match(r"l\.(\d+)\b", c) for c in ctx if re.match(r"l\.(\d+)\b", c)), None)
                 if line_ref and item.get("line") is None:
                     item["line"] = int(line_ref.group(1))
+            add(item)
+            continue
+        if re.fullmatch(r"No file\s+.+\.(?:ind|gls|acr|nls)\.", line, re.IGNORECASE):
+            item = diagnostic("warning", line)
+            item["category"] = "missing_generated_index"
+            item["next_check"] = "Generate the required index or glossary with the project-specified tool, then rebuild."
+            add(item)
+            continue
+        if re.search(r"\bmultiply[- ]defined\b", line, re.IGNORECASE) and "Warning:" in line:
+            item = diagnostic("warning", line)
+            item["category"] = "duplicate_label"
+            item["next_check"] = "Find the duplicate labels and verify which one each reference should identify."
             add(item)
             continue
         missing_content = re.match(r"No file\s+(.+?\.(?:tex|ltx))\.", line, flags=re.IGNORECASE)
@@ -515,9 +566,13 @@ def analyze_blg(blg_path: Path) -> list[dict[str, Any]]:
         if not line:
             continue
         severity = None
-        if line.startswith(("ERROR -", "I found no ", "Repeated entry", "I couldn't open ")):
+        lower = line.lower()
+        if ("didn't find a database entry" in lower
+                or re.search(r"(?:entry|key|database file).*(?:was not found|not found|does not exist|cannot be found)", lower)
+                or re.search(r"\bERROR\s+-", line)
+                or line.startswith(("I found no ", "Repeated entry", "I couldn't open "))):
             severity = "error"
-        elif line.startswith(("WARN -", "Warning--")):
+        elif re.search(r"\bWARN\s+-", line) or line.startswith("Warning--"):
             severity = "warning"
         if severity:
             key = (severity, line)
@@ -533,7 +588,7 @@ def analyze_blg(blg_path: Path) -> list[dict[str, Any]]:
                 else:
                     item["category"] = "bibliography_tool"
                 items.append(item)
-    return items[:100]
+    return items
 
 
 def merge_diagnostics(report: dict[str, Any], items: Iterable[dict[str, Any]]) -> None:
@@ -547,7 +602,7 @@ def merge_diagnostics(report: dict[str, Any], items: Iterable[dict[str, Any]]) -
 
 
 def run_command(
-    argv: list[str], cwd: Path, output_dir: Path, timeout: int, environment: dict[str, str], stage: str
+    argv: list[str], cwd: Path, output_dir: Path, timeout: float, environment: dict[str, str], stage: str
 ) -> dict[str, Any]:
     sequence = run_command.sequence
     run_command.sequence += 1
@@ -603,14 +658,20 @@ def discover_bibtex_jobs(build_dir: Path, project: Path, job: str) -> list[str]:
     recorder = build_dir / f"{job}.fls"
     aux_paths: set[Path] = set()
     if recorder.is_file():
+        cwd = project
         for line in recorder.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("PWD "):
+                cwd = Path(line[4:])
+                if not cwd.is_absolute():
+                    cwd = project / cwd
             if not line.startswith("OUTPUT ") or not line.endswith(".aux"):
                 continue
             raw_path = Path(line[7:])
-            candidate = raw_path if raw_path.is_absolute() else project / raw_path
-            candidate = candidate.resolve()
-            if candidate.is_relative_to(build_dir.resolve()) and candidate.is_file():
-                aux_paths.add(candidate)
+            for base in (cwd, project, build_dir):
+                candidate = (base / raw_path).resolve()
+                if candidate.is_relative_to(build_dir.resolve()) and candidate.is_file():
+                    aux_paths.add(candidate)
+                    break
     elif main_aux.is_file():
         aux_paths.add(main_aux.resolve())
     elif not main_aux.exists():
@@ -632,12 +693,12 @@ def discover_bibtex_jobs(build_dir: Path, project: Path, job: str) -> list[str]:
     return jobs
 
 
-def path_with_default(variable: str, directory: Path, environment: dict[str, str]) -> None:
+def path_with_default(variable: str, directories: tuple[Path, ...], environment: dict[str, str]) -> None:
     old = environment.get(variable, "")
-    environment[variable] = str(directory) + os.pathsep + old
+    environment[variable] = os.pathsep.join([*(str(path) for path in dict.fromkeys(directories)), old])
 
 
-def run_tectonic(report, argv, project, build_dir, timeout, environment, backend):
+def run_tectonic(report, argv, project, build_dir, invoke, environment, backend):
     """Use Tectonic's own reruns, then inspect its last log and PDF."""
     report["engine_passes"] = None
     report["bibliography_backend"] = backend
@@ -646,15 +707,13 @@ def run_tectonic(report, argv, project, build_dir, timeout, environment, backend
         report["status"] = "blocked"
         report["failure"] = f"Tectonic mode does not replace the required {backend} backend"
         return 2
-    version = run_command([argv[0], "--version"], project, build_dir, min(timeout, 10), environment, "tectonic-version")
-    report["commands"].append(version)
+    version = invoke([argv[0], "--version"], project, environment, "tectonic-version", limit=10, optional=True)
     version_log = Path(version["output_log"])
     if version["exit_code"] == 0 and version_log.is_file():
         version_lines = version_log.read_text(encoding="utf-8", errors="replace").splitlines()
         if version_lines:
             report["engine_version"] = version_lines[0].strip()
-    command = run_command(argv, project, build_dir, timeout, environment, "tectonic")
-    report["commands"].append(command)
+    command = invoke(argv, project, environment, "tectonic")
     log_path = build_dir / (Path(report["main"]).stem + ".log")
     pdf_path = log_path.with_suffix(".pdf")
     analysis = analyze_log(log_path)
@@ -662,13 +721,15 @@ def run_tectonic(report, argv, project, build_dir, timeout, environment, backend
     report["final_error_count"] = analysis["error_count"]
     report["final_warning_count"] = analysis["warning_count"]
     report["rerun_required_at_exit"] = analysis["rerun_required"]
+    if backend == "bibtex":
+        for candidate in build_dir.rglob("*.blg"):
+            aux = candidate.with_suffix(".aux")
+            if candidate == pdf_path.with_suffix(".blg") or (
+                    aux.is_file() and "\\bibdata" in aux.read_text(encoding="utf-8", errors="replace")):
+                merge_diagnostics(report, analyze_blg(candidate))
     if command["exit_code"] or analysis["error_count"] or analysis["rerun_required"]:
         report["status"] = "failed"
         report["failure"] = "Tectonic did not complete a quiet build. Check the command log and local bundle cache."
-        return 1
-    if not has_pdf_header(pdf_path):
-        report["status"] = "failed"
-        report["failure"] = "Tectonic output does not have a PDF header"
         return 1
     report["status"] = "success"
     report["convergence_reason"] = "Tectonic completed its internal passes and the final log requested no rerun"
@@ -677,6 +738,7 @@ def run_tectonic(report, argv, project, build_dir, timeout, environment, backend
 
 def main() -> int:
     args = parse_args()
+    deadline = time.monotonic() + args.max_seconds
     project = Path(args.project).expanduser().resolve()
     build_dir = Path(args.build_dir).expanduser().resolve()
     report_path = Path(args.report).expanduser().resolve()
@@ -698,6 +760,7 @@ def main() -> int:
         "engine_version": None,
         "commands": [],
         "engine_passes": 0,
+        "max_seconds": args.max_seconds,
         "clean_build_requested": args.clean,
         "auxiliary_state_reused": None,
         "analyzed_sources": [],
@@ -715,11 +778,40 @@ def main() -> int:
         "pdf": None,
         "pdf_sha256": None,
         "pdf_size_bytes": 0,
+        "pdf_pages": None,
         "pdf_state": "not_checked",
         "source_tree_sha256": None,
         "source_file_count": None,
         "artifacts_replaced": [],
     }
+
+    def remaining() -> float:
+        seconds = deadline - time.monotonic()
+        if seconds <= 0:
+            raise TimeoutError("Total build budget exhausted")
+        return seconds
+
+    def invoke(argv, cwd, environment, stage, *, limit=None, optional=False):
+        timeout = min(args.timeout, limit or args.timeout, remaining())
+        record = run_command(argv, cwd, build_dir, timeout, environment, stage)
+        report["commands"].append(record)
+        if record["exit_code"] == 124 and not optional:
+            raise TimeoutError(f"{stage} exceeded its time budget; see {record['output_log']}")
+        return record
+
+    def finish_success(pdf_path: Path) -> int:
+        report["compiler_success"] = True
+        try:
+            report["pdf_pages"] = probe_pdf(pdf_path, min(15, remaining()))
+        except ValueError as error:
+            report["failure"] = str(error)
+        set_outcome_diagnostics(report)
+        blockers = {"duplicate_label", "missing_generated_index", "missing_file", "undefined_citation"}
+        if report["outcome_error_count"] or any(item["category"] in blockers for item in report["outcome_diagnostics"]):
+            report["failure"] = "Final log or bibliography reports unresolved issues; see outcome_diagnostics"
+        if report.get("failure"):
+            report["status"] = "failed"
+        return finish(report, report_path, 0 if report["status"] == "success" else 1, pdf_path)
 
     try:
         if not project.is_dir():
@@ -759,16 +851,17 @@ def main() -> int:
         report["source_tree_sha256"], report["source_file_count"] = tree_hash(project, build_dir)
         selected_sources = dependency_closure(main_path, project, sources)
         report["analyzed_sources"] = sorted(relative_display(path, project) for path in selected_sources)
-        for source_path in selected_sources:
-            if source_path.suffix.lower() not in {".tex", ".ltx"}:
-                continue
-            relative_parent = source_path.parent.resolve().relative_to(project.resolve())
-            output_parent = (build_dir / relative_parent).resolve()
-            if not output_parent.is_relative_to(build_dir.resolve()):
-                raise ValueError("An included source would create an output path outside --build-dir")
-            if not output_parent.exists():
-                output_parent.mkdir(parents=True, exist_ok=True)
-                report["created_output_directories"].append(str(output_parent))
+        for content in selected_sources.values():
+            for match in INCLUDE_PATTERN.finditer(strip_tex_comments(content)):
+                if match[1] not in {"include", "subfileinclude"}:
+                    continue
+                include = Path((match[2] or match[3]).strip())
+                if include.is_absolute() or not (build_dir / include).resolve().is_relative_to(build_dir):
+                    raise ValueError("An include would create an AUX path outside --build-dir")
+                output_parent = (build_dir / include.parent).resolve()
+                if not output_parent.exists():
+                    output_parent.mkdir(parents=True, exist_ok=True)
+                    report["created_output_directories"].append(str(output_parent))
         engine, reason = select_engine(main_path, selected_sources, args.engine)
         report["engine"] = engine
         report["engine_selection_reason"] = reason
@@ -776,15 +869,15 @@ def main() -> int:
         job = main_path.stem
         pdf_path = build_dir / f"{job}.pdf"
         log_path = build_dir / f"{job}.log"
-        for generated in (pdf_path, log_path):
+        for generated in (pdf_path, log_path, build_dir / f"{job}.fls"):
             if generated.exists():
                 generated.unlink()
                 report["artifacts_replaced"].append(str(generated))
         executable = shutil.which(engine)
         environment = os.environ.copy()
-        path_with_default("BIBINPUTS", project, environment)
-        path_with_default("BSTINPUTS", project, environment)
-        path_with_default("TEXINPUTS", project, environment)
+        for variable in ("BIBINPUTS", "BSTINPUTS", "TEXINPUTS"):
+            path_with_default(variable, (project, main_path.parent), environment)
+        environment["max_print_line"] = "255"
         engine_argv = [
             executable or engine,
             "-interaction=nonstopmode",
@@ -799,25 +892,25 @@ def main() -> int:
                            "--keep-logs", "--keep-intermediates", "--outdir", str(build_dir),
                            relative_display(main_path, project)]
         if not executable:
-            failed_launch = run_command(
-                engine_argv, project, build_dir, args.timeout, environment, f"{engine}-unavailable"
-            )
-            report["commands"].append(failed_launch)
+            invoke(engine_argv, project, environment, f"{engine}-unavailable")
             report["status"] = "blocked"
             report["diagnostics"].append(diagnostic("error", f"Required TeX engine is not installed or not on PATH: {engine}"))
             report["failure"] = f"Required engine unavailable: {engine}; attempted command is recorded"
             return finish(report, report_path, 2, pdf_path)
 
         if engine == "tectonic":
-            status = run_tectonic(report, engine_argv, project, build_dir, args.timeout, environment,
+            status = run_tectonic(report, engine_argv, project, build_dir, invoke, environment,
                                   bibliography_backend(selected_sources))
+            if status == 0:
+                return finish_success(pdf_path)
             return finish(report, report_path, status, pdf_path)
 
         analysis: dict[str, Any] = {}
         previous_state_hash: str | None = None
         for pass_number in range(1, args.max_passes + 1):
-            command = run_command(engine_argv, project, build_dir, args.timeout, environment, f"{engine}-pass-{pass_number}")
-            report["commands"].append(command)
+            pdf_path.unlink(missing_ok=True)
+            log_path.unlink(missing_ok=True)
+            command = invoke(engine_argv, project, environment, f"{engine}-pass-{pass_number}")
             report["engine_passes"] = pass_number
             analysis = analyze_log(log_path)
             report["engine_version"] = analysis.get("engine_version") or report["engine_version"]
@@ -840,37 +933,39 @@ def main() -> int:
                 if bibliography_jobs:
                     bibliography_executable = shutil.which(backend)
                     if not bibliography_executable:
-                        failed_launch = run_command(
+                        invoke(
                             [backend, bibliography_jobs[0]],
                             build_dir,
-                            build_dir,
-                            args.timeout,
                             environment,
                             f"{backend}-unavailable",
                         )
-                        report["commands"].append(failed_launch)
                         report["status"] = "blocked"
                         report["diagnostics"].append(diagnostic("error", f"Required bibliography tool is not installed or not on PATH: {backend}"))
                         report["failure"] = f"Required bibliography tool unavailable: {backend}; attempted command is recorded"
                         return finish(report, report_path, 2, pdf_path)
                     for bibliography_job in bibliography_jobs:
                         stage_suffix = re.sub(r"[^A-Za-z0-9_.-]+", "-", bibliography_job)
-                        bibliography_command = run_command(
+                        blg = build_dir / f"{bibliography_job}.blg"
+                        bbl = blg.with_suffix(".bbl")
+                        blg.unlink(missing_ok=True)
+                        bbl.unlink(missing_ok=True)
+                        bibliography_command = invoke(
                             [bibliography_executable, bibliography_job],
                             build_dir,
-                            build_dir,
-                            args.timeout,
                             environment,
                             f"{backend}-{stage_suffix}",
                         )
-                        report["commands"].append(bibliography_command)
-                        merge_diagnostics(report, analyze_blg(build_dir / f"{bibliography_job}.blg"))
-                        if bibliography_command["exit_code"] != 0:
+                        bibliography_diagnostics = analyze_blg(blg)
+                        merge_diagnostics(report, bibliography_diagnostics)
+                        if (bibliography_command["exit_code"] != 0 or not blg.is_file() or blg.stat().st_size == 0
+                                or not bbl.is_file()
+                                or bbl.stat().st_size == 0
+                                or any(item["severity"] == "error" for item in bibliography_diagnostics)):
                             report["status"] = "failed"
                             report["failure"] = f"Bibliography stage failed: {backend}; see {bibliography_command['output_log']}"
                             bibliography_item = diagnostic(
                                 "error",
-                                f"Bibliography tool {backend} for {bibliography_job} exited with {bibliography_command['exit_code']}",
+                                f"Bibliography tool {backend} for {bibliography_job}: exit {bibliography_command['exit_code']}; inspect BLG and fresh BBL",
                             )
                             bibliography_item["category"] = "bibliography_tool"
                             bibliography_item["evidence"] = bibliography_command["output_log"]
@@ -911,13 +1006,16 @@ def main() -> int:
         if report["rerun_required_at_exit"]:
             report["status"] = "failed"
             report["failure"] = f"References or layout still require another pass after {args.max_passes} engine passes"
-        elif not has_pdf_header(pdf_path):
-            report["status"] = "failed"
-            report["failure"] = "Compiler returned successfully but output lacks a PDF header"
         else:
             report["status"] = "success"
+            return finish_success(pdf_path)
         return finish(report, report_path, 0 if report["status"] == "success" else 1, pdf_path)
 
+    except TimeoutError as error:
+        report["status"] = "timed_out"
+        report["failure"] = str(error)
+        report["diagnostics"].append(diagnostic("error", str(error)))
+        return finish(report, report_path, 124, locals().get("pdf_path"))
     except (ValueError, OSError) as error:
         report["status"] = "blocked"
         report["failure"] = str(error)

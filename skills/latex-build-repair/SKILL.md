@@ -68,6 +68,8 @@ python /skills/weekly-skill/scripts/latex_build.py \
 
 Use `--main` when multiple root candidates exist and `--engine` only when the case specifies an engine or inspection establishes one. The script analyzes the selected root's reachable local TeX/class/style dependencies, uses nonstop and file-line-error logging with shell escape disabled, runs detected main or section-level bibliography jobs, and repeats compilation until the final log is quiet and generated state (including `.aux`, `.toc`, and related files) is stable. It returns nonzero for a failed or blocked build. Its JSON report records commands, exit codes, final and historical diagnostics, convergence evidence, tool version, reused auxiliary state, and source/PDF hashes. It does not edit manuscript files.
 
+Each build has a 300-second default budget across engine passes, bibliography tools and PDF inspection. Use `--max-seconds` to fit the remaining case budget. Reserve time for final validation and writing `result.json`. If the build reports `timed_out`, keep the editable project and failed-build evidence and update the existing checkpoint to the case's partial state.
+
 If the baseline builds, still verify semantic and template requirements. If it fails, use the first independent root cause rather than repairing every downstream error. Common cascades include a missing class causing undefined commands, an unmatched brace causing later math errors, and a failed bibliography stage causing undefined citations.
 
 ### 3. Make minimal, traceable repairs
@@ -96,6 +98,8 @@ A zero compiler exit is necessary but not sufficient. Check all of the following
 
 Extract text from the final PDF and compare numbers, technical terms, citations, and section structure with the authoritative inputs. Render representative and previously problematic pages to PNG and inspect them for overflow, clipping, font substitution, displaced floats, and malformed mathematics. Use source page/section/line locations in evidence records. Record any check not performed as an uncertainty instead of implying that it passed.
 
+For PDF-to-LaTeX reconstruction and template migration, record the checks in a [content and visual review](references/content-review.md) and pass its task kind and report to the validator before marking the result completed. For compile repair, inspect the pages affected by the repair and any substantial overfull boxes. Resolve or explicitly report visible clipping and overlap before claiming layout is ready.
+
 ### 5. Rebuild the exact deliverable cleanly
 
 Copy the final editable project to `/app/output/source`, including all local `.tex`, `.bib`, `.cls`, `.sty`, figures, and other required resources. Exclude editor backups, unrelated material, and generated state such as `.aux`, `.toc`, `.bcf`, `.fls`, and `.run.xml`; retain `.bbl` only when it is intentionally part of the deliverable. Rebuild from this delivered tree rather than relying on stale auxiliary files:
@@ -113,7 +117,7 @@ Use the actual root filename in `--main`. The `--clean` guard refuses a nonempty
 
 For byte-level reproducibility, repeat the clean build into a separate new temporary directory and compare source/PDF hashes. PDF timestamps and metadata can make hashes differ even when content is stable; in that case compare page count, extracted text, and rendered pages and report the distinction. Do not claim deterministic bytes without a passing comparison.
 
-The build runner checks the PDF header before accepting a compiler result. The delivery validator checks that the declared TeX entry and editable project agree with the compiled entry recorded in the build report. Open or render the accepted PDF to verify its pages.
+The build runner opens the generated PDF with `pdfinfo` or `pypdf` and requires at least one page. The delivery validator checks the actual PDF, clean build evidence and declared editable source against the build report. Open or render the accepted PDF for visual inspection. If the final log names a missing index or glossary, follow the project's documented generation command and rerun TeX in the same build directory. If the required tool or instructions are missing, report that blocker and keep the editable project.
 
 ### 6. Deliver a structured, checkable result
 
@@ -149,10 +153,11 @@ python /skills/weekly-skill/scripts/validate_delivery.py --harness-contract \
   --case /input/case.json \
   --output /app/output \
   --result /app/output/result.json \
+  --build-report /app/output/build/build-report.json \
   --report /app/output/delivery-validation.json
 ```
 
-The validator checks the case identifier, required contract fields, supported scalar/nested types and enums, extra-field constraints, and common scalar/object artifact paths, and containment of claimed deliverables within the output tree. It treats input provenance and before/after/deleted-file change paths as source records rather than final artifacts. It cannot verify scientific fidelity or visual quality; perform those checks separately. Retain every contract field even when an artifact is unavailable: use `null` or an object such as `{"available": false, "reason": "xelatex is not installed", "path": "build/main.pdf"}`. The validator exempts that object's missing file but still checks its declared containment, and rejects unavailable or null required artifacts in a `completed` result. Required nullable non-artifact fields may remain null if the schema allows it. Unsupported schema constraints return `manual_review_required` with a nonzero exit rather than certifying a pass. Reports must use distinct paths; the build report must be a .json file outside the source tree or inside the separate build directory. A partial delivery must say exactly which requested outputs or checks remain incomplete.
+Pass the actual build report if a build was attempted and its report belongs to the delivered tree. Omit that option for an editable-only result with no build report, and describe the reason in the contract's uncertainty fields. For a claimed compiled PDF the report is required. Retain unavailable contract fields in the form allowed by the contract, such as `null` or `{"available": false, "reason": "xelatex is not installed", "path": "build/main.pdf"}`. Missing or unsupported contracts require manual review against `task.md`. The validator checks paths, types and build evidence. The content and visual review records the scientific and layout checks you performed.
 
 ## Minimal invocation example (illustrative, not a case result)
 

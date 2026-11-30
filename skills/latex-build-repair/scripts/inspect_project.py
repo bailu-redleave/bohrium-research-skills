@@ -28,15 +28,17 @@ from latex_build import (
     strip_tex_comments,
     write_json,
 )
-from validate_delivery import delivery_schema, read_json
+from validate_delivery import delivery_schema, normalize_schema, read_json
 
 
 
 CLS_RE = re.compile(r"\\documentclass(?:\s*\[[^]]*\])?\s*\{([^{}]+)\}")
-TOOLS = ("pdflatex", "xelatex", "lualatex", "tectonic", "biber", "bibtex", "bibtex8", "pdftotext", "pdftoppm")
+TOOLS = ("pdflatex", "xelatex", "lualatex", "tectonic", "biber", "bibtex", "bibtex8",
+         "makeindex", "makeglossaries", "pdfinfo", "pdftotext", "pdftoppm")
 
 
 def default_value_for_schema(prop: Any) -> Any:
+    prop = normalize_schema(prop)
     if not isinstance(prop, dict):
         return None
     t = prop.get("type")
@@ -166,11 +168,24 @@ def main(argv: list[str] | None = None) -> int:
         if isinstance(case_data, dict):
             case_id = case_data.get("case_id", case_data.get("id"))
             result_path = output_dir / "result.json"
-            if result_path.exists():
-                checkpoint_status = "preserved_existing"
-            else:
-                write_json(result_path, build_early_result(case_data))
+            try:
+                payload = json.dumps(build_early_result(case_data), indent=2, ensure_ascii=False) + "\n"
+                with result_path.open("x", encoding="utf-8") as handle:
+                    handle.write(payload)
                 checkpoint_status = "created_partial"
+            except FileExistsError:
+                try:
+                    if not result_path.is_file() or result_path.is_symlink():
+                        raise ValueError("expected a regular result.json file")
+                    existing = read_json(result_path)
+                    if (not isinstance(existing, dict) or case_id is None
+                            or type(existing.get("case_id")) is not type(case_id)
+                            or existing.get("case_id") != case_id):
+                        raise ValueError("result.json case_id does not match")
+                    checkpoint_status = "preserved_existing"
+                except (OSError, ValueError) as error:
+                    checkpoint_status = "invalid_existing"
+                    checkpoint_error = str(error)
 
     summary = {
         "case_id": case_id,
@@ -179,10 +194,12 @@ def main(argv: list[str] | None = None) -> int:
         "project": project_info,
         "result_checkpoint": checkpoint_status,
     }
+    if checkpoint_status == "invalid_existing":
+        summary["result_checkpoint_error"] = checkpoint_error
     report_path = work_dir / "project-inspection.json"
     write_json(report_path, summary)
     print(json.dumps(summary, ensure_ascii=False, indent=2))
-    return 0
+    return 2 if checkpoint_status == "invalid_existing" else 0
 
 
 if __name__ == "__main__":
