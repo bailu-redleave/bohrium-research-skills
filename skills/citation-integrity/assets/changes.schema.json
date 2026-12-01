@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Citation Integrity Reversible Change Log",
+  "type": "object",
+  "required": ["changes"],
+  "properties": {
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["change_id", "locator", "action", "before", "after", "reason"],
+        "properties": {
+          "change_id": { "type": "string" },
+          "locator": { "type": "string" },
+          "action": {
+            "type": "string",
+            "enum": ["insert_citation", "move_citation", "remove_citation", "merge_record", "renumber", "metadata_fix", "format", "other"]
+          },
+          "before": { "type": "string" },
+          "after": { "type": "string" },
+          "reason": { "type": "string" },
+          "work_id": { "type": ["string", "null"] },
+          "source_id": { "type": ["string", "null"] },
+          "verification": {
+            "type": "string",
+            "enum": ["fulltext", "provided_material", "abstract", "metadata_only", "not_checked"]
+          }
+        }
+      }
+    }
+  }
+}

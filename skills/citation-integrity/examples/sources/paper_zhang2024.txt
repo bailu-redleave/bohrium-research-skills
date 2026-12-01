@@ -1,0 +1,8 @@
+Title: Equivariant Graph Neural Networks for Heterogeneous Catalysis
+DOI: 10.1021/acs.jctc.2024.0012
+Authors: Wei Zhang, Ming Li, Hao Chen, Lin Wang (2024)
+
+Abstract & Key Results:
+We introduce an E(3)-equivariant message passing network combined with physical symmetry priors for heterogeneous catalysis benchmarks.
+Across 12 metal oxide surfaces, incorporating 3D geometric equivariance reduced adsorption energy prediction error by 24% compared with invariant baselines (MAE dropped from 0.21 eV to 0.16 eV).
+Note: The 32% error reduction reported in an earlier draft only held for a single Pt(111) subset, not across all catalyst families.

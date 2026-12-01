@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Citation Integrity Deduplication Report",
+  "type": "object",
+  "required": ["summary", "merged_clusters", "unresolved_review_candidates", "key_map"],
+  "properties": {
+    "summary": { "type": "object" },
+    "merged_clusters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["work_id", "decision", "rule", "primary_source_id", "member_source_ids", "preserved_identifiers", "conflicts"],
+        "properties": {
+          "work_id": { "type": "string" },
+          "decision": { "type": "string", "enum": ["merged", "kept_distinct", "needs_review"] },
+          "rule": { "type": "string" },
+          "primary_record_id": { "type": "string" },
+          "primary_source_id": { "type": "string" },
+          "primary_key": { "type": "string" },
+          "member_record_ids": { "type": "array", "items": { "type": "string" } },
+          "member_source_ids": { "type": "array", "items": { "type": "string" } },
+          "preserved_identifiers": { "type": "object" },
+          "alternate_titles": { "type": "array", "items": { "type": "string" } },
+          "field_provenance": { "type": "object" },
+          "conflicts": { "type": "object" }
+        }
+      }
+    },
+    "unresolved_review_candidates": { "type": "array" },
+    "key_map": { "type": "array" }
+  }
+}

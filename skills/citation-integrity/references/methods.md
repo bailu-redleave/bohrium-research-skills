@@ -1,104 +1,84 @@
-# 判定规则与追溯字段
+# 判定规则、证据层级与追溯字段规范
 
-## 1. 规范化只用于比较，不改写来源原值
+## 1. 规范化原则（仅用于比较，绝不破坏原始记录）
 
-- DOI：去除 `doi:` 或 DOI 解析器前缀，去除末尾标点，转为小写；提取结果仍须符合 `10.\d{4,9}/...`。原 DOI 字符串保存在原始记录中。
-- 题名：Unicode NFKC、去除 BibTeX 控制序列和外围花括号、忽略大小写、空白与标点。规范化题名只用于候选匹配。
-- 作者：保留原始姓名边界和顺序；第一作者相同不能单独证明作品相同。团体作者不得按个人姓名猜测拆分。
-- 年份：区分 `issued`、`published-print`、`published-online` 和预印本年份。只有字段含义明确时才比较为同一属性。
+- **DOI：** 剥离 `doi:`、`https://doi.org/` 等前缀及末尾多余标点或未配对括号，转小写，须匹配 `10.\d{4,9}/...`。原始字符串完整保留在 `fields.doi`。
+- **arXiv ID：** 从 `eprint`、`arxiv`、`10.48550/arXiv.*`、`arxiv.org/abs/*` 提取无版本号标识（如 `2301.12345`），以便将 v1/v2 与正式版关联。
+- **题名：** 解码常见 LaTeX 变音符号（如 `{\"u}`→`ü`），NFKC 规范化并折叠拉丁变音符号用于比较；比较时同时计算字符相似度、词袋 Jaccard 与子串包含（识别副标题增删）。
+- **作者：** 识别团体作者（保留整体，绝不拆成个人姓/名）、中文姓名（保留完整姓名，仅在双语候选发现时借用姓氏拼音映射）、拉丁姓氏前缀（`van der`、`de la` 等）及名字首字母；**同姓不同名（如 `Zhang, Wei` vs `Zhang, Wen`）显式判定为不兼容**，防止误合并。
+- **页码：** 规范化破折号（`-`/`–`/`—`）并展开简写末页（如 `1234-40`→`1234-1240`），区分起止页与单页定位。
 
-## 2. 去重决策
+## 2. 多信号去重证据层级（收得净）
 
-脚本输出的 `automatic_clusters` 只包含保守规则通过且没有任何内部冲突的记录簇；`review_candidates` 必须结合来源复核。只要连通簇内任意一对记录存在冲突或未经核验，`review_clusters` 就把整个簇标为 `needs_review`，不允许缺失字段桥接不同作品。自动规则并不替代任务对“版本是否算同一文献”的定义。
+脚本对所有记录两两计算可解释信号，并对自动归并簇强制执行**团簇校验（Clique Verification）**——簇内任意一对记录都必须独立满足无冲突的自动规则，禁止通过缺失字段或传递链条把两篇不同论文错误桥接。
 
-| 情况 | 默认决策 |
-|---|---|
-| DOI 相同，题名相容，无关键字段冲突 | 可合并，规则 `exact_doi_title_consistent` |
-| 题名完全相同、年份相同、第一作者相同，且无关键字段冲突 | 可合并，规则 `exact_title_year_first_author` |
-| DOI 相同但题名明显冲突 | `needs_review`，报告元数据冲突 |
-| 题名模糊相似，或题名相同但年份/作者不完整 | `needs_review` |
-| 预印本与正式版 | 有明确关系证据后按任务定义处理；保留两个标识符 |
-| 会议版与扩展期刊版 | 默认保持独立，除非任务且来源明确支持合并 |
-| 只有作者、年份或期刊相同 | 保持独立，不生成合并结论 |
+| 场景 / 规则代码 | 默认决策 | 处置要求 |
+|---|---|---|
+| `exact_doi_title_consistent` | `auto_merge` | 同规范化 DOI、题名相容、无字段冲突；可自动归并 |
+| `exact_arxiv_consistent` / `exact_pmid_consistent` | `auto_merge` | 同 arXiv ID 或 PMID、题名相容、无关键冲突；可自动归并 |
+| `exact_title_year_first_author` | `auto_merge` | 完全同题名 + 同年 + 第一作者姓名/首字母相容 + 无字段冲突 |
+| `bilingual_same_doi` / `bilingual_vol_page_pinyin_match` | `needs_review` | 中英文双语重复候选；核实为同一篇后按目标语言设为主条目，并在 `alternate_titles` 保留另一语种题名 |
+| `preprint_vs_published_same_arxiv` / `preprint_vs_published_title_author` | `needs_review` | 预印本与正式版候选；若内容一致且符合任务口径，以正式发表版为主条目，同时保留 `preprint_dois` 与 `arxiv_id` |
+| `conference_vs_journal_candidate` | `needs_review` | 会议版与期刊扩展版；**默认保持独立**（扩展版常含新实验或修正结论），仅在任务及原文确认等价时合并 |
+| `exact_doi_but_title_conflict` / `exact_doi_but_metadata_conflict` | `needs_review` | 元数据冲突（可能错贴 DOI）；严禁凭直觉覆盖，必须核验原文或出版者记录并写入 `conflicts` |
+| 同作者 + 同年 + 不同题名 | 保持独立 | 严禁合并；若为著者—出版年制，按 `2020a`/`2020b` 消歧 |
 
-合并后保留所有成员 `record_id`、原 key、原编号、来源路径与原始字段。任何无法一致解释的关键字段放入 `conflicts`，不静默覆盖。
+合并后的规范条目必须记录：`work_id`、`primary_source_id`、`member_record_ids`、`member_source_ids`、`member_keys`、`preserved_identifiers`（同时保留正式 DOI、预印本 DOI、arXiv ID、PMID）、`alternate_titles`、`field_provenance` 与 `conflicts`。
 
-## 3. 论断—引用匹配
+## 3. 论断—引用支持判定（挂得对 · 对得上）
 
-`claim_support` 的含义：
+### 放置原则（挂得对）
+1. **就近分句挂接：** 引用必须紧贴其实际支撑的那个分句或句子，严禁把整段 3–5 个不同论断的文献堆在段末（`paragraph_end_citation_dump`）。
+2. **一句多引与多句一引：** 一句包含多个独立来源时分别挂在对应分句后，或在保持原意下拆句；并列多引仅保留各自提供必要证据的来源；多句共用一个来源时需确认每句均被该来源覆盖。
+3. **区分作者自有结果与外部依据：** 作者本实验得到的数据、图表与结论不挂外部引用（除非任务明确要求溯源至案例实验底稿）。
+4. **图表注引文：** 图表注中出现引用时，确认正文对应分析句也正确挂接且编号同步。
 
-- `supported`：所读证据直接覆盖论断的主体、谓词、条件、方向与关键数量；没有未解释的核心外推。
-- `partially_supported`：来源只覆盖论断的一部分，或适用对象、条件、指标范围更窄；应缩小表述、补充引用或标记限制。
-- `unsupported`：已读来源实际给出不同或相反结论，或与论断无关；必须移除、替换或改正，并保留修改理由。
-- `indeterminate`：现有材料不足以判断；记录缺少的是全文、相关段落、元数据还是作品身份。
-- `not_applicable`：仅用于无需文献支持的作者自身结果或契约明确不要求溯源的内容，不用于逃避引用核验。
+### 支持度枚举（`claim_support`）
+- `supported`：已读证据（`fulltext`、`provided_material` 或完全覆盖该论断的 `abstract`）直接支撑论断的主体、谓词、条件、数值与方向，无未声明的核心外推。
+- `partially_supported`：来源仅覆盖部分论断，或研究对象、实验条件、指标口径更窄；应按任务授权收窄措辞、补引其他来源或在 `uncertainties` 标明差距。
+- `unsupported`：已读原文给出相反结论、不同数值或与该论断无关；必须移除、替换或更正并记录修改原因。
+- `indeterminate`：现有材料不足以判断（如仅有元数据、缺全文或 PDF 为未 OCR 扫描件）；说明具体缺口，不得猜成 `supported`。
+- `not_applicable`：仅用于无需外部文献支撑的作者自有结果或契约不要求溯源的内容。
 
-`metadata_status` 建议区分 `verified`、`field_conflict`、`not_found`、`unresolved` 和 `not_checked`。`not_found` 仅表示本次实际检索范围未找到确切记录，不等于证明虚构。
+### 证据层级枚举（`evidence_level`）
+`fulltext` > `provided_material` > `abstract` > `metadata_only` > `not_checked`。
+- **防夸大硬规则：** `evidence_level` 为 `metadata_only` 或 `not_checked` 时，`claim_support` **严禁**设为 `supported`（脚本终审自动拦截）。
+- **防张冠李戴硬规则：** `citation_map.json` 中每条记录的 `source_id` 必须真实归属于该处引文所指的文末条目或文献键（脚本终审自动拦截错换 `source_id`）。
 
-证据定位使用真实且可打开的信息：本地文件路径加页码/章节/段落，出版者或索引 URL，DOI，实际查询词与检索日期。短引文只摘录支持判断所需内容；不能把模型概括伪装成原文引文。
+### 元数据状态（`metadata_status`）
+- `verified`：已通过出版者/Crossref/本地 PDF 原文核实关键字段一致。
+- `field_conflict`：条目存在但卷期页/年份/作者等与权威记录存在差异。
+- `doi_title_mismatch`：DOI 可解析但指向另一篇文献（典型编造或错贴 DOI）。
+- `retracted_warning`：权威记录提示该文献已被撤稿，必须提醒作者谨慎评估是否移除。
+- `not_found`：在本次实际查询范围未检出；**不等于证明文献虚构**，需结合人工或更多数据库复核。
+- `unresolved` / `not_checked`：网络受限或任务未要求在线核验。
 
-## 4. 修改记录
+## 4. 修改记录规范（`changes.json`）
 
-每条记录至少包含：
+每条可回溯改动记录须包含：
 
 ```json
 {
   "change_id": "chg-0001",
-  "locator": "manuscript.md:paragraph 12",
-  "before": "原片段",
-  "after": "新片段",
-  "action": "insert_citation | merge_record | renumber | metadata_fix | format | other",
-  "reason": "具体科学或格式原因",
-  "work_id": "work-...",
-  "source_id": "source-...",
-  "verification": "fulltext | abstract | metadata_only | provided_material | not_checked"
+  "locator": "manuscript.md:line 18",
+  "action": "insert_citation | move_citation | remove_citation | merge_record | renumber | metadata_fix | format | other",
+  "before": "原文本片段",
+  "after": "修改后片段",
+  "reason": "具体科学依据或格式规范条款",
+  "work_id": "work-r0001",
+  "source_id": "src-a1b2c3d4e5f6",
+  "verification": "fulltext | provided_material | abstract | metadata_only | not_checked"
 }
 ```
 
-纯格式批量修改可使用一条范围明确的组记录，但必须列出影响范围和映射表。编号联动以 `number_map.json` 为准，去重以 `dedup_report.json` 为准，论断支持以 `citation_map.json` 为准。
+大批量统一重编号或格式转换可引用 `number_map.json` 与 `dedup_report.json` 中的明细列表，确保每处变化都可逆还原。
 
-## 5. `result.json` 的通用追溯内容
+## 5. `result.json` 通用语义（服从案例 `output_contract`）
 
-以下结构仅说明语义；实际键名、层级和类型服从案例 `output_contract`：
-
-```json
-{
-  "case_id": "实际案例标识",
-  "status": "complete | partial | failed",
-  "artifacts": [
-    {"path": "manuscript.md", "role": "edited_manuscript"},
-    {"path": "references.bib", "role": "synchronized_library"},
-    {"path": "citation_map.json", "role": "claim_source_map"},
-    {"path": "dedup_report.json", "role": "deduplication_evidence"},
-    {"path": "changes.json", "role": "change_log"},
-    {"path": "audit_final.json", "role": "final_audit"}
-  ],
-  "sources": [
-    {"source_id": "source-1", "locator": "实际文件/页码或真实 URL", "used_for": "对应字段或论断"}
-  ],
-  "uncertainties": [
-    {"item": "具体条目或论断", "reason": "缺失/冲突/失败", "effect": "影响范围", "needs_human": true}
-  ],
-  "change_records": "changes.json"
-}
-```
-
-`complete` 不表示“每篇文献都经过互联网全文核验”，而表示案例要求的范围已完成且所述证据层级真实。任务未要求外部核验时，应如实记录使用的材料，不扩大工作范围。
-
-## 6. 常见失败与处理
-
-| 失败 | 处理 |
-|---|---|
-| 文献库缺字段 | 保留缺失，查实际来源；未确认则列入不确定性 |
-| DOI 无法解析 | 检查 DOI 字符串，再用完整题名与作者检索；记录实际失败，不宣布不存在 |
-| 题名或 DOI 指向不同作品 | 标记身份冲突，保留原记录，不自动替换 |
-| 编号悬空或重复 | 停止自动重编号，先修复身份和引用映射 |
-| 稿件格式不支持 | 用声明的工具建立工作副本；若不能生成要求的可编辑成品，交付部分结果并说明 |
-| PDF 无文本层 | 使用声明的 OCR/渲染工具并核对页码；OCR 未确认内容不作为精确数值证据 |
-| Office 预览不可用 | 保留可编辑成品，记录 `preview_unavailable`，不生成虚假预览 |
-| 时间不足 | 保存已完成的稿件、文献表、映射和审计；将未完成范围逐项写入 `partial` 状态 |
-
-
-## 合并已核实的重复编号
-
-先在去重记录中写明 DOI、版本与证据，确认两个编号可指向同一条作品记录，并补齐保留条目的已核实字段。随后在原有 renumber 命令增加 `--merge-label 3=2`，表示保留旧编号 2 的条目。可重复传参。脚本按合并后的首次出现顺序写正文和文末表，压缩同一处重复引用，并在映射中保留旧编号。使用最终保留编号作为目标，避免链式映射。最后核对已合并引用的论断与实际原文范围。
+若案例给定 `output_contract`，**原合同的字段名、嵌套结构、类型与枚举具有最高优先级**；在允许扩展或无显式字段名时，采用如下清晰结构：
+- `case_id`：与 `case.json` 完全一致（同类型、同值）
+- `status`：`complete`（合同范围全部完成且检验通过）| `partial`（主产物已交付但存在材料缺口或未核验项）| `failed`（主产物无法生成，附已保存证据与失败原因）
+- `artifacts`：所有交付文件路径与角色（位于 `output_root` 内且非空）
+- `sources`：实际核对过的文件页码/行号或查询 URL
+- `uncertainties`：明确区分「材料缺失」「冲突/证据不足」「工具限制」
+- `change_records`：指向 `changes.json` 或内嵌改动列表

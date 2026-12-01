@@ -1,0 +1,12 @@
+RT Journal Article
+SR 1
+A1 张伟;李明;陈浩;王林;
+T1 面向多相催化的等变图神经网络
+JF 化学学报
+YR 2024
+VO 20
+IS 3
+OP 1120-1131
+DO 10.1021/acs.jctc.2024.0012
+LA zh
+DS CNKI

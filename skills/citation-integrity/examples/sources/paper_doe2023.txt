@@ -1,0 +1,7 @@
+Title: Active Learning in Density Functional Theory Screening
+DOI: 10.1016/j.commatsci.2023.111940
+Authors: Alice Doe, John Smith (2023)
+
+Key Findings:
+Query-by-committee active learning reduced the number of required DFT single-point evaluations by 61% while maintaining energy RMSE below 0.05 eV/atom.
+Cross-family transfer without active sampling exhibited severe overfitting on unseen transition-metal alloys.
