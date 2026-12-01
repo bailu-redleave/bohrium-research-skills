@@ -1283,6 +1283,180 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(0, proc.returncode, msg=proc.stdout + proc.stderr)
         self.assertIn("completed successfully", proc.stdout)
 
+    def test_structured_abstract_and_bibliography_doi_isolation(self):
+        sub_dir = self.root / "bib_case"
+        self.write_json(
+            sub_dir / "corpus-manifest.json",
+            {
+                "papers": [
+                    {"source_id": "p-one", "doi": "10.0000/one", "title": "Paper One"},
+                    {"source_id": "p-two", "doi": "10.0000/two", "title": "Paper Two"},
+                ]
+            },
+        )
+        self.write_json(
+            sub_dir / "primary-material.json",
+            {
+                "source_id": "p-one",
+                "metadata": {"doi": "10.0000/one", "title": "Paper One", "authors": ["Lin Wei"]},
+                "abstract": [{"paragraph_id": "abs-1", "text": "Structured abstract paragraph for Paper One."}],
+                "paragraphs": [{"paragraph_id": "p1", "section": "Body", "text": "Paper One body text."}],
+            },
+        )
+        self.write_json(
+            sub_dir / "secondary-material.json",
+            {
+                "source_id": "p-two",
+                "doi": "10.0000/two",
+                "title": "Paper Two",
+                "paragraphs": [{"paragraph_id": "p2", "section": "Body", "text": "Paper Two cites Paper One."}],
+                "references": [
+                    {"id": "ref1", "doi": "10.0000/one", "text": "Bibliography citation to Paper One should never leak into p-one!"}
+                ],
+            },
+        )
+        idx = material_index.build_index(sub_dir, None)
+        self.assertEqual([], idx["errors"])
+        p1_pids = {p["paragraph_id"] for p in idx["paragraphs"] if p["source_id"] == "p-one"}
+        self.assertIn("abs-1", p1_pids)
+        self.assertNotIn("ref1", p1_pids)
+        p1_src = next(s for s in idx["sources"] if s["source_id"] == "p-one")
+        self.assertEqual(["Lin Wei"], p1_src["authors"])
+
+    def test_supplementary_xml_table_does_not_overwrite_json_sha256(self):
+        sub_dir = self.root / "xml_sha_case"
+        self.write_json(
+            sub_dir / "secondary-material.json",
+            {
+                "source_id": "sec-1",
+                "doi": "10.0000/sec1",
+                "title": "Secondary Paper",
+                "paragraphs": [{"paragraph_id": "z-p1", "section": "Body", "text": "Body paragraph."}],
+            },
+        )
+        (sub_dir / "secondary-publisher.xml").write_text(
+            '<article><front><article-meta><article-id pub-id-type="doi">10.0000/sec1</article-id></article-meta></front>'
+            '<body><table-wrap id="aaa-t1"><caption><p>Early sorting XML table</p></caption></table-wrap></body></article>',
+            encoding="utf-8",
+        )
+        idx = material_index.build_index(sub_dir, None)
+        src = idx["sources"][0]
+        self.assertTrue(src["material_path"].endswith("secondary-material.json"))
+        self.assertIsNotNone(src["sha256"])
+
+    def test_chinese_abbreviations_and_short_formula_matching(self):
+        sub_dir = self.root / "zh_case"
+        self.write_json(
+            sub_dir / "primary-material.json",
+            {
+                "source_id": "zh-a",
+                "doi": "10.0000/zha",
+                "title": "中文催化论文",
+                "paragraphs": [{"paragraph_id": "z1", "section": "引言", "text": "析氧反应（OER）与H_{2}生成过程备受关注。"}],
+            },
+        )
+        self.write_json(
+            sub_dir / "secondary-material.json",
+            {
+                "source_id": "zh-b",
+                "doi": "10.0000/zhb",
+                "title": "English Paper",
+                "paragraphs": [{"paragraph_id": "e1", "section": "Results", "text": "Oxygen evolution reaction (OER) and H₂ evolution."}],
+            },
+        )
+        idx = material_index.build_index(sub_dir, None)
+        hints = analyze_corpus.analyze_index(idx)
+        zh_defs = [a for a in hints["abbreviations"] if a["source_id"] == "zh-a" and a["abbreviation"] == "OER"]
+        self.assertTrue(zh_defs)
+        p = {"nodes": [node("pa", "Task", "析氧反应（OER）", "concept", "zh-a", ev("zh-a", "z1", "析氧反应（OER）")),
+                       node("ph2", "Material", "H_{2}", "concept", "zh-a", ev("zh-a", "z1", "H_{2}"))]}
+        s = {"nodes": [node("sb", "Task", "OER", "concept", "zh-b", ev("zh-b", "e1", "OER")),
+                       node("sh2", "Material", "H₂", "concept", "zh-b", ev("zh-b", "e1", "H₂"))]}
+        cands = suggest_alignments.suggest(p, s, hints=hints)
+        pairs = {(c["primary_node_id"], c["secondary_node_id"]) for c in cands["candidates"]}
+        self.assertIn(("pa", "sb"), pairs)
+        self.assertIn(("ph2", "sh2"), pairs)
+
+    def test_prepare_fragment_micro_sign_and_cited_strength_inference(self):
+        sub_dir = self.root / "micro_case"
+        self.write_json(
+            sub_dir / "primary-material.json",
+            {
+                "source_id": "m1",
+                "doi": "10.0000/m1",
+                "title": "Micro Study",
+                "paragraphs": [{"paragraph_id": "mp1", "section": "Intro", "text": "Prior work reported 10 \u03bcm films."}],
+            },
+        )
+        idx = material_index.build_index(sub_dir, None)
+        draft = {
+            "case_id": "micro",
+            "topic": "Micro test",
+            "nodes": [
+                {"node_id": "n1", "type": "Material", "canonical_name": "films", "scope": "concept",
+                 "evidence": [{"paragraph_id": "mp1", "quote": "10 \u00b5m films."}]},
+                {"node_id": "n2", "type": "Metric", "canonical_name": "10 \u03bcm", "scope": "concept",
+                 "evidence": [{"paragraph_id": "mp1", "quote": "10 \u00b5m films."}]},
+            ],
+            "edges": [
+                {"edge_id": "e1", "subject": "n1", "predicate": "has_value", "object": "n2",
+                 "claim_type": "cited_report",
+                 "evidence": [{"paragraph_id": "mp1", "quote": "Prior work reported 10 \u00b5m films."}]}
+            ],
+        }
+        frag, report = prepare_fragment.prepare_fragment(draft, idx, source_ids=["m1"])
+        self.assertEqual("success", report["status"])
+        self.assertEqual("secondary", frag["edges"][0]["evidence_strength"])
+        self.assertEqual("secondary", frag["edges"][0]["evidence"][0]["strength"])
+        errors, _, _ = validate_graph.validate(frag, idx, None, None, "micro", True)
+        self.assertEqual([], errors, msg=json.dumps(errors, ensure_ascii=False))
+
+    def test_paper_and_researcher_nodes_grounded_via_source_metadata(self):
+        graph = copy.deepcopy(self.primary)
+        graph["nodes"].append(
+            node("p-author", "Researcher", "Example Author A", "study_instance", "demo-a", ev("demo-a", "a-p1", "Alpha is a method for classifying spectra."))
+        )
+        graph["nodes"].append(
+            node("p-paper", "Paper", "Synthetic paper A", "study_instance", "demo-a", ev("demo-a", "a-p1", "Alpha is a method for classifying spectra."))
+        )
+        errors, warnings, _ = validate_graph.validate(graph, self.index, None, None, "synthetic-demo", True)
+        self.assertEqual([], errors)
+        self.assertNotIn("entity_not_grounded_in_quote", {w["code"] for w in warnings})
+
+    def test_assemble_result_populates_evidence_field_for_evidence_only_contract(self):
+        graph = self.merged()
+        payload = self.executed_queries(graph)
+        validation = {"valid": True, "graph_sha256": query_graph.graph_hash(graph), "query_results_sha256": query_graph.graph_hash(payload)}
+        case = {
+            "case_id": "synthetic-demo",
+            "output_contract": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["case_id", "status", "answer", "evidence", "uncertainties"],
+                "properties": {
+                    "case_id": {"type": "string"},
+                    "status": {"type": "string"},
+                    "answer": {"type": "string"},
+                    "evidence": {"type": "array"},
+                    "uncertainties": {"type": "array"},
+                },
+            },
+        }
+        assembled = assemble_result.assemble_result(case, graph, payload, validation, self.root, draft={"answer": "Grounded answer."})
+        self.assertGreater(len(assembled["evidence"]), 0)
+        errors, _, _ = validate_result.validate_result(case, assembled, graph, payload, validation, self.root)
+        self.assertEqual([], errors, msg=json.dumps(errors, ensure_ascii=False))
+
+    def test_large_graph_export_avoids_node_overlap(self):
+        big = copy.deepcopy(self.primary)
+        base_ev = ev("demo-a", "a-p1", "Alpha is a method for classifying spectra.")
+        big["nodes"] = [node(f"n{i:02d}", "Concept", f"Entity {i}", "concept", "demo-a", base_ev) for i in range(28)]
+        big["edges"] = [edge(f"e{i:02d}", f"n{i:02d}", "uses", f"n{(i + 1) % 28:02d}", "demo-a", base_ev) for i in range(28)]
+        positions, edges, width, height = export_graph.layout(big)
+        self.assertGreater(width, 1600)
+        svg_text = export_graph.svg(big, positions, edges, width, height)
+        ET.fromstring(svg_text)
+
 
 if __name__ == "__main__":
     unittest.main()

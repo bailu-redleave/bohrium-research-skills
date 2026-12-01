@@ -61,20 +61,41 @@ def discover_artifacts(output_dir, exclude_names=None):
     return artifacts
 
 
+def collect_graph_evidence(graph):
+    seen = set()
+    items = []
+    def add_items(ev_list):
+        for ev in ev_list or []:
+            if not isinstance(ev, dict):
+                continue
+            key = json.dumps(ev, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+            if key not in seen:
+                seen.add(key)
+                items.append(copy.deepcopy(ev))
+    for edge in graph.get("edges", []):
+        add_items(edge.get("evidence"))
+    for node in graph.get("nodes", []):
+        for attr in node.get("attributes") or []:
+            add_items(attr.get("evidence"))
+        add_items(node.get("evidence"))
+    return items
+
+
 def default_answer_text(graph, query_payload, status):
     sources = [s.get("source_id") for s in graph.get("sources", [])]
     q_list = query_payload.get("queries") or []
     answered = sum(1 for q in q_list if q.get("status") == "answered")
     unreported = sum(1 for q in q_list if q.get("status") == "not_reported_in_supplied_corpus")
-    return (
-        f"Built provenance-bound knowledge graph for topic '{graph.get('topic')}' "
-        f"across {len(sources)} source(s) ({', '.join(sources)}): "
-        f"{len(graph.get('nodes', []))} nodes, {len(graph.get('edges', []))} edges, "
-        f"{len(graph.get('alignments', []))} alignment decisions, {len(graph.get('conflicts', []))} conflicts, "
-        f"and {len(graph.get('uncertainties', []))} uncertainty records. "
-        f"Executed {len(q_list)} deterministic queries ({answered} answered, {unreported} not reported in supplied corpus). "
-        f"Run status: {status}."
-    )
+    lines = [
+        f"Topic: {graph.get('topic')}. Sources ({len(sources)}): {', '.join(sources)}. "
+        f"Graph: {len(graph.get('nodes', []))} nodes, {len(graph.get('edges', []))} edges, "
+        f"{len(graph.get('alignments', []))} alignments, {len(graph.get('conflicts', []))} conflicts, "
+        f"{len(graph.get('uncertainties', []))} uncertainties. Run status: {status}.",
+        f"Executed {len(q_list)} deterministic queries ({answered} answered, {unreported} not reported):",
+    ]
+    for q in q_list[:8]:
+        lines.append(f"- [{q.get('query_id')}] {q.get('question')}: {q.get('answer_summary', q.get('status'))}")
+    return "\n".join(lines)
 
 
 def assemble_result(case, graph, query_payload, graph_validation, output_dir, draft=None, index=None, result_filename="result.json"):
@@ -127,8 +148,10 @@ def assemble_result(case, graph, query_payload, graph_validation, output_dir, dr
                 continue
             uncertainties.append(extra)
 
+    all_evidence = collect_graph_evidence(graph)
     canonical_values = {
         "case_id": case_id,
+        "topic": graph.get("topic", ""),
         "status": status,
         "run_status": status,
         "answer": answer_text,
@@ -144,6 +167,10 @@ def assemble_result(case, graph, query_payload, graph_validation, output_dir, dr
         "relations": copy.deepcopy(graph.get("edges", [])),
         "alignments": copy.deepcopy(graph.get("alignments", [])),
         "conflicts": copy.deepcopy(graph.get("conflicts", [])),
+        "evidence": all_evidence,
+        "citations": all_evidence,
+        "provenance": all_evidence,
+        "evidence_list": all_evidence,
         "queries": copy.deepcopy(query_payload.get("queries", [])),
         "query_results": copy.deepcopy(query_payload.get("queries", [])),
         "uncertainties": uncertainties,
@@ -246,12 +273,15 @@ def main():
         result_filename=out_path.name,
     )
     write_json_atomic(out_path, result)
+    used_custom_answer = bool(isinstance(draft, dict) and (draft.get("answer") or draft.get("summary") or draft.get("final_answer")))
     print(
         json.dumps(
             {
                 "status": "assembled",
                 "output": str(out_path.resolve()),
                 "result_status": result.get("status", result.get("run_status")),
+                "used_custom_answer": used_custom_answer,
+                "warning": None if used_custom_answer else "No custom answer in --draft; used deterministic fallback summary. Provide answer-draft.json to directly answer all task questions.",
                 "fields": sorted(result.keys()),
                 "artifact_count": len(result.get("artifacts", result.get("outputs", [])))
                 if isinstance(result.get("artifacts", result.get("outputs", [])), list)

@@ -130,6 +130,7 @@ def main(argv=None):
     # Run corpus analysis automatically when passages exist
     hints_path = work_dir / "extraction-hints.json"
     digest_path = work_dir / "corpus-digest.md"
+    sources_dir = work_dir / "sources"
     analysis_summary = None
     if not args.skip_analyze and paragraphs:
         aproc = subprocess.run(
@@ -143,6 +144,8 @@ def main(argv=None):
                 str(hints_path),
                 "--digest-output",
                 str(digest_path),
+                "--sources-dir",
+                str(sources_dir),
             ],
             capture_output=True,
             text=True,

@@ -57,9 +57,17 @@ def norm_alnum(value):
     return " ".join(text.split())
 
 
-def entity_grounded_in_quotes(node):
-    """Return True if any canonical name, alias, surface form, or content token appears in evidence quotes."""
-    quotes_norm = " ".join(norm_alnum(ev.get("quote", "")) for ev in (node.get("evidence") or []))
+def entity_grounded_in_quotes(node, source_map=None):
+    """Return True if any canonical name, alias, surface form, or content token appears in evidence quotes or source metadata (for Paper/Researcher)."""
+    parts = [norm_alnum(ev.get("quote", "")) for ev in (node.get("evidence") or [])]
+    if source_map and node.get("type") in ("Paper", "Researcher"):
+        for sid in node.get("source_ids") or []:
+            src = source_map.get(sid) or {}
+            if src.get("title"):
+                parts.append(norm_alnum(src["title"]))
+            for author in src.get("authors") or []:
+                parts.append(norm_alnum(author))
+    quotes_norm = " ".join(p for p in parts if p)
     if not quotes_norm:
         return False
     quotes_compact = quotes_norm.replace(" ", "")
@@ -182,9 +190,10 @@ def audit_graph(graph):
                 )
 
     # 3. Entity lexical grounding audit
+    source_map = {s["source_id"]: s for s in graph.get("sources", []) if isinstance(s, dict) and s.get("source_id")}
     ungrounded_nodes = []
     for node in nodes:
-        if not entity_grounded_in_quotes(node):
+        if not entity_grounded_in_quotes(node, source_map):
             ungrounded_nodes.append(
                 {
                     "node_id": node["node_id"],

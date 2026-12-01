@@ -59,6 +59,7 @@ PARAGRAPH_KEYS = (
 SOURCE_KEYS = ("source_id", "paper_id", "document_id")
 SECTION_KEYS = ("section", "section_title", "section_name", "heading")
 FILE_REF_KEYS = ("material_path", "file", "path", "filename", "file_path", "json_path", "pdf_path", "xml_path")
+BIBLIOGRAPHY_KEYS = {"references", "ref_list", "ref-list", "bibliography", "cited_works", "citations"}
 
 
 def load_json(path):
@@ -156,13 +157,24 @@ def top_level_metadata(data):
     if not isinstance(data, dict):
         return {}
     result = {}
-    for key in ("source_id", "paper_id", "document_id", "doi", "DOI", "title", "license", "licence"):
-        value = scalar_string(data.get(key))
-        if value:
-            result[key] = value
-    authors = author_names(data.get("authors"))
-    if authors:
-        result["authors"] = authors
+    containers = [data]
+    for nested_key in ("metadata", "article_meta", "article-meta", "front"):
+        nested = data.get(nested_key)
+        if isinstance(nested, dict):
+            nested_sid = record_source_id(nested)
+            top_sid = record_source_id(data)
+            if not nested_sid or not top_sid or nested_sid == top_sid:
+                containers.append(nested)
+    for box in containers:
+        for key in ("source_id", "paper_id", "document_id", "doi", "DOI", "title", "license", "licence"):
+            if key not in result:
+                value = scalar_string(box.get(key))
+                if value:
+                    result[key] = value
+        if "authors" not in result:
+            authors = author_names(box.get("authors"))
+            if authors:
+                result["authors"] = authors
     return result
 
 
@@ -416,13 +428,18 @@ def extract_paragraphs(data, default_source=None, doi_to_source=None):
                     skipped.append({"json_path": f"{json_path}.paragraphs", "reason": "string paragraphs have no explicit source_id"})
 
             for key, child in value.items():
-                if key in ("abstract", "tables", "figures"):
+                if key.lower() in BIBLIOGRAPHY_KEYS:
+                    continue
+                if key == "abstract" and isinstance(child, str):
+                    continue
+                if key in ("tables", "figures") and isinstance(child, list):
                     continue
                 if key == "paragraphs" and isinstance(child, list) and child and all(isinstance(x, str) for x in child):
                     continue
                 if key in TEXT_KEYS and isinstance(child, (str, list)):
                     continue
-                walk(child, local_source, local_section, f"{json_path}.{key}")
+                next_section = "Abstract" if key == "abstract" else local_section
+                walk(child, local_source, next_section, f"{json_path}.{key}")
         elif isinstance(value, list):
             for index, child in enumerate(value):
                 walk(child, source_id, section, f"{json_path}[{index}]")
@@ -570,13 +587,15 @@ def parse_markdown_or_text(path, source_id):
     records = []
     sec_counts = {}
 
+    section_index = 0
+
     def flush():
         nonlocal buf
         text = normalize_space(" ".join(buf))
         buf = []
         if not text:
             return
-        slug = re.sub(r"[^a-z0-9]+", "-", section.lower()).strip("-") or "body"
+        slug = re.sub(r"[^a-z0-9]+", "-", section.lower()).strip("-") or f"sec{section_index or 1}"
         sec_counts[slug] = sec_counts.get(slug, 0) + 1
         pid = f"{slug}-p{sec_counts[slug]}"
         records.append(
@@ -597,6 +616,7 @@ def parse_markdown_or_text(path, source_id):
         heading = re.match(r"^(#{1,6})\s+(.+?)\s*$", line)
         if heading:
             flush()
+            section_index += 1
             level = len(heading.group(1))
             heading_text = normalize_space(heading.group(2))
             if level == 1 and not title:
@@ -1069,12 +1089,19 @@ def build_index(input_dir, explicit_materials, include_extra_formats=True):
                     doi = candidate_doi
                     break
         title = scalar_string(combined.get("title")) or "Title not supplied in parsed metadata"
-        material_path = own_paragraphs[0]["material_path"]
-        sha256 = None
-        for doc in document_metadata:
-            if doc["material_path"] == material_path:
-                sha256 = doc["sha256"]
-                break
+        # Prefer primary document_metadata entry over supplementary XML or aggregate fallback
+        doc_by_path = {doc["material_path"]: doc for doc in document_metadata}
+        primary_paths = [
+            p["material_path"]
+            for p in own_paragraphs
+            if p["material_path"] in doc_by_path
+        ]
+        # Prefer dedicated source file over aggregate material.json when both exist
+        dedicated_paths = [
+            mp for mp in primary_paths if Path(mp).name.lower() != "material.json"
+        ]
+        material_path = (dedicated_paths or primary_paths or [own_paragraphs[0]["material_path"]])[0]
+        sha256 = doc_by_path[material_path]["sha256"] if material_path in doc_by_path else None
         sources.append(
             {
                 "source_id": source_id,

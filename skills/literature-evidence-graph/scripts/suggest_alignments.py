@@ -26,7 +26,8 @@ GREEK_MAP = {
     "τ": "tau", "φ": "phi", "χ": "chi", "ψ": "psi", "ω": "omega",
     "Δ": "delta", "Ω": "omega", "Σ": "sigma", "Φ": "phi", "Ψ": "psi",
 }
-PAREN_RE = re.compile(r"^(.*?)\s*\(\s*([^()]{1,40})\s*\)\s*$")
+PAREN_RE = re.compile(r"^(.*?)\s*[(（]\s*([^()（）]{1,40})\s*[)）]\s*$")
+FORMULA_HINT_RE = re.compile(r"[0-9_{}\^\u2070-\u209f\u0370-\u03ff\-]")
 
 
 def load_json(path):
@@ -162,7 +163,12 @@ def suggest(primary, secondary, hints=None):
     for first in first_nodes:
         first_labels = labels(first)
         first_norm = {normalize_label(label) for label in first_labels if normalize_label(label)}
-        first_formula = {normalize_formula(label) for label in first_labels if len(normalize_formula(label)) >= 3}
+        first_formula = {
+            normalize_formula(label)
+            for label in first_labels
+            if len(normalize_formula(label)) >= 3
+            or (len(normalize_formula(label)) >= 2 and FORMULA_HINT_RE.search(str(label)))
+        }
         first_sing = {singularize_phrase(label) for label in first_labels if singularize_phrase(label)}
         first_acronyms = set().union(*(acronyms_for(label) for label in first_labels)) if first_labels else set()
         first_tokens = {
@@ -180,7 +186,12 @@ def suggest(primary, secondary, hints=None):
         for second in second_nodes:
             second_labels = labels(second)
             second_norm = {normalize_label(label) for label in second_labels if normalize_label(label)}
-            second_formula = {normalize_formula(label) for label in second_labels if len(normalize_formula(label)) >= 3}
+            second_formula = {
+                normalize_formula(label)
+                for label in second_labels
+                if len(normalize_formula(label)) >= 3
+                or (len(normalize_formula(label)) >= 2 and FORMULA_HINT_RE.search(str(label)))
+            }
             second_sing = {singularize_phrase(label) for label in second_labels if singularize_phrase(label)}
             second_acronyms = set().union(*(acronyms_for(label) for label in second_labels)) if second_labels else set()
             second_tokens = {

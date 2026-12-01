@@ -200,17 +200,20 @@ def validate_result(case, result, graph, query_payload, graph_validation, output
     if "case_id" in result and graph.get("case_id") != result.get("case_id") and str(graph.get("case_id")) != str(result.get("case_id")):
         error("graph_case_id", "Embedded/file graph case_id differs from result.case_id")
 
+    status = result.get("status", result.get("run_status"))
+    is_terminal_empty_failure = status in ("failed", "unable_to_judge") and not (graph.get("nodes") or [])
     fingerprint = graph_hash(graph)
-    if graph_validation.get("valid") is not True:
-        error("graph_validation", "Graph/query validation is not valid")
-    if graph_validation.get("graph_sha256") != fingerprint:
-        error("stale_graph_validation", "validation.json was not produced from the final graph")
-    if graph_validation.get("query_results_sha256") != graph_hash(query_payload):
-        error("query_validation_fingerprint", "validation.json did not verify this exact query result payload")
+    if not is_terminal_empty_failure:
+        if graph_validation.get("valid") is not True:
+            error("graph_validation", "Graph/query validation is not valid")
+        if graph_validation.get("graph_sha256") != fingerprint:
+            error("stale_graph_validation", "validation.json was not produced from the final graph")
+        if graph_validation.get("query_results_sha256") != graph_hash(query_payload):
+            error("query_validation_fingerprint", "validation.json did not verify this exact query result payload")
     actual_queries = query_payload.get("queries") or []
     if query_payload.get("graph_sha256") != fingerprint:
         error("stale_queries", "query-results.json was not produced from the final graph")
-    if len(actual_queries) < 3:
+    if not is_terminal_empty_failure and len(actual_queries) < 3:
         error("query_count", "Final result requires at least three executed queries")
     if query_payload.get("invalid_query_count"):
         error("invalid_query", "Final query payload contains invalid queries")

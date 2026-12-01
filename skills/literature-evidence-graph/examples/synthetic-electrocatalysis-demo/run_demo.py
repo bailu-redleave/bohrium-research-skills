@@ -430,6 +430,7 @@ def main():
             str(SCRIPTS / "validate_graph.py"),
             "--graph", str(output / "knowledge-graph.json"),
             "--index", str(work / "material-index.json"),
+            "--candidates", str(work / "cand-12.json"),
             "--candidates", str(work / "cand-123.json"),
             "--query-plan", str(output / "query-plan.json"),
             "--query-results", str(output / "query-results.json"),

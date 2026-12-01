@@ -30,6 +30,9 @@ PUNCT_TABLE = str.maketrans(
         "\u00a0": " ",
         "\u2009": " ",
         "\u202f": " ",
+        "\u00b5": "\u03bc",
+        "\u200b": None,
+        "\u00ad": None,
     }
 )
 
@@ -91,6 +94,8 @@ def snap_quote_in_text(quote, para_text):
     prev_space = True
     for idx, ch in enumerate(np_text):
         mapped = ch.translate(PUNCT_TABLE)
+        if not mapped:
+            continue
         if mapped.isspace():
             if not prev_space:
                 cp_chars.append(" ")
@@ -190,7 +195,7 @@ def prepare_fragment(
     relocated_paragraphs = []
     unresolved_quotes = []
 
-    def fix_evidence_list(owner_label, ev_list, default_source=None):
+    def fix_evidence_list(owner_label, ev_list, default_source=None, default_strength="direct"):
         fixed_sources = []
         for pos, ev in enumerate(ev_list or []):
             if not isinstance(ev, dict):
@@ -203,7 +208,7 @@ def prepare_fragment(
                 fixed_sources.append(sid)
             pid = ev.get("paragraph_id")
             quote = ev.get("quote", "")
-            ev.setdefault("strength", "direct")
+            ev.setdefault("strength", default_strength)
             if not sid or not quote:
                 continue
             candidates = para_map.get((sid, pid), []) if pid else []
@@ -285,7 +290,17 @@ def prepare_fragment(
         edge.setdefault("evidence", [])
         if not str(edge.get("conditions") or "").strip():
             edge["conditions"] = "所供正文未报告"
-        ev_sources = fix_evidence_list(f"edge:{eid}", edge["evidence"], target_sources[0] if len(target_sources) == 1 else None)
+        inferred_strength = edge.get("evidence_strength")
+        if not inferred_strength:
+            ctype = edge.get("claim_type")
+            inferred_strength = "secondary" if ctype == "cited_report" else "tentative" if ctype == "author_hypothesis" else "direct"
+            edge["evidence_strength"] = inferred_strength
+        ev_sources = fix_evidence_list(
+            f"edge:{eid}",
+            edge["evidence"],
+            target_sources[0] if len(target_sources) == 1 else None,
+            default_strength=inferred_strength,
+        )
         if not edge.get("source_ids"):
             edge["source_ids"] = ev_sources or list(target_sources[:1])
         else:

@@ -114,8 +114,16 @@ def evidence_key(item):
     )
 
 
-def _node_grounded_in_quotes(node):
-    quotes_norm = " ".join(norm_alnum(ev.get("quote", "")) for ev in (node.get("evidence") or []) if isinstance(ev, dict))
+def _node_grounded_in_quotes(node, source_map=None):
+    parts = [norm_alnum(ev.get("quote", "")) for ev in (node.get("evidence") or []) if isinstance(ev, dict)]
+    if source_map and node.get("type") in ("Paper", "Researcher"):
+        for sid in node.get("source_ids") or []:
+            src = source_map.get(sid) or {}
+            if src.get("title"):
+                parts.append(norm_alnum(src["title"]))
+            for author in src.get("authors") or []:
+                parts.append(norm_alnum(author))
+    quotes_norm = " ".join(p for p in parts if p)
     if not quotes_norm:
         return False
     quotes_compact = quotes_norm.replace(" ", "")
@@ -367,7 +375,7 @@ def validate(graph, index, query_results, query_plan, expected_case, allow_incom
             missing_sources = set(declared) - sources_found
             if missing_sources:
                 error("node_source_coverage", f"node:{node.get('node_id')} lacks paragraph evidence for {sorted(missing_sources)}")
-            if node.get("evidence") and not _node_grounded_in_quotes(node):
+            if node.get("evidence") and not _node_grounded_in_quotes(node, source_map):
                 warning(
                     "entity_not_grounded_in_quote",
                     f"node:{node.get('node_id')} ({node.get('canonical_name')}) does not appear lexically in its own quotes; verify it is not extrapolated from external knowledge",
@@ -465,9 +473,12 @@ def validate(graph, index, query_results, query_plan, expected_case, allow_incom
             error("alignment_rationale", f"{label} lacks rationale")
 
     if candidates is not None:
+        candidate_docs = candidates if isinstance(candidates, list) else [candidates]
         expected_pairs = {
             (item.get("primary_node_id"), item.get("secondary_node_id"))
-            for item in (candidates.get("candidates") or [])
+            for doc in candidate_docs
+            if isinstance(doc, dict)
+            for item in (doc.get("candidates") or [])
             if isinstance(item, dict)
         }
         recorded_pairs = set()
@@ -697,12 +708,12 @@ def main():
     parser.add_argument("--index", required=True)
     parser.add_argument("--query-results")
     parser.add_argument("--query-plan")
-    parser.add_argument("--candidates", help="Alignment candidate JSON for coverage verification")
+    parser.add_argument("--candidates", action="append", help="Alignment candidate JSON for coverage verification; repeatable for N-paper merges")
     parser.add_argument("--case-id")
     parser.add_argument("--allow-incomplete-corpus", action="store_true")
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
-    inputs = (args.graph, args.index, args.query_results, args.query_plan, args.candidates)
+    inputs = [args.graph, args.index, args.query_results, args.query_plan, *(args.candidates or [])]
     if Path(args.output).resolve() in {Path(path).resolve() for path in inputs if path}:
         parser.error("--output must be distinct from graph, index and query inputs")
     graph = None
@@ -712,7 +723,7 @@ def main():
         index = load_json(args.index)
         query_results = load_json(args.query_results) if args.query_results else None
         query_plan = load_json(args.query_plan) if args.query_plan else None
-        candidates = load_json(args.candidates) if args.candidates else None
+        candidates = [load_json(path) for path in args.candidates] if args.candidates else None
         errors, warnings, checks = validate(
             graph, index, query_results, query_plan, args.case_id, args.allow_incomplete_corpus, candidates
         )

@@ -21,7 +21,10 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 
 ABBR_RE = re.compile(
-    r"([A-Za-z][A-Za-z0-9\-\s]{3,80}?)\s*\(\s*([A-Z][A-Za-z0-9\-]{1,10})\s*\)"
+    r"([A-Za-z][A-Za-z0-9\-\s]{3,80}?)\s*[(（]\s*([A-Z][A-Za-z0-9\-]{1,10})\s*[)）]"
+)
+ZH_ABBR_RE = re.compile(
+    r"([\u4e00-\u9fff][\u4e00-\u9fffA-Za-z0-9\-]{1,24}?)\s*[(（]\s*([A-Z][A-Za-z0-9\-]{1,12})\s*[)）]"
 )
 UNIT_RE = re.compile(
     r"(?:±|\b\d+(?:\.\d+)?\s*(?:%|wt%|at%|mol%|eV|meV|mV|V|mA\s*cm[-−]2|mA/cm2|mAh|Wh|K|°C|MPa|GPa|Pa|nm|μm|um|mm|cm|ms|ns|ps|s|min|h|Hz|kHz|MHz|GHz|mg|g|kg|mL|L|mol|mmol|μM|nM|ppm|ppb|kcal|kJ)\b|"
@@ -128,7 +131,8 @@ def analyze_index(index):
         sec = para.get("section")
         text = para.get("text", "")
 
-        # 1. Abbreviations
+        # 1. Abbreviations (English & Chinese long forms, ASCII & full-width parentheses)
+        seen_abbr_in_para = set()
         for match in ABBR_RE.finditer(text):
             raw_prefix, abbr = match.group(1), match.group(2)
             if abbr.isdigit() or len(abbr) < 2:
@@ -136,12 +140,36 @@ def analyze_index(index):
             long_form = extract_long_form_for_abbr(raw_prefix, abbr)
             if not long_form or len(long_form) <= len(abbr):
                 continue
+            key_ab = (abbr, norm_key(long_form))
+            if key_ab in seen_abbr_in_para:
+                continue
+            seen_abbr_in_para.add(key_ab)
             quote = sentence_snippet(text, match.start(), match.end())
             abbreviations[abbr].append(
                 {
                     "abbreviation": abbr,
                     "long_form": long_form,
                     "normalized_long_form": norm_key(long_form),
+                    "source_id": sid,
+                    "paragraph_id": pid,
+                    "section": sec,
+                    "quote": quote,
+                }
+            )
+        for match in ZH_ABBR_RE.finditer(text):
+            zh_long, abbr = match.group(1).strip(), match.group(2)
+            if abbr.isdigit() or len(abbr) < 2 or len(zh_long) < 2:
+                continue
+            key_ab = (abbr, norm_key(zh_long))
+            if key_ab in seen_abbr_in_para:
+                continue
+            seen_abbr_in_para.add(key_ab)
+            quote = sentence_snippet(text, match.start(), match.end())
+            abbreviations[abbr].append(
+                {
+                    "abbreviation": abbr,
+                    "long_form": zh_long,
+                    "normalized_long_form": norm_key(zh_long),
                     "source_id": sid,
                     "paragraph_id": pid,
                     "section": sec,
@@ -285,7 +313,45 @@ def analyze_index(index):
     return hints
 
 
-def render_digest_markdown(index, hints):
+def _format_source_passages(src, paras, quant_set, comp_set, cite_set, hedge_set):
+    sid = src["source_id"]
+    lines = [
+        f"# Source `{sid}` — {src.get('title')}",
+        "",
+        f"- **DOI**: {src.get('doi') or 'not supplied'}",
+        f"- **Authors**: {'; '.join(src.get('authors') or []) or 'not supplied'}",
+        f"- **Format**: {src.get('format', 'json')} | **Paragraphs**: {src.get('paragraph_count', len(paras))}",
+        "",
+        "Signal tags: `[NUM]` quantitative metric/unit, `[CMP]` comparison/causality/contrast, `[CITE]` third-party citation marker, `[HEDGE]` hypothesis/uncertainty cue.",
+        "",
+    ]
+    current_sec = None
+    for para in paras:
+        sec = para.get("section") or "Unspecified Section"
+        if sec != current_sec:
+            lines.append(f"## {sec}")
+            lines.append("")
+            current_sec = sec
+        pid = para["paragraph_id"]
+        tags = []
+        if para.get("locator_type") in ("table", "figure", "abstract", "pdf_page"):
+            tags.append(f"[{para['locator_type'].upper()}]")
+        if (sid, pid) in quant_set:
+            tags.append("[NUM]")
+        if (sid, pid) in comp_set:
+            tags.append("[CMP]")
+        if (sid, pid) in cite_set:
+            tags.append("[CITE]")
+        if (sid, pid) in hedge_set:
+            tags.append("[HEDGE]")
+        tag_str = (" " + "".join(tags)) if tags else ""
+        lines.append(f"- **`[{pid}]`**{tag_str}: {para['text']}")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def render_digest_markdown(index, hints, source_files=None):
+    source_files = source_files or {}
     lines = ["# Corpus Reading Digest & Extraction Signals", ""]
     lines.append("## 1. Source Registry")
     lines.append("")
@@ -298,6 +364,11 @@ def render_digest_markdown(index, hints):
             f"{str(src.get('title') or '').replace('|', '/')} | {authors.replace('|', '/')} | {src.get('paragraph_count', 0)} |"
         )
     lines.append("")
+    if source_files:
+        lines.extend(["Per-source clean reading sheets (recommended for reading one paper at a time):", ""])
+        for sid, fpath in sorted(source_files.items()):
+            lines.append(f"- `{sid}`: `{fpath}`")
+        lines.append("")
 
     # Alerts block
     alerts = []
@@ -345,42 +416,98 @@ def render_digest_markdown(index, hints):
         if c.get("hedge_markers")
     }
 
-    lines.extend(["## 5. Full Indexed Passages (Annotated with Signals)", ""])
-    lines.append("Signal tags: `[NUM]` quantitative metric/unit, `[CMP]` comparison/causality/contrast, `[CITE]` third-party citation marker, `[HEDGE]` hypothesis/uncertainty cue.")
-    lines.append("")
-
+    total_chars = sum(len(p.get("text", "")) for p in index.get("paragraphs", []))
     by_source = defaultdict(list)
     for para in index.get("paragraphs", []):
         by_source[para["source_id"]].append(para)
 
-    for src in index.get("sources", []):
-        sid = src["source_id"]
-        lines.append(f"### Source `{sid}` — {src.get('title')}")
+    if total_chars > 36000 and source_files:
+        lines.extend(
+            [
+                "## 5. High-Signal Passage Index (Full Texts Split Per Source)",
+                "",
+                f"Total indexed text is {total_chars:,} chars. Read each full paper cleanly in its dedicated per-source sheet above. "
+                "Below are paragraphs flagged with `[NUM]`, `[CMP]`, `[CITE]`, `[HEDGE]`, `[TABLE]`, or `[FIGURE]`:",
+                "",
+            ]
+        )
+        for src in index.get("sources", []):
+            sid = src["source_id"]
+            lines.append(f"### Source `{sid}` (`{source_files.get(sid, '')}`)")
+            lines.append("")
+            for para in by_source.get(sid, []):
+                pid = para["paragraph_id"]
+                tags = []
+                if para.get("locator_type") in ("table", "figure", "abstract", "pdf_page"):
+                    tags.append(f"[{para['locator_type'].upper()}]")
+                if (sid, pid) in quant_set:
+                    tags.append("[NUM]")
+                if (sid, pid) in comp_set:
+                    tags.append("[CMP]")
+                if (sid, pid) in cite_set:
+                    tags.append("[CITE]")
+                if (sid, pid) in hedge_set:
+                    tags.append("[HEDGE]")
+                if tags:
+                    preview = para["text"][:220] + ("..." if len(para["text"]) > 220 else "")
+                    lines.append(f"- **`[{pid}]`** ({para.get('section') or 'Body'}) {''.join(tags)}: {preview}")
+            lines.append("")
+    else:
+        lines.extend(["## 5. Full Indexed Passages (Annotated with Signals)", ""])
+        lines.append("Signal tags: `[NUM]` quantitative metric/unit, `[CMP]` comparison/causality/contrast, `[CITE]` third-party citation marker, `[HEDGE]` hypothesis/uncertainty cue.")
         lines.append("")
-        current_sec = None
-        for para in by_source.get(sid, []):
-            sec = para.get("section") or "Unspecified Section"
-            if sec != current_sec:
-                lines.append(f"#### {sec}")
-                lines.append("")
-                current_sec = sec
-            pid = para["paragraph_id"]
-            tags = []
-            if para.get("locator_type") in ("table", "figure", "abstract", "pdf_page"):
-                tags.append(f"[{para['locator_type'].upper()}]")
-            if (sid, pid) in quant_set:
-                tags.append("[NUM]")
-            if (sid, pid) in comp_set:
-                tags.append("[CMP]")
-            if (sid, pid) in cite_set:
-                tags.append("[CITE]")
-            if (sid, pid) in hedge_set:
-                tags.append("[HEDGE]")
-            tag_str = (" " + "".join(tags)) if tags else ""
-            lines.append(f"- **`[{pid}]`**{tag_str}: {para['text']}")
-        lines.append("")
+        for src in index.get("sources", []):
+            sid = src["source_id"]
+            lines.append(f"### Source `{sid}` — {src.get('title')}")
+            lines.append("")
+            current_sec = None
+            for para in by_source.get(sid, []):
+                sec = para.get("section") or "Unspecified Section"
+                if sec != current_sec:
+                    lines.append(f"#### {sec}")
+                    lines.append("")
+                    current_sec = sec
+                pid = para["paragraph_id"]
+                tags = []
+                if para.get("locator_type") in ("table", "figure", "abstract", "pdf_page"):
+                    tags.append(f"[{para['locator_type'].upper()}]")
+                if (sid, pid) in quant_set:
+                    tags.append("[NUM]")
+                if (sid, pid) in comp_set:
+                    tags.append("[CMP]")
+                if (sid, pid) in cite_set:
+                    tags.append("[CITE]")
+                if (sid, pid) in hedge_set:
+                    tags.append("[HEDGE]")
+                tag_str = (" " + "".join(tags)) if tags else ""
+                lines.append(f"- **`[{pid}]`**{tag_str}: {para['text']}")
+            lines.append("")
 
     return "\n".join(lines)
+
+
+def write_per_source_sheets(index, hints, sources_dir):
+    sources_dir = Path(sources_dir)
+    sources_dir.mkdir(parents=True, exist_ok=True)
+    quant_set = {(c["source_id"], c["paragraph_id"]) for c in hints.get("quantitative_cues", [])}
+    comp_set = {(c["source_id"], c["paragraph_id"]) for c in hints.get("comparative_cues", [])}
+    cite_set = {(c["source_id"], c["paragraph_id"]) for c in hints.get("attribution_cues", []) if c.get("citation_markers")}
+    hedge_set = {(c["source_id"], c["paragraph_id"]) for c in hints.get("attribution_cues", []) if c.get("hedge_markers")}
+    by_source = defaultdict(list)
+    for para in index.get("paragraphs", []):
+        by_source[para["source_id"]].append(para)
+    written = {}
+    for src in index.get("sources", []):
+        sid = src["source_id"]
+        safe_sid = re.sub(r"[^A-Za-z0-9._-]+", "_", sid)
+        out_path = sources_dir / f"source-{safe_sid}.md"
+        out_path.write_text(
+            _format_source_passages(src, by_source.get(sid, []), quant_set, comp_set, cite_set, hedge_set),
+            encoding="utf-8",
+            newline="\n",
+        )
+        written[sid] = str(out_path.resolve())
+    return written
 
 
 def main():
@@ -388,14 +515,16 @@ def main():
     parser.add_argument("--index", required=True, help="Path to material-index.json")
     parser.add_argument("--hints-output", required=True, help="Output path for extraction-hints.json")
     parser.add_argument("--digest-output", required=True, help="Output path for corpus-digest.md")
+    parser.add_argument("--sources-dir", help="Optional directory to emit clean per-source Markdown reading sheets")
     args = parser.parse_args()
 
     index = load_json(args.index)
     hints = analyze_index(index)
     dump_json(args.hints_output, hints)
+    source_files = write_per_source_sheets(index, hints, args.sources_dir) if args.sources_dir else {}
     digest_path = Path(args.digest_output)
     digest_path.parent.mkdir(parents=True, exist_ok=True)
-    digest_path.write_text(render_digest_markdown(index, hints), encoding="utf-8", newline="\n")
+    digest_path.write_text(render_digest_markdown(index, hints, source_files=source_files), encoding="utf-8", newline="\n")
 
     print(
         json.dumps(
@@ -403,6 +532,7 @@ def main():
                 "status": "success",
                 "hints_output": str(Path(args.hints_output).resolve()),
                 "digest_output": str(digest_path.resolve()),
+                "source_sheets": source_files,
                 "abbreviations": len(hints["abbreviations"]),
                 "homonym_alerts": len(hints["homonym_alerts"]),
                 "quantitative_cues": len(hints["quantitative_cues"]),

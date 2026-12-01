@@ -49,7 +49,9 @@ def layout(graph, width=1600, height=1040):
     isolated_ids = {node["node_id"] for node in nodes} - connected_ids
     if not count:
         return {}, [], width, height
-    height = max(height, 185 * math.ceil(count / 8), 720)
+    if count > 20:
+        width = max(width, 1600 + (count - 20) * 26)
+    height = max(height, 195 * math.ceil(count / 8), 740)
     rng = random.Random(20260301)
     positions = {}
     radius = min(width, height) * 0.32
@@ -108,11 +110,32 @@ def layout(graph, width=1600, height=1040):
     max_x = max(positions[node_id][0] for node_id in layout_ids)
     min_y = min(positions[node_id][1] for node_id in layout_ids)
     max_y = max(positions[node_id][1] for node_id in layout_ids)
-    scale = min((width - 240) / max(max_x - min_x, 1), (height - 360) / max(max_y - min_y, 1), 2.0)
+    scale = min((width - 240) / max(max_x - min_x, 1), (height - 380) / max(max_y - min_y, 1), 2.0)
     left = (width - (max_x - min_x) * scale) / 2
     for node_id in layout_ids:
         positions[node_id][0] = left + (positions[node_id][0] - min_x) * scale
-        positions[node_id][1] = 115 + (positions[node_id][1] - min_y) * scale
+        positions[node_id][1] = 135 + (positions[node_id][1] - min_y) * scale
+    # Minimum-distance anti-overlap pass so larger (30-60 node) graphs stay legible
+    min_sep = 118.0
+    for _ in range(25):
+        moved = False
+        for i, a in enumerate(layout_ids):
+            for b in layout_ids[i + 1:]:
+                dx = positions[a][0] - positions[b][0]
+                dy = positions[a][1] - positions[b][1]
+                dist = math.hypot(dx, dy)
+                if dist < min_sep:
+                    moved = True
+                    if dist < 0.1:
+                        dx, dy, dist = 1.0, 0.5, math.hypot(1.0, 0.5)
+                    push = (min_sep - dist) * 0.52
+                    ux, uy = dx / dist * push, dy / dist * push
+                    positions[a][0] = min(max(positions[a][0] + ux, 75), width - 75)
+                    positions[a][1] = min(max(positions[a][1] + uy, 130), height - 90)
+                    positions[b][0] = min(max(positions[b][0] - ux, 75), width - 75)
+                    positions[b][1] = min(max(positions[b][1] - uy, 130), height - 90)
+        if not moved:
+            break
     if isolated_ids:
         ordered_isolated = sorted(isolated_ids)
         base_y = max((positions[node_id][1] for node_id in layout_ids), default=115) + 150
@@ -297,9 +320,11 @@ def markdown(graph):
     node_map = {item["node_id"]: item for item in nodes}
     for edge in edges:
         predicate = edge.get("predicate_label") if edge.get("predicate") == "other" else edge["predicate"]
+        subj_name = node_map.get(edge["subject"], {}).get("canonical_name", edge["subject"])
+        obj_name = node_map.get(edge["object"], {}).get("canonical_name", edge["object"])
         lines.append(
-            f"| `{md_cell(edge['edge_id'])}` | {md_cell(node_map[edge['subject']]['canonical_name'])} | `{md_cell(predicate)}` | "
-            f"{md_cell(node_map[edge['object']]['canonical_name'])} | {md_cell(edge['conditions'])} | "
+            f"| `{md_cell(edge['edge_id'])}` | {md_cell(subj_name)} | `{md_cell(predicate)}` | "
+            f"{md_cell(obj_name)} | {md_cell(edge['conditions'])} | "
             f"`{edge['claim_type']}` / `{edge['evidence_strength']}` | {md_cell(', '.join(edge.get('source_ids', [])))} | {evidence_cell(edge.get('evidence', []))} |"
         )
     for title, key, fields in (
@@ -358,15 +383,15 @@ def svg(graph, positions, edges, width, height):
         f'<text x="30" y="34" font-family="Arial, sans-serif" font-size="22" font-weight="bold" fill="#1c2833">Evidence Graph: {html.escape(graph["case_id"])}</text>',
         f'<text x="30" y="54" font-family="Arial, sans-serif" font-size="12" fill="#566573">Topic: {html.escape(str(graph.get("topic", ""))[:110])} | Sources: {len(graph.get("sources", []))} | Nodes: {len(graph.get("nodes", []))} | Edges: {len(edges)}</text>',
     ]
-    # Compact legend strip at top
+    # Compact two-line legend strip at top (never collides even with all 12 node types)
     lx_cur = 30
-    for ntype in present_types[:10]:
+    for ntype in present_types[:12]:
         col = COLORS.get(ntype, COLORS["Other"])
         lines.append(f'<circle cx="{lx_cur + 6}" cy="74" r="6" fill="{col}"/>')
         lines.append(f'<text x="{lx_cur + 16}" y="78" font-family="Arial, sans-serif" font-size="11" fill="#2c3e50">{html.escape(ntype)}</text>')
         lx_cur += 16 + len(ntype) * 7 + 16
     lines.append(
-        f'<text x="{width - 30}" y="78" text-anchor="end" font-family="Arial, sans-serif" font-size="11" fill="#566573">'
+        '<text x="30" y="98" font-family="Arial, sans-serif" font-size="11" fill="#566573">'
         'Gold ring = cross-paper merged | Purple = cited | Amber = tentative | Red = contradicts | Green = outperforms/supports</text>'
     )
 
