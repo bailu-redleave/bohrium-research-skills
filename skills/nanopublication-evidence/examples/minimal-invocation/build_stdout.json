@@ -1,0 +1,42 @@
+{
+ "status": "success",
+ "reasons": [
+  "all claims carry verified evidence; no QC errors"
+ ],
+ "counts": {
+  "claims": 4,
+  "evidence": 4,
+  "evidence_verified": 4,
+  "errors": 0,
+  "warnings": 1,
+  "confidence": {
+   "high": 4,
+   "medium": 0,
+   "low": 0
+  },
+  "evidence_type": {
+   "direct": 4,
+   "indirect": 0,
+   "none": 0
+  }
+ },
+ "errors": [],
+ "warnings": [
+  {
+   "rule": "R03_metadata_missing",
+   "severity": "warning",
+   "claim_id": null,
+   "message": "src-1 provenance fields not found in the source: ['identifier(doi/arxiv/pmid/url)']"
+  }
+ ],
+ "contract_issues": [],
+ "result": "output/result.json",
+ "full_result": "work/result.full.json",
+ "exports": {
+  "trig": "output/nanopubs.trig",
+  "jsonld": "output/nanopubs.jsonld",
+  "jsonl": "output/claims.jsonl",
+  "csv": "output/claims.csv",
+  "markdown": "output/audit-report.md"
+ }
+}

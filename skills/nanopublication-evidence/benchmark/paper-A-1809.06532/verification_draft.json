@@ -1,0 +1,27 @@
+{
+  "case_id": "selftest-A-verify",
+  "task_mode": "verification",
+  "task_summary": "Verify 4 given claims against arXiv:1809.06532v1 (developer-made self-test)",
+  "created": "2026-12-01T00:00:00Z",
+  "source_overrides": {"src-1": {"title": "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data", "authors": ["Tobias Kuhn", "Albert Meroño-Peñuela", "Alexander Malic", "Jorrit H. Poelen", "Allen H. Hurlbert", "Emilio Centeno Ortiz", "Laura I. Furlong", "Núria Queralt-Rosinach", "Christine Chichester", "Juan M. Banda", "Egon Willighagen", "Friederike Ehrhart", "Chris Evelo", "Tareq B. Malas", "Michel Dumontier"], "year": 2018, "version": "v1", "basis": "src-1 p1 title block and arXiv stamp"}},
+  "claims": [
+    {"claim_id": "V1", "target_id": "A-Q3", "statement": "The prov namespace occurs in 98.95% of all nanopublications in the provenance graphs' predicate position.",
+     "subject": "prov namespace", "predicate": "has_value", "object": {"label": "share of nanopublications", "value": 98.95, "unit": "%"},
+     "qualifiers": {"condition": "provenance graphs, predicate position"}, "verdict": "supported", "verdict_reason": "both scope (provenance graphs, predicate position) and value are stated",
+     "evidence": [{"quote": "In the provenance graphs, we see the classical provenance and metadata vocabularies in predicate position", "page": 5},
+                  {"quote": "prov reaches near-universal acceptance by occurring in 98.95% of all nanopublications in that position", "page": 5}]},
+    {"claim_id": "V2", "target_id": "A-Q4", "statement": "The nanopublication server network consists of twenty servers in nine countries.",
+     "subject": "decentralized nanopublication server network", "predicate": "has_part", "object": {"label": "server instances", "value": 20},
+     "verdict": "contradicted", "verdict_reason": "same scope (current network) states fifteen, not twenty, server instances",
+     "evidence_type": "direct", "evidence": [{"quote": "currently consisting of fifteen server instances in nine countries", "page": 2, "role": "refutes"}],
+     "confidence_note": "the claimed number 20 is intentionally absent from the refuting evidence"},
+    {"claim_id": "V3", "target_id": "A-Q5", "statement": "The head graphs contain 58 501 805 triples.", "subject": "head graphs", "predicate": "has_value",
+     "object": {"label": "triples", "value": 58501805}, "verdict": "not_reported", "evidence_type": "none",
+     "search_scope": "src-1 all pages: searched 'head graph', 'head', triple counts paragraph p4.4",
+     "verdict_reason": "only derivable as total minus the three listed graphs; never stated"},
+    {"claim_id": "V4", "target_id": "X-1", "statement": "Creative Commons licenses dominate the dataset, mostly CC BY 3.0.", "subject": "nanopublication dataset", "predicate": "uses",
+     "object": "Creative Commons licenses (mostly CC BY 3.0)", "verdict": "supported",
+     "evidence": [{"quote": "Creative Commons (CC) licenses dominate the dataset, mostly in its CC BY flavor in version 3.0", "page": 5}]}
+  ],
+  "coverage_complete": true
+}

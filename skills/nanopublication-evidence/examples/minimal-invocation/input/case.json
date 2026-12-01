@@ -1,0 +1,17 @@
+{
+  "case_id": "demo-001",
+  "task": "示例任务：把 Results 段拆成原子断言，每条给出证据原文与页码，并说明不确定项。",
+  "output_contract": {
+    "type": "object",
+    "required": ["case_id", "status", "claims", "uncertainties"],
+    "properties": {
+      "case_id": {"type": "string"},
+      "status": {"type": "string", "enum": ["success", "partial", "undeterminable", "refused"]},
+      "claims": {"type": "array", "items": {"type": "object",
+        "required": ["claim_id", "statement", "predicate", "evidence"],
+        "properties": {"claim_id": {"type": "string"}, "statement": {"type": "string"}, "predicate": {"type": "string"},
+                       "evidence": {"type": "array"}, "confidence": {"type": "string"}}}},
+      "uncertainties": {"type": "array", "items": {"type": "string"}}
+    }
+  }
+}

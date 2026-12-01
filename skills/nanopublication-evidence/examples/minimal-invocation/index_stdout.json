@@ -1,0 +1,36 @@
+{
+ "case_id": "demo-001",
+ "work": "work",
+ "sources": [
+  {
+   "source_id": "src-1",
+   "file_name": "paper.txt",
+   "extraction": "text:utf-8",
+   "page_count": 1,
+   "empty_pages": [],
+   "warnings": []
+  }
+ ],
+ "read_files": [
+  "work/read/src-1.txt"
+ ],
+ "draft": "work/draft.json",
+ "checkpoint": "output/result.json",
+ "metadata_hints": {
+  "src-1": {
+   "title": null,
+   "authors": [],
+   "year": null,
+   "doi": null,
+   "arxiv_id": null,
+   "version": null,
+   "venue": null,
+   "url": null,
+   "license": null,
+   "title_guess": "SYNTHETIC DEMO TEXT (示例材料，非真实论文，非正式案例) Title: A Synthetic Study of Drug A in Mice Authors: Example Author; Second Author Year: 2026",
+   "basis": {
+    "title_guess": "heuristic: first lines of page 1 - confirm/correct in draft.source_overrides"
+   }
+  }
+ }
+}

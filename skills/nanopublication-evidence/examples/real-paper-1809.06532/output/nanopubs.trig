@@ -1,0 +1,1497 @@
+@prefix np: <http://www.nanopub.org/nschema#> .
+@prefix npx: <http://purl.org/nanopub/x/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix dct: <http://purl.org/dc/terms/> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix fabio: <http://purl.org/spar/fabio/> .
+@prefix npe: <https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#> .
+@prefix rel: <https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#> .
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#Head> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01> np:hasAssertion <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#assertion> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01> np:hasProvenance <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#provenance> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#assertion> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#claim> rdfs:label "The presented nanopublication collection consists of 10 803 231 nanopublications in total." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#claim> npe:subject <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#subject> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#claim> npe:predicate rel:has_value .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#claim> npe:object <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#object> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#subject> rdfs:label "presented nanopublication collection" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#object> rdfs:label "number of nanopublications" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#object> npe:value "10803231"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#object> npe:unit "nanopublications" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#subject> rel:has_value <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#object> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#provenance> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#c01-e1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#c01-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#c01-e1> prov:value "consisting in total of 10 803 231 nanopublications" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#c01-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#c01-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#c01-e1> dct:isPartOf <https://arxiv.org/abs/1809.06532v1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#c01-e1> npe:page "3"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#c01-e1> npe:paragraph "p3.3" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#c01-e1> npe:lineStart "15"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#c01-e1> npe:lineEnd "15"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#c01-e1> npe:charStart "759"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#c01-e1> npe:charEnd "809"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#c01-e1> npe:section "IV. DATA" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p3 p3.3 L15-15 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1809.06532v1> .
+  <https://arxiv.org/abs/1809.06532v1> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1809.06532v1> dct:title "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tobias Kuhn" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Albert Meroño-Peñuela" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Alexander Malic" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Jorrit H. Poelen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Allen H. Hurlbert" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Emilio Centeno Ortiz" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Laura I. Furlong" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Núria Queralt-Rosinach" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Christine Chichester" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Juan M. Banda" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Egon Willighagen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Friederike Ehrhart" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Chris Evelo" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tareq B. Malas" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Michel Dumontier" .
+  <https://arxiv.org/abs/1809.06532v1> dct:issued "2018"^^xsd:gYear .
+  <https://arxiv.org/abs/1809.06532v1> npe:version "v1" .
+  <https://arxiv.org/abs/1809.06532v1> dct:identifier "arXiv:1809.06532v1" .
+  <https://arxiv.org/abs/1809.06532v1> npe:sha256 "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01> npe:contentHash "047303a735fc43fb" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01> npe:claimId "C01" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01> rdfs:label "The presented nanopublication collection consists of 10 803 231 nanopublications in total." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c01> npe:caseId "example-arxiv-1809.06532" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#Head> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02> np:hasAssertion <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#assertion> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02> np:hasProvenance <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#provenance> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#assertion> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#claim> rdfs:label "The 10 803 231 nanopublications are made up of 378 654 287 triples in total." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#claim> npe:subject <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#subject> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#claim> npe:predicate rel:has_value .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#claim> npe:object <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#object> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#subject> rdfs:label "the 10 803 231 nanopublications" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#object> rdfs:label "total number of triples" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#object> npe:value "378654287"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#object> npe:unit "triples" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#subject> rel:has_value <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#object> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#provenance> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#c02-e1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#c02-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#c02-e1> prov:value "The 10 803 231 nanopublications are in made up of 378 654 287 triples in total" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#c02-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#c02-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#c02-e1> dct:isPartOf <https://arxiv.org/abs/1809.06532v1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#c02-e1> npe:page "4"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#c02-e1> npe:paragraph "p4.4" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#c02-e1> npe:lineStart "76"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#c02-e1> npe:lineEnd "78"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#c02-e1> npe:charStart "5135"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#c02-e1> npe:charEnd "5213"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#c02-e1> npe:section "V. A NALYSIS" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p4 p4.4 L76-78 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1809.06532v1> .
+  <https://arxiv.org/abs/1809.06532v1> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1809.06532v1> dct:title "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tobias Kuhn" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Albert Meroño-Peñuela" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Alexander Malic" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Jorrit H. Poelen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Allen H. Hurlbert" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Emilio Centeno Ortiz" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Laura I. Furlong" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Núria Queralt-Rosinach" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Christine Chichester" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Juan M. Banda" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Egon Willighagen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Friederike Ehrhart" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Chris Evelo" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tareq B. Malas" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Michel Dumontier" .
+  <https://arxiv.org/abs/1809.06532v1> dct:issued "2018"^^xsd:gYear .
+  <https://arxiv.org/abs/1809.06532v1> npe:version "v1" .
+  <https://arxiv.org/abs/1809.06532v1> dct:identifier "arXiv:1809.06532v1" .
+  <https://arxiv.org/abs/1809.06532v1> npe:sha256 "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02> npe:contentHash "d1738edc5fc0e48f" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02> npe:claimId "C02" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02> rdfs:label "The 10 803 231 nanopublications are made up of 378 654 287 triples in total." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c02> npe:caseId "example-arxiv-1809.06532" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#Head> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03> np:hasAssertion <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#assertion> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03> np:hasProvenance <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#provenance> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#assertion> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#claim> rdfs:label "The assertion graphs of the collection contain 61 184 484 triples." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#claim> npe:subject <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#subject> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#claim> npe:predicate rel:has_value .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#claim> npe:object <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#object> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#subject> rdfs:label "assertion graphs of the collection" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#object> rdfs:label "triples" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#object> npe:value "61184484"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#object> npe:unit "triples" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#subject> rel:has_value <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#object> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#provenance> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#c03-e1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#c03-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#c03-e1> prov:value "61 184 484 in the assertion graphs" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#c03-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#c03-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#c03-e1> dct:isPartOf <https://arxiv.org/abs/1809.06532v1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#c03-e1> npe:page "4"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#c03-e1> npe:paragraph "p4.4" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#c03-e1> npe:lineStart "78"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#c03-e1> npe:lineEnd "78"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#c03-e1> npe:charStart "5215"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#c03-e1> npe:charEnd "5249"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#c03-e1> npe:section "V. A NALYSIS" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p4 p4.4 L78-78 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1809.06532v1> .
+  <https://arxiv.org/abs/1809.06532v1> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1809.06532v1> dct:title "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tobias Kuhn" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Albert Meroño-Peñuela" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Alexander Malic" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Jorrit H. Poelen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Allen H. Hurlbert" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Emilio Centeno Ortiz" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Laura I. Furlong" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Núria Queralt-Rosinach" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Christine Chichester" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Juan M. Banda" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Egon Willighagen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Friederike Ehrhart" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Chris Evelo" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tareq B. Malas" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Michel Dumontier" .
+  <https://arxiv.org/abs/1809.06532v1> dct:issued "2018"^^xsd:gYear .
+  <https://arxiv.org/abs/1809.06532v1> npe:version "v1" .
+  <https://arxiv.org/abs/1809.06532v1> dct:identifier "arXiv:1809.06532v1" .
+  <https://arxiv.org/abs/1809.06532v1> npe:sha256 "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03> npe:contentHash "cbc0c186e19d5471" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03> npe:claimId "C03" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03> rdfs:label "The assertion graphs of the collection contain 61 184 484 triples." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c03> npe:caseId "example-arxiv-1809.06532" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#Head> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04> np:hasAssertion <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#assertion> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04> np:hasProvenance <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#provenance> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#assertion> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#claim> rdfs:label "The provenance graphs of the collection contain 122 229 003 triples." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#claim> npe:subject <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#subject> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#claim> npe:predicate rel:has_value .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#claim> npe:object <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#object> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#subject> rdfs:label "provenance graphs of the collection" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#object> rdfs:label "triples" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#object> npe:value "122229003"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#object> npe:unit "triples" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#subject> rel:has_value <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#object> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#provenance> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#c04-e1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#c04-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#c04-e1> prov:value "122 229 003 in the provenance graphs" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#c04-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#c04-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#c04-e1> dct:isPartOf <https://arxiv.org/abs/1809.06532v1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#c04-e1> npe:page "4"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#c04-e1> npe:paragraph "p4.4" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#c04-e1> npe:lineStart "78"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#c04-e1> npe:lineEnd "79"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#c04-e1> npe:charStart "5251"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#c04-e1> npe:charEnd "5287"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#c04-e1> npe:section "V. A NALYSIS" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p4 p4.4 L78-79 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1809.06532v1> .
+  <https://arxiv.org/abs/1809.06532v1> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1809.06532v1> dct:title "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tobias Kuhn" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Albert Meroño-Peñuela" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Alexander Malic" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Jorrit H. Poelen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Allen H. Hurlbert" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Emilio Centeno Ortiz" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Laura I. Furlong" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Núria Queralt-Rosinach" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Christine Chichester" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Juan M. Banda" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Egon Willighagen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Friederike Ehrhart" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Chris Evelo" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tareq B. Malas" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Michel Dumontier" .
+  <https://arxiv.org/abs/1809.06532v1> dct:issued "2018"^^xsd:gYear .
+  <https://arxiv.org/abs/1809.06532v1> npe:version "v1" .
+  <https://arxiv.org/abs/1809.06532v1> dct:identifier "arXiv:1809.06532v1" .
+  <https://arxiv.org/abs/1809.06532v1> npe:sha256 "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04> npe:contentHash "265bf9816c13e80d" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04> npe:claimId "C04" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04> rdfs:label "The provenance graphs of the collection contain 122 229 003 triples." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c04> npe:caseId "example-arxiv-1809.06532" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#Head> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05> np:hasAssertion <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#assertion> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05> np:hasProvenance <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#provenance> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#assertion> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#claim> rdfs:label "The publication info graphs of the collection contain 136 738 995 triples." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#claim> npe:subject <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#subject> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#claim> npe:predicate rel:has_value .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#claim> npe:object <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#object> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#subject> rdfs:label "publication info graphs of the collection" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#object> rdfs:label "triples" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#object> npe:value "136738995"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#object> npe:unit "triples" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#subject> rel:has_value <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#object> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#provenance> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#c05-e1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#c05-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#c05-e1> prov:value "136 738 995 in the publication info graphs" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#c05-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#c05-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#c05-e1> dct:isPartOf <https://arxiv.org/abs/1809.06532v1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#c05-e1> npe:page "4"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#c05-e1> npe:paragraph "p4.4" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#c05-e1> npe:lineStart "79"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#c05-e1> npe:lineEnd "80"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#c05-e1> npe:charStart "5293"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#c05-e1> npe:charEnd "5335"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#c05-e1> npe:section "V. A NALYSIS" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p4 p4.4 L79-80 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1809.06532v1> .
+  <https://arxiv.org/abs/1809.06532v1> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1809.06532v1> dct:title "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tobias Kuhn" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Albert Meroño-Peñuela" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Alexander Malic" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Jorrit H. Poelen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Allen H. Hurlbert" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Emilio Centeno Ortiz" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Laura I. Furlong" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Núria Queralt-Rosinach" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Christine Chichester" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Juan M. Banda" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Egon Willighagen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Friederike Ehrhart" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Chris Evelo" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tareq B. Malas" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Michel Dumontier" .
+  <https://arxiv.org/abs/1809.06532v1> dct:issued "2018"^^xsd:gYear .
+  <https://arxiv.org/abs/1809.06532v1> npe:version "v1" .
+  <https://arxiv.org/abs/1809.06532v1> dct:identifier "arXiv:1809.06532v1" .
+  <https://arxiv.org/abs/1809.06532v1> npe:sha256 "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05> npe:contentHash "e4bf573f2fd12058" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05> npe:claimId "C05" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05> rdfs:label "The publication info graphs of the collection contain 136 738 995 triples." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c05> npe:caseId "example-arxiv-1809.06532" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#Head> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06> np:hasAssertion <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#assertion> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06> np:hasProvenance <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#provenance> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#assertion> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#claim> rdfs:label "The nanopublications contain on average 11.3 provenance triples per nanopublication." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#claim> npe:subject <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#subject> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#claim> npe:predicate rel:has_value .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#claim> npe:object <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#object> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#subject> rdfs:label "nanopublications in the collection" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#object> rdfs:label "average provenance triples per nanopublication" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#object> npe:value "11.3"^^xsd:decimal .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#object> npe:unit "triples/nanopublication" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#claim> npe:q_statistic "mean" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#provenance> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#c06-e1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#c06-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#c06-e1> prov:value "with an average of 11.3 provenance triples per nanopublication" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#c06-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#c06-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#c06-e1> dct:isPartOf <https://arxiv.org/abs/1809.06532v1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#c06-e1> npe:page "4"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#c06-e1> npe:paragraph "p4.4" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#c06-e1> npe:lineStart "80"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#c06-e1> npe:lineEnd "80"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#c06-e1> npe:charStart "5395"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#c06-e1> npe:charEnd "5457"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#c06-e1> npe:section "V. A NALYSIS" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p4 p4.4 L80-80 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1809.06532v1> .
+  <https://arxiv.org/abs/1809.06532v1> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1809.06532v1> dct:title "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tobias Kuhn" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Albert Meroño-Peñuela" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Alexander Malic" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Jorrit H. Poelen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Allen H. Hurlbert" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Emilio Centeno Ortiz" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Laura I. Furlong" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Núria Queralt-Rosinach" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Christine Chichester" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Juan M. Banda" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Egon Willighagen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Friederike Ehrhart" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Chris Evelo" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tareq B. Malas" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Michel Dumontier" .
+  <https://arxiv.org/abs/1809.06532v1> dct:issued "2018"^^xsd:gYear .
+  <https://arxiv.org/abs/1809.06532v1> npe:version "v1" .
+  <https://arxiv.org/abs/1809.06532v1> dct:identifier "arXiv:1809.06532v1" .
+  <https://arxiv.org/abs/1809.06532v1> npe:sha256 "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06> npe:contentHash "fc1d71a1a46a38b9" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06> npe:claimId "C06" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06> rdfs:label "The nanopublications contain on average 11.3 provenance triples per nanopublication." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c06> npe:caseId "example-arxiv-1809.06532" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#Head> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07> np:hasAssertion <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#assertion> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07> np:hasProvenance <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#provenance> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#assertion> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#claim> rdfs:label "The average size of a nanopublication in the collection is 35.1 triples." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#claim> npe:subject <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#subject> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#claim> npe:predicate rel:has_value .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#claim> npe:object <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#object> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#subject> rdfs:label "nanopublication in the collection" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#object> rdfs:label "average size" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#object> npe:value "35.1"^^xsd:decimal .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#object> npe:unit "triples" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#claim> npe:q_statistic "mean" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#provenance> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#c07-e1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#c07-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#c07-e1> prov:value "The average size of a nanopublication is 35.1 triples." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#c07-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#c07-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#c07-e1> dct:isPartOf <https://arxiv.org/abs/1809.06532v1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#c07-e1> npe:page "4"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#c07-e1> npe:paragraph "p4.4" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#c07-e1> npe:lineStart "80"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#c07-e1> npe:lineEnd "81"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#c07-e1> npe:charStart "5459"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#c07-e1> npe:charEnd "5513"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#c07-e1> npe:section "V. A NALYSIS" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p4 p4.4 L80-81 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1809.06532v1> .
+  <https://arxiv.org/abs/1809.06532v1> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1809.06532v1> dct:title "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tobias Kuhn" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Albert Meroño-Peñuela" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Alexander Malic" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Jorrit H. Poelen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Allen H. Hurlbert" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Emilio Centeno Ortiz" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Laura I. Furlong" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Núria Queralt-Rosinach" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Christine Chichester" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Juan M. Banda" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Egon Willighagen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Friederike Ehrhart" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Chris Evelo" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tareq B. Malas" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Michel Dumontier" .
+  <https://arxiv.org/abs/1809.06532v1> dct:issued "2018"^^xsd:gYear .
+  <https://arxiv.org/abs/1809.06532v1> npe:version "v1" .
+  <https://arxiv.org/abs/1809.06532v1> dct:identifier "arXiv:1809.06532v1" .
+  <https://arxiv.org/abs/1809.06532v1> npe:sha256 "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07> npe:contentHash "fb73f33b3fd58d35" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07> npe:claimId "C07" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07> rdfs:label "The average size of a nanopublication in the collection is 35.1 triples." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c07> npe:caseId "example-arxiv-1809.06532" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#Head> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08> np:hasAssertion <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#assertion> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08> np:hasProvenance <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#provenance> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#assertion> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#claim> rdfs:label "In predicate position of the provenance graphs, the prov namespace occurs in 98.95% of all nanopublications." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#claim> npe:subject <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#subject> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#claim> npe:predicate rel:has_value .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#claim> npe:object <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#object> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#subject> rdfs:label "prov namespace" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#object> rdfs:label "share of nanopublications using it" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#object> npe:value "98.95"^^xsd:decimal .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#object> npe:unit "%" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#claim> npe:q_condition "provenance graphs, predicate position" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#provenance> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#c08-e1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#c08-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#c08-e1> prov:value "In the provenance graphs, we see the classical provenance and metadata vocabularies in predicate position" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#c08-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#c08-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#c08-e1> dct:isPartOf <https://arxiv.org/abs/1809.06532v1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#c08-e1> npe:page "5"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#c08-e1> npe:paragraph "p5.22" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#c08-e1> npe:lineStart "100"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#c08-e1> npe:lineEnd "102"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#c08-e1> npe:charStart "2760"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#c08-e1> npe:charEnd "2865"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#c08-e1> npe:section "V. A NALYSIS" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#c08-e2> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#c08-e2> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#c08-e2> prov:value "prov reaches near-universal acceptance by occurring in 98.95% of all nanopublications in that position" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#c08-e2> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#c08-e2> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#c08-e2> dct:isPartOf <https://arxiv.org/abs/1809.06532v1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#c08-e2> npe:page "5"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#c08-e2> npe:paragraph "p5.22" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#c08-e2> npe:lineStart "103"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#c08-e2> npe:lineEnd "105"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#c08-e2> npe:charStart "2931"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#c08-e2> npe:charEnd "3033"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#c08-e2> npe:section "V. A NALYSIS" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#assertion> npe:confidenceBasis "2/2 evidence quotes verified in source text: src-1 p5 p5.22 L100-102 (exact), src-1 p5 p5.22 L103-105 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1809.06532v1> .
+  <https://arxiv.org/abs/1809.06532v1> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1809.06532v1> dct:title "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tobias Kuhn" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Albert Meroño-Peñuela" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Alexander Malic" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Jorrit H. Poelen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Allen H. Hurlbert" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Emilio Centeno Ortiz" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Laura I. Furlong" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Núria Queralt-Rosinach" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Christine Chichester" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Juan M. Banda" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Egon Willighagen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Friederike Ehrhart" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Chris Evelo" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tareq B. Malas" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Michel Dumontier" .
+  <https://arxiv.org/abs/1809.06532v1> dct:issued "2018"^^xsd:gYear .
+  <https://arxiv.org/abs/1809.06532v1> npe:version "v1" .
+  <https://arxiv.org/abs/1809.06532v1> dct:identifier "arXiv:1809.06532v1" .
+  <https://arxiv.org/abs/1809.06532v1> npe:sha256 "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08> npe:contentHash "36d52a4ac7af5fdc" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08> npe:claimId "C08" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08> rdfs:label "In predicate position of the provenance graphs, the prov namespace occurs in 98.95% of all nanopublications." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c08> npe:caseId "example-arxiv-1809.06532" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#Head> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09> np:hasAssertion <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#assertion> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09> np:hasProvenance <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#provenance> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#assertion> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#claim> rdfs:label "The Weighted Interests Vocabulary (wi) appears in more than 93% of all nanopublications." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#claim> npe:subject <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#subject> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#claim> npe:predicate rel:has_value .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#claim> npe:object <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#object> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#subject> rdfs:label "Weighted Interests Vocabulary (wi)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#object> rdfs:label "share of nanopublications using it" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#object> npe:value ">93" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#object> npe:unit "%" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#claim> npe:q_condition "provenance graphs, predicate position (context of the preceding sentence)" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#provenance> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#c09-e1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#c09-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#c09-e1> prov:value "The Weighted Interests Vocabulary (wi) is also surprisingly popular, appearing in more than 93% of all nanopublications." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#c09-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#c09-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#c09-e1> dct:isPartOf <https://arxiv.org/abs/1809.06532v1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#c09-e1> npe:page "5"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#c09-e1> npe:paragraph "p5.22" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#c09-e1> npe:lineStart "105"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#c09-e1> npe:lineEnd "107"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#c09-e1> npe:charStart "3035"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#c09-e1> npe:charEnd "3155"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#c09-e1> npe:section "V. A NALYSIS" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p5 p5.22 L105-107 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1809.06532v1> .
+  <https://arxiv.org/abs/1809.06532v1> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1809.06532v1> dct:title "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tobias Kuhn" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Albert Meroño-Peñuela" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Alexander Malic" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Jorrit H. Poelen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Allen H. Hurlbert" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Emilio Centeno Ortiz" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Laura I. Furlong" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Núria Queralt-Rosinach" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Christine Chichester" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Juan M. Banda" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Egon Willighagen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Friederike Ehrhart" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Chris Evelo" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tareq B. Malas" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Michel Dumontier" .
+  <https://arxiv.org/abs/1809.06532v1> dct:issued "2018"^^xsd:gYear .
+  <https://arxiv.org/abs/1809.06532v1> npe:version "v1" .
+  <https://arxiv.org/abs/1809.06532v1> dct:identifier "arXiv:1809.06532v1" .
+  <https://arxiv.org/abs/1809.06532v1> npe:sha256 "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09> npe:contentHash "28b4a15b5dcdaa71" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09> npe:claimId "C09" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09> rdfs:label "The Weighted Interests Vocabulary (wi) appears in more than 93% of all nanopublications." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c09> npe:caseId "example-arxiv-1809.06532" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#Head> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10> np:hasAssertion <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#assertion> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10> np:hasProvenance <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#provenance> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#assertion> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#claim> rdfs:label "At the time of writing, the decentralized nanopublication server network consisted of fifteen server instances in nine countries." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#claim> npe:subject <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#subject> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#claim> npe:predicate rel:has_part .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#claim> npe:object <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#object> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#subject> rdfs:label "decentralized nanopublication publishing network" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#object> rdfs:label "fifteen server instances in nine countries" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#object> npe:value "15"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#object> npe:unit "server instances" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#claim> npe:q_countries "nine" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#claim> npe:q_time "at time of writing (\"currently\")" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#provenance> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#c10-e1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#c10-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#c10-e1> prov:value "a decentralized publishing network [18], [19], currently consisting of fifteen server instances in nine countries" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#c10-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#c10-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#c10-e1> dct:isPartOf <https://arxiv.org/abs/1809.06532v1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#c10-e1> npe:page "2"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#c10-e1> npe:paragraph "p2.8" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#c10-e1> npe:lineStart "73"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#c10-e1> npe:lineEnd "74"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#c10-e1> npe:charStart "3648"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#c10-e1> npe:charEnd "3761"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#c10-e1> npe:section "II. BACKGROUND" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p2 p2.8 L73-74 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1809.06532v1> .
+  <https://arxiv.org/abs/1809.06532v1> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1809.06532v1> dct:title "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tobias Kuhn" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Albert Meroño-Peñuela" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Alexander Malic" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Jorrit H. Poelen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Allen H. Hurlbert" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Emilio Centeno Ortiz" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Laura I. Furlong" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Núria Queralt-Rosinach" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Christine Chichester" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Juan M. Banda" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Egon Willighagen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Friederike Ehrhart" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Chris Evelo" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tareq B. Malas" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Michel Dumontier" .
+  <https://arxiv.org/abs/1809.06532v1> dct:issued "2018"^^xsd:gYear .
+  <https://arxiv.org/abs/1809.06532v1> npe:version "v1" .
+  <https://arxiv.org/abs/1809.06532v1> dct:identifier "arXiv:1809.06532v1" .
+  <https://arxiv.org/abs/1809.06532v1> npe:sha256 "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10> npe:contentHash "7860cc18ba1b6c23" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10> npe:claimId "C10" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10> rdfs:label "At the time of writing, the decentralized nanopublication server network consisted of fifteen server instances in nine countries." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c10> npe:caseId "example-arxiv-1809.06532" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#Head> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11> np:hasAssertion <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#assertion> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11> np:hasProvenance <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#provenance> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#assertion> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#claim> rdfs:label "The datasets available in the nanopublication format are mostly from Life Science domains." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#claim> npe:subject <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#subject> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#claim> npe:predicate rel:has_property .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#claim> npe:object <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#object> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#subject> rdfs:label "datasets available in the nanopublication format" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#object> rdfs:label "mostly from Life Science domains" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#subject> rel:has_property <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#object> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#provenance> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#c11-e1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#c11-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#c11-e1> prov:value "the datasets that have become available in this format are mostly from Life Science domains" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#c11-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#c11-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#c11-e1> dct:isPartOf <https://arxiv.org/abs/1809.06532v1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#c11-e1> npe:page "1"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#c11-e1> npe:paragraph "p1.26" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#c11-e1> npe:lineStart "98"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#c11-e1> npe:lineEnd "100"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#c11-e1> npe:charStart "2030"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#c11-e1> npe:charEnd "2121"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p1 p1.26 L98-100 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1809.06532v1> .
+  <https://arxiv.org/abs/1809.06532v1> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1809.06532v1> dct:title "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tobias Kuhn" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Albert Meroño-Peñuela" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Alexander Malic" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Jorrit H. Poelen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Allen H. Hurlbert" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Emilio Centeno Ortiz" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Laura I. Furlong" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Núria Queralt-Rosinach" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Christine Chichester" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Juan M. Banda" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Egon Willighagen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Friederike Ehrhart" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Chris Evelo" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tareq B. Malas" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Michel Dumontier" .
+  <https://arxiv.org/abs/1809.06532v1> dct:issued "2018"^^xsd:gYear .
+  <https://arxiv.org/abs/1809.06532v1> npe:version "v1" .
+  <https://arxiv.org/abs/1809.06532v1> dct:identifier "arXiv:1809.06532v1" .
+  <https://arxiv.org/abs/1809.06532v1> npe:sha256 "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11> npe:contentHash "b568d1b1f99901a2" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11> npe:claimId "C11" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11> rdfs:label "The datasets available in the nanopublication format are mostly from Life Science domains." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c11> npe:caseId "example-arxiv-1809.06532" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#Head> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12> np:hasAssertion <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#assertion> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12> np:hasProvenance <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#provenance> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#assertion> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#claim> rdfs:label "The DisGeNET nanopublications use the Open Database License (ODbL)." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#claim> npe:subject <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#subject> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#claim> npe:predicate rel:uses .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#claim> npe:object <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#object> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#subject> rdfs:label "DisGeNET nanopublication dataset" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#object> rdfs:label "Open Database License (ODbL)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#subject> rel:uses <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#object> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#provenance> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#c12-e1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#c12-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#c12-e1> prov:value "Apart from DisGeNET using the Open Database License (ODbL)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#c12-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#c12-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#c12-e1> dct:isPartOf <https://arxiv.org/abs/1809.06532v1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#c12-e1> npe:page "5"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#c12-e1> npe:paragraph "p5.21" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#c12-e1> npe:lineStart "67"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#c12-e1> npe:lineEnd "68"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#c12-e1> npe:charStart "856"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#c12-e1> npe:charEnd "914"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#c12-e1> npe:section "V. A NALYSIS" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p5 p5.21 L67-68 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1809.06532v1> .
+  <https://arxiv.org/abs/1809.06532v1> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1809.06532v1> dct:title "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tobias Kuhn" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Albert Meroño-Peñuela" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Alexander Malic" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Jorrit H. Poelen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Allen H. Hurlbert" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Emilio Centeno Ortiz" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Laura I. Furlong" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Núria Queralt-Rosinach" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Christine Chichester" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Juan M. Banda" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Egon Willighagen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Friederike Ehrhart" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Chris Evelo" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tareq B. Malas" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Michel Dumontier" .
+  <https://arxiv.org/abs/1809.06532v1> dct:issued "2018"^^xsd:gYear .
+  <https://arxiv.org/abs/1809.06532v1> npe:version "v1" .
+  <https://arxiv.org/abs/1809.06532v1> dct:identifier "arXiv:1809.06532v1" .
+  <https://arxiv.org/abs/1809.06532v1> npe:sha256 "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12> npe:contentHash "b14de82c8f2b0a4e" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12> npe:claimId "C12" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12> rdfs:label "The DisGeNET nanopublications use the Open Database License (ODbL)." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c12> npe:caseId "example-arxiv-1809.06532" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#Head> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13> np:hasAssertion <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#assertion> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13> np:hasProvenance <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#provenance> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#assertion> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#claim> rdfs:label "WikiPathways has switched to the CC0 1.0 license for its future versions." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#claim> npe:subject <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#subject> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#claim> npe:predicate rel:uses .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#claim> npe:object <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#object> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#subject> rdfs:label "WikiPathways" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#object> rdfs:label "CC0 1.0 license" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#claim> npe:q_time "future versions (after the reported data)" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#provenance> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#c13-e1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#c13-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#c13-e1> prov:value "WikiPathways has just switched to CC0 1.0 for future versions." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#c13-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#c13-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#c13-e1> dct:isPartOf <https://arxiv.org/abs/1809.06532v1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#c13-e1> npe:page "5"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#c13-e1> npe:paragraph "p5.21" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#c13-e1> npe:lineStart "72"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#c13-e1> npe:lineEnd "73"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#c13-e1> npe:charStart "1180"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#c13-e1> npe:charEnd "1242"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#c13-e1> npe:section "V. A NALYSIS" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p5 p5.21 L72-73 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1809.06532v1> .
+  <https://arxiv.org/abs/1809.06532v1> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1809.06532v1> dct:title "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tobias Kuhn" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Albert Meroño-Peñuela" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Alexander Malic" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Jorrit H. Poelen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Allen H. Hurlbert" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Emilio Centeno Ortiz" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Laura I. Furlong" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Núria Queralt-Rosinach" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Christine Chichester" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Juan M. Banda" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Egon Willighagen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Friederike Ehrhart" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Chris Evelo" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tareq B. Malas" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Michel Dumontier" .
+  <https://arxiv.org/abs/1809.06532v1> dct:issued "2018"^^xsd:gYear .
+  <https://arxiv.org/abs/1809.06532v1> npe:version "v1" .
+  <https://arxiv.org/abs/1809.06532v1> dct:identifier "arXiv:1809.06532v1" .
+  <https://arxiv.org/abs/1809.06532v1> npe:sha256 "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13> npe:contentHash "4a3bd25e65534b27" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13> npe:claimId "C13" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13> rdfs:label "WikiPathways has switched to the CC0 1.0 license for its future versions." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c13> npe:caseId "example-arxiv-1809.06532" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#Head> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14> np:hasAssertion <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#assertion> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14> np:hasProvenance <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#provenance> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#assertion> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#claim> rdfs:label "The collection contains 21 versions of the WikiPathways nanopublication dataset." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#claim> npe:subject <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#subject> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#claim> npe:predicate rel:has_part .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#claim> npe:object <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#object> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#subject> rdfs:label "presented nanopublication collection" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#object> rdfs:label "WikiPathways dataset versions" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#object> npe:value "21"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#object> npe:unit "versions" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#subject> rel:has_part <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#object> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#provenance> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#c14-e1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#c14-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#c14-e1> prov:value "the collection also contains new versions of the previously announced nanopublication datasets on DisGeNET (4 versions), WikiPathways (21 versions)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#c14-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#c14-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#c14-e1> dct:isPartOf <https://arxiv.org/abs/1809.06532v1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#c14-e1> npe:page "3"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#c14-e1> npe:paragraph "p3.3" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#c14-e1> npe:lineStart "24"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#c14-e1> npe:lineEnd "25"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#c14-e1> npe:charStart "1458"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#c14-e1> npe:charEnd "1605"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#c14-e1> npe:section "IV. DATA" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p3 p3.3 L24-25 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1809.06532v1> .
+  <https://arxiv.org/abs/1809.06532v1> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1809.06532v1> dct:title "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tobias Kuhn" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Albert Meroño-Peñuela" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Alexander Malic" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Jorrit H. Poelen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Allen H. Hurlbert" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Emilio Centeno Ortiz" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Laura I. Furlong" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Núria Queralt-Rosinach" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Christine Chichester" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Juan M. Banda" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Egon Willighagen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Friederike Ehrhart" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Chris Evelo" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tareq B. Malas" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Michel Dumontier" .
+  <https://arxiv.org/abs/1809.06532v1> dct:issued "2018"^^xsd:gYear .
+  <https://arxiv.org/abs/1809.06532v1> npe:version "v1" .
+  <https://arxiv.org/abs/1809.06532v1> dct:identifier "arXiv:1809.06532v1" .
+  <https://arxiv.org/abs/1809.06532v1> npe:sha256 "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14> npe:contentHash "cffbc123024df9c5" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14> npe:claimId "C14" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14> rdfs:label "The collection contains 21 versions of the WikiPathways nanopublication dataset." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c14> npe:caseId "example-arxiv-1809.06532" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#Head> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15> np:hasAssertion <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#assertion> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15> np:hasProvenance <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#provenance> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#assertion> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#claim> rdfs:label "The LIDDI dataset has 392,340 named graphs, as highlighted by a cited benchmarking study." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#claim> npe:subject <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#subject> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#claim> npe:predicate rel:has_value .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#claim> npe:object <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#object> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#claim> npe:claimKind "background" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#subject> rdfs:label "LIDDI dataset" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#object> rdfs:label "number of graphs" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#object> npe:value "392340"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#object> npe:unit "graphs" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#subject> rel:has_value <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#object> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#provenance> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#c15-e1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#c15-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#c15-e1> prov:value "The LIDDI dataset has already been used for benchmarking named graph handling [13], highlighting LIDDI’s “extremely large number of graphs, 392,340”." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#c15-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#c15-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#c15-e1> dct:isPartOf <https://arxiv.org/abs/1809.06532v1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#c15-e1> npe:page "6"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#c15-e1> npe:paragraph "p6.20" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#c15-e1> npe:lineStart "358"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#c15-e1> npe:lineEnd "361"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#c15-e1> npe:charStart "4620"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#c15-e1> npe:charEnd "4769"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#c15-e1> npe:section "VII. D ISCUSSION" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p6 p6.20 L358-361 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1809.06532v1> .
+  <https://arxiv.org/abs/1809.06532v1> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1809.06532v1> dct:title "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tobias Kuhn" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Albert Meroño-Peñuela" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Alexander Malic" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Jorrit H. Poelen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Allen H. Hurlbert" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Emilio Centeno Ortiz" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Laura I. Furlong" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Núria Queralt-Rosinach" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Christine Chichester" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Juan M. Banda" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Egon Willighagen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Friederike Ehrhart" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Chris Evelo" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tareq B. Malas" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Michel Dumontier" .
+  <https://arxiv.org/abs/1809.06532v1> dct:issued "2018"^^xsd:gYear .
+  <https://arxiv.org/abs/1809.06532v1> npe:version "v1" .
+  <https://arxiv.org/abs/1809.06532v1> dct:identifier "arXiv:1809.06532v1" .
+  <https://arxiv.org/abs/1809.06532v1> npe:sha256 "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15> npe:contentHash "f9ae7b35bc604f49" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15> npe:claimId "C15" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15> rdfs:label "The LIDDI dataset has 392,340 named graphs, as highlighted by a cited benchmarking study." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c15> npe:caseId "example-arxiv-1809.06532" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#Head> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16> np:hasAssertion <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#assertion> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16> np:hasProvenance <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#provenance> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#assertion> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#claim> rdfs:label "LOD Laundromat contains about 100 times more triples (more than 38 billion) than the nanopublication dataset." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#claim> npe:subject <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#subject> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#claim> npe:predicate rel:greater_than .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#claim> npe:object <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#object> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#subject> rdfs:label "LOD Laundromat" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#object> rdfs:label "number of triples of the nanopublication dataset" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#claim> npe:q_absolute "more than 38 billion triples" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#claim> npe:q_comparator "presented nanopublication dataset" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#claim> npe:q_metric "number of triples" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#claim> npe:q_ratio "about 100 times" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#provenance> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#c16-e1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#c16-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#c16-e1> prov:value "LOD Laundromat [5], as another point of comparison, contains about 100 times more triples (currently more than 38 billion)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#c16-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#c16-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#c16-e1> dct:isPartOf <https://arxiv.org/abs/1809.06532v1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#c16-e1> npe:page "6"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#c16-e1> npe:paragraph "p6.20" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#c16-e1> npe:lineStart "363"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#c16-e1> npe:lineEnd "364"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#c16-e1> npe:charStart "4873"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#c16-e1> npe:charEnd "4995"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#c16-e1> npe:section "VII. D ISCUSSION" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p6 p6.20 L363-364 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1809.06532v1> .
+  <https://arxiv.org/abs/1809.06532v1> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1809.06532v1> dct:title "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tobias Kuhn" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Albert Meroño-Peñuela" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Alexander Malic" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Jorrit H. Poelen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Allen H. Hurlbert" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Emilio Centeno Ortiz" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Laura I. Furlong" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Núria Queralt-Rosinach" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Christine Chichester" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Juan M. Banda" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Egon Willighagen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Friederike Ehrhart" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Chris Evelo" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tareq B. Malas" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Michel Dumontier" .
+  <https://arxiv.org/abs/1809.06532v1> dct:issued "2018"^^xsd:gYear .
+  <https://arxiv.org/abs/1809.06532v1> npe:version "v1" .
+  <https://arxiv.org/abs/1809.06532v1> dct:identifier "arXiv:1809.06532v1" .
+  <https://arxiv.org/abs/1809.06532v1> npe:sha256 "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16> npe:contentHash "32761d5b75d61a92" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16> npe:claimId "C16" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16> rdfs:label "LOD Laundromat contains about 100 times more triples (more than 38 billion) than the nanopublication dataset." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c16> npe:caseId "example-arxiv-1809.06532" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#Head> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17> np:hasAssertion <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#assertion> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17> np:hasProvenance <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#provenance> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#assertion> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#claim> rdfs:label "LOD Laundromat has only about 1.5% of the number of named graphs of the nanopublication dataset (658 045 vs. more than 43 million)." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#claim> npe:subject <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#subject> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#claim> npe:predicate rel:less_than .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#claim> npe:object <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#object> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#subject> rdfs:label "LOD Laundromat" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#object> rdfs:label "number of named graphs of the nanopublication dataset" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#claim> npe:q_comparator "presented nanopublication dataset" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#claim> npe:q_comparator_value "more than 43 million" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#claim> npe:q_metric "number of named graphs" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#claim> npe:q_ratio "about 1.5%" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#claim> npe:q_subject_value "658 045" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#provenance> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#c17-e1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#c17-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#c17-e1> prov:value "but only about 1.5% the number of named graphs of our nanopublication dataset (658 045 documents with a named graph each in LOD Laundromat, compared to more than 43 million named graphs in our nanopublication dataset)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#c17-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#c17-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#c17-e1> dct:isPartOf <https://arxiv.org/abs/1809.06532v1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#c17-e1> npe:page "6"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#c17-e1> npe:paragraph "p6.20" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#c17-e1> npe:lineStart "364"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#c17-e1> npe:lineEnd "368"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#c17-e1> npe:charStart "4997"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#c17-e1> npe:charEnd "5214"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#c17-e1> npe:section "VII. D ISCUSSION" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p6 p6.20 L364-368 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1809.06532v1> .
+  <https://arxiv.org/abs/1809.06532v1> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1809.06532v1> dct:title "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tobias Kuhn" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Albert Meroño-Peñuela" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Alexander Malic" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Jorrit H. Poelen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Allen H. Hurlbert" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Emilio Centeno Ortiz" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Laura I. Furlong" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Núria Queralt-Rosinach" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Christine Chichester" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Juan M. Banda" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Egon Willighagen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Friederike Ehrhart" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Chris Evelo" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tareq B. Malas" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Michel Dumontier" .
+  <https://arxiv.org/abs/1809.06532v1> dct:issued "2018"^^xsd:gYear .
+  <https://arxiv.org/abs/1809.06532v1> npe:version "v1" .
+  <https://arxiv.org/abs/1809.06532v1> dct:identifier "arXiv:1809.06532v1" .
+  <https://arxiv.org/abs/1809.06532v1> npe:sha256 "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17> npe:contentHash "64d24f724f795a15" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17> npe:claimId "C17" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17> rdfs:label "LOD Laundromat has only about 1.5% of the number of named graphs of the nanopublication dataset (658 045 vs. more than 43 million)." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c17> npe:caseId "example-arxiv-1809.06532" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#Head> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18> np:hasAssertion <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#assertion> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18> np:hasProvenance <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#provenance> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#assertion> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#claim> rdfs:label "The authors suggest the data may prove valuable for studying provenance modeling and the PROV ontology." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#claim> npe:subject <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#subject> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#claim> npe:predicate rel:enables .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#claim> npe:object <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#object> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#claim> npe:modality "possible" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#claim> npe:claimKind "interpretation" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#subject> rdfs:label "presented nanopublication data" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#object> rdfs:label "studies of provenance modeling and the PROV ontology" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#provenance> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#c18-e1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#c18-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#c18-e1> prov:value "our data may also prove to be valuable to study the modeling and processes related to provenance in general and the PROV ontology in particular" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#c18-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#c18-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#c18-e1> dct:isPartOf <https://arxiv.org/abs/1809.06532v1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#c18-e1> npe:page "6"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#c18-e1> npe:paragraph "p6.20" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#c18-e1> npe:lineStart "352"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#c18-e1> npe:lineEnd "354"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#c18-e1> npe:charStart "4240"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#c18-e1> npe:charEnd "4383"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#c18-e1> npe:section "VII. D ISCUSSION" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p6 p6.20 L352-354 (exact); evidence_type=direct; source modality=possible; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1809.06532v1> .
+  <https://arxiv.org/abs/1809.06532v1> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1809.06532v1> dct:title "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tobias Kuhn" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Albert Meroño-Peñuela" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Alexander Malic" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Jorrit H. Poelen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Allen H. Hurlbert" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Emilio Centeno Ortiz" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Laura I. Furlong" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Núria Queralt-Rosinach" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Christine Chichester" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Juan M. Banda" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Egon Willighagen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Friederike Ehrhart" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Chris Evelo" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tareq B. Malas" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Michel Dumontier" .
+  <https://arxiv.org/abs/1809.06532v1> dct:issued "2018"^^xsd:gYear .
+  <https://arxiv.org/abs/1809.06532v1> npe:version "v1" .
+  <https://arxiv.org/abs/1809.06532v1> dct:identifier "arXiv:1809.06532v1" .
+  <https://arxiv.org/abs/1809.06532v1> npe:sha256 "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18> npe:contentHash "deee4c7bf34198b7" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18> npe:claimId "C18" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18> rdfs:label "The authors suggest the data may prove valuable for studying provenance modeling and the PROV ontology." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c18> npe:caseId "example-arxiv-1809.06532" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#Head> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19> np:hasAssertion <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#assertion> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19> np:hasProvenance <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#provenance> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#assertion> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#claim> rdfs:label "Unlike Research Objects, nanopublications do not directly cover things like source code or diagrams." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#claim> npe:subject <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#subject> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#claim> npe:predicate rel:has_part .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#claim> npe:object <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#object> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#claim> npe:polarity "negative" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#subject> rdfs:label "nanopublications" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#object> rdfs:label "source code or diagrams" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#claim> npe:q_comparator "Research Objects / micropublications" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#claim> npe:q_reason "exclusive focus on Linked Data" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#provenance> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#c19-e1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#c19-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#c19-e1> prov:value "Nanopublications differ from these approaches in their exclusive focus on Linked Data (thereby not directly covering things like source code or diagrams)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#c19-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#c19-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#c19-e1> dct:isPartOf <https://arxiv.org/abs/1809.06532v1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#c19-e1> npe:page "3"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#c19-e1> npe:paragraph "p3.1" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#c19-e1> npe:lineStart "8"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#c19-e1> npe:lineEnd "11"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#c19-e1> npe:charStart "462"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#c19-e1> npe:charEnd "615"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#c19-e1> npe:section "III. R ELATED W ORK" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p3 p3.1 L8-11 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1809.06532v1> .
+  <https://arxiv.org/abs/1809.06532v1> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1809.06532v1> dct:title "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tobias Kuhn" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Albert Meroño-Peñuela" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Alexander Malic" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Jorrit H. Poelen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Allen H. Hurlbert" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Emilio Centeno Ortiz" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Laura I. Furlong" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Núria Queralt-Rosinach" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Christine Chichester" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Juan M. Banda" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Egon Willighagen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Friederike Ehrhart" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Chris Evelo" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tareq B. Malas" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Michel Dumontier" .
+  <https://arxiv.org/abs/1809.06532v1> dct:issued "2018"^^xsd:gYear .
+  <https://arxiv.org/abs/1809.06532v1> npe:version "v1" .
+  <https://arxiv.org/abs/1809.06532v1> dct:identifier "arXiv:1809.06532v1" .
+  <https://arxiv.org/abs/1809.06532v1> npe:sha256 "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19> npe:contentHash "375aa898024383b7" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19> npe:claimId "C19" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19> rdfs:label "Unlike Research Objects, nanopublications do not directly cover things like source code or diagrams." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c19> npe:caseId "example-arxiv-1809.06532" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#Head> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20> np:hasAssertion <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#assertion> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20> np:hasProvenance <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#provenance> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#assertion> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#claim> rdfs:label "Assertion-graph triples make up about 16.2% of the 378 654 287 triples in the collection." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#claim> npe:subject <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#subject> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#claim> npe:predicate rel:has_value .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#claim> npe:object <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#object> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#subject> rdfs:label "assertion graphs of the collection" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#object> rdfs:label "share of all triples" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#object> npe:value "16.2"^^xsd:decimal .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#object> npe:unit "%" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#subject> rel:has_value <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#object> .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#provenance> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#c20-e1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#c20-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#c20-e1> prov:value "The 10 803 231 nanopublications are in made up of 378 654 287 triples in total, 61 184 484 in the assertion graphs" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#c20-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#c20-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#c20-e1> dct:isPartOf <https://arxiv.org/abs/1809.06532v1> .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#c20-e1> npe:page "4"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#c20-e1> npe:paragraph "p4.4" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#c20-e1> npe:lineStart "76"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#c20-e1> npe:lineEnd "78"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#c20-e1> npe:charStart "5135"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#c20-e1> npe:charEnd "5249"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#c20-e1> npe:section "V. A NALYSIS" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#assertion> npe:evidenceType "indirect" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#assertion> npe:confidence "medium" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p4 p4.4 L76-78 (exact); evidence_type=indirect; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#assertion> npe:derivation "61 184 484 / 378 654 287 = 0.1616 -> 16.2% (computed by the extractor; the paper does not state this share)" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1809.06532v1> .
+  <https://arxiv.org/abs/1809.06532v1> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1809.06532v1> dct:title "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tobias Kuhn" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Albert Meroño-Peñuela" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Alexander Malic" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Jorrit H. Poelen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Allen H. Hurlbert" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Emilio Centeno Ortiz" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Laura I. Furlong" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Núria Queralt-Rosinach" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Christine Chichester" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Juan M. Banda" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Egon Willighagen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Friederike Ehrhart" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Chris Evelo" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tareq B. Malas" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Michel Dumontier" .
+  <https://arxiv.org/abs/1809.06532v1> dct:issued "2018"^^xsd:gYear .
+  <https://arxiv.org/abs/1809.06532v1> npe:version "v1" .
+  <https://arxiv.org/abs/1809.06532v1> dct:identifier "arXiv:1809.06532v1" .
+  <https://arxiv.org/abs/1809.06532v1> npe:sha256 "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c" .
+}
+
+<http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20> npe:contentHash "34dc3eb8b0916bab" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20> npe:claimId "C20" .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20> rdfs:label "Assertion-graph triples make up about 16.2% of the 378 654 287 triples in the collection." .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/example-arxiv-1809-06532/c20> npe:caseId "example-arxiv-1809.06532" .
+}

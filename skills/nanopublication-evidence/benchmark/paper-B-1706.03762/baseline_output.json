@@ -1,0 +1,19 @@
+{
+  "_note": "DEVELOPER-SIMULATED BASELINE: written to mimic a typical unaided agent answer to task.md (no skill, same PDF). Not produced by the official platform.",
+  "paper": {"title": "Attention Is All You Need", "authors": "Vaswani et al.", "year": 2017, "venue": "NeurIPS 2017", "doi": "10.48550/arXiv.1706.03762"},
+  "claims": [
+    {"id": 1, "claim": "The Transformer achieves 28.4 BLEU on WMT 2014 English-to-German, improving over the existing best results including ensembles by over 2 BLEU, and establishes a new single-model state-of-the-art BLEU score of 41.8 on English-to-French.",
+     "evidence": "Our model achieves 28.4 BLEU on the WMT 2014 English-to-German translation task, improving over the existing best results, including ensembles, by over 2 BLEU.", "page": 1, "confidence": 0.95},
+    {"id": 2, "claim": "The Transformer is superior in quality while being more parallelizable and requiring significantly less time to train.",
+     "evidence": "Experiments on two machine translation tasks show these models to be superior in quality while being more parallelizable and requiring significantly less time to train.", "page": 1, "confidence": 0.9},
+    {"id": 3, "claim": "The big model was trained in 3.5 days on 8 P100 GPUs and costs a fraction of the training cost of previous models.",
+     "evidence": "Training took 3.5 days on 8 P100 GPUs ... at a fraction of the training cost of any of the competitive models.", "page": 8, "confidence": 0.9},
+    {"id": 4, "claim": "The base model surpasses all previously published models and ensembles.",
+     "evidence": "Even our base model surpasses all previously published models and ensembles", "page": 8, "confidence": 0.85},
+    {"id": 5, "claim": "On English-to-French the big model reaches 41.8 BLEU, outperforming all previously published single models at less than 1/4 of the training cost.",
+     "evidence": "our big model achieves a BLEU score of 41.8, outperforming all of the previously published single models, at less than 1/4 the training cost", "page": 8, "confidence": 0.9},
+    {"id": 6, "claim": "Self-attention layers are faster than recurrent layers when the sequence length is smaller than the representation dimensionality.",
+     "evidence": "self-attention layers are faster than recurrent layers when the sequence length n is smaller than the representation dimensionality d", "page": 6, "confidence": 0.8}
+  ],
+  "summary": "The paper introduces the Transformer, which achieves state-of-the-art BLEU on WMT 2014 EN-DE (28.4) and EN-FR (41.8) with lower training cost."
+}

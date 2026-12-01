@@ -1,0 +1,284 @@
+@prefix np: <http://www.nanopub.org/nschema#> .
+@prefix npx: <http://purl.org/nanopub/x/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix dct: <http://purl.org/dc/terms/> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix fabio: <http://purl.org/spar/fabio/> .
+@prefix npe: <https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#> .
+@prefix rel: <https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#> .
+
+<http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#Head> {
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1> np:hasAssertion <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#assertion> .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1> np:hasProvenance <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#provenance> .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#assertion> {
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#claim> rdfs:label "The prov namespace occurs in 98.95% of all nanopublications in the provenance graphs' predicate position." .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#claim> npe:subject <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#subject> .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#claim> npe:predicate rel:has_value .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#claim> npe:object <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#object> .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#subject> rdfs:label "prov namespace" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#object> rdfs:label "share of nanopublications" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#object> npe:value "98.95"^^xsd:decimal .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#object> npe:unit "%" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#claim> npe:q_condition "provenance graphs, predicate position" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#provenance> {
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e1> .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e1> prov:value "In the provenance graphs, we see the classical provenance and metadata vocabularies in predicate position" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e1> dct:isPartOf <https://arxiv.org/abs/1809.06532v1> .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e1> npe:page "5"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e1> npe:paragraph "p5.22" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e1> npe:lineStart "100"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e1> npe:lineEnd "102"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e1> npe:charStart "2760"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e1> npe:charEnd "2865"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e1> npe:section "V. A NALYSIS" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e2> .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e2> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e2> prov:value "prov reaches near-universal acceptance by occurring in 98.95% of all nanopublications in that position" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e2> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e2> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e2> dct:isPartOf <https://arxiv.org/abs/1809.06532v1> .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e2> npe:page "5"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e2> npe:paragraph "p5.22" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e2> npe:lineStart "103"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e2> npe:lineEnd "105"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e2> npe:charStart "2931"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e2> npe:charEnd "3033"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e2> npe:section "V. A NALYSIS" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#assertion> npe:confidenceBasis "2/2 evidence quotes verified in source text: src-1 p5 p5.22 L100-102 (exact), src-1 p5 p5.22 L103-105 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#assertion> npe:verdict "supported" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1809.06532v1> .
+  <https://arxiv.org/abs/1809.06532v1> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1809.06532v1> dct:title "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tobias Kuhn" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Albert Meroño-Peñuela" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Alexander Malic" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Jorrit H. Poelen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Allen H. Hurlbert" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Emilio Centeno Ortiz" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Laura I. Furlong" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Núria Queralt-Rosinach" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Christine Chichester" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Juan M. Banda" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Egon Willighagen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Friederike Ehrhart" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Chris Evelo" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tareq B. Malas" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Michel Dumontier" .
+  <https://arxiv.org/abs/1809.06532v1> dct:issued "2018"^^xsd:gYear .
+  <https://arxiv.org/abs/1809.06532v1> npe:version "v1" .
+  <https://arxiv.org/abs/1809.06532v1> dct:identifier "arXiv:1809.06532v1" .
+  <https://arxiv.org/abs/1809.06532v1> npe:sha256 "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1> npe:contentHash "6ccc77e3f028befa" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1> npe:claimId "V1" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1> rdfs:label "The prov namespace occurs in 98.95% of all nanopublications in the provenance graphs' predicate position." .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v1> npe:caseId "selftest-A-verify" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#Head> {
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2> np:hasAssertion <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#assertion> .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2> np:hasProvenance <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#provenance> .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#assertion> {
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#claim> rdfs:label "The nanopublication server network consists of twenty servers in nine countries." .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#claim> npe:subject <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#subject> .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#claim> npe:predicate rel:has_part .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#claim> npe:object <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#object> .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#subject> rdfs:label "decentralized nanopublication server network" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#object> rdfs:label "server instances" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#object> npe:value "20"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#subject> rel:has_part <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#object> .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#provenance> {
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#v2-e1> .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#v2-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#v2-e1> prov:value "currently consisting of fifteen server instances in nine countries" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#v2-e1> npe:role "refutes" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#v2-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#v2-e1> dct:isPartOf <https://arxiv.org/abs/1809.06532v1> .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#v2-e1> npe:page "2"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#v2-e1> npe:paragraph "p2.8" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#v2-e1> npe:lineStart "73"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#v2-e1> npe:lineEnd "74"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#v2-e1> npe:charStart "3695"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#v2-e1> npe:charEnd "3761"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#v2-e1> npe:section "II. BACKGROUND" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p2 p2.8 L73-74 (exact); evidence_type=direct; confidence refers to the verdict 'contradicted'; QC: 0 error(s), 0 warning(s); agent: the claimed number 20 is intentionally absent from the refuting evidence" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#assertion> npe:verdict "contradicted" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1809.06532v1> .
+  <https://arxiv.org/abs/1809.06532v1> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1809.06532v1> dct:title "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tobias Kuhn" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Albert Meroño-Peñuela" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Alexander Malic" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Jorrit H. Poelen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Allen H. Hurlbert" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Emilio Centeno Ortiz" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Laura I. Furlong" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Núria Queralt-Rosinach" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Christine Chichester" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Juan M. Banda" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Egon Willighagen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Friederike Ehrhart" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Chris Evelo" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tareq B. Malas" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Michel Dumontier" .
+  <https://arxiv.org/abs/1809.06532v1> dct:issued "2018"^^xsd:gYear .
+  <https://arxiv.org/abs/1809.06532v1> npe:version "v1" .
+  <https://arxiv.org/abs/1809.06532v1> dct:identifier "arXiv:1809.06532v1" .
+  <https://arxiv.org/abs/1809.06532v1> npe:sha256 "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2> npe:contentHash "8e0a2bdbfdc04dfc" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2> npe:claimId "V2" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2> rdfs:label "The nanopublication server network consists of twenty servers in nine countries." .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v2> npe:caseId "selftest-A-verify" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#Head> {
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3> np:hasAssertion <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#assertion> .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3> np:hasProvenance <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#provenance> .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#assertion> {
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#claim> rdfs:label "The head graphs contain 58 501 805 triples." .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#claim> npe:subject <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#subject> .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#claim> npe:predicate rel:has_value .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#claim> npe:object <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#object> .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#subject> rdfs:label "head graphs" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#object> rdfs:label "triples" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#object> npe:value "58501805"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#subject> rel:has_value <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#object> .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#provenance> {
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#assertion> npe:evidenceType "none" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#assertion> npe:confidence "medium" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#assertion> npe:confidenceBasis "no evidence quote; evidence_type=none; confidence refers to the verdict 'not_reported'; absence judged after search_scope: src-1 all pages: searched 'head graph', 'head', triple counts paragraph p4.4; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#assertion> npe:verdict "not_reported" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3> npe:contentHash "add71bca68f1c299" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3> npe:claimId "V3" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3> rdfs:label "The head graphs contain 58 501 805 triples." .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v3> npe:caseId "selftest-A-verify" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#Head> {
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4> np:hasAssertion <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#assertion> .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4> np:hasProvenance <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#provenance> .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#assertion> {
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#claim> rdfs:label "Creative Commons licenses dominate the dataset, mostly CC BY 3.0." .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#claim> npe:subject <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#subject> .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#claim> npe:predicate rel:uses .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#claim> npe:object <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#object> .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#subject> rdfs:label "nanopublication dataset" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#object> rdfs:label "Creative Commons licenses (mostly CC BY 3.0)" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#subject> rel:uses <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#object> .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#provenance> {
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#v4-e1> .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#v4-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#v4-e1> prov:value "Creative Commons (CC) licenses dominate the dataset, mostly in its CC BY flavor in version 3.0" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#v4-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#v4-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#v4-e1> dct:isPartOf <https://arxiv.org/abs/1809.06532v1> .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#v4-e1> npe:page "5"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#v4-e1> npe:paragraph "p5.21" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#v4-e1> npe:lineStart "68"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#v4-e1> npe:lineEnd "69"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#v4-e1> npe:charStart "916"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#v4-e1> npe:charEnd "1010"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#v4-e1> npe:section "V. A NALYSIS" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p5 p5.21 L68-69 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#assertion> npe:verdict "supported" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1809.06532v1> .
+  <https://arxiv.org/abs/1809.06532v1> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1809.06532v1> dct:title "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tobias Kuhn" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Albert Meroño-Peñuela" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Alexander Malic" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Jorrit H. Poelen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Allen H. Hurlbert" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Emilio Centeno Ortiz" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Laura I. Furlong" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Núria Queralt-Rosinach" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Christine Chichester" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Juan M. Banda" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Egon Willighagen" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Friederike Ehrhart" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Chris Evelo" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Tareq B. Malas" .
+  <https://arxiv.org/abs/1809.06532v1> dct:creator "Michel Dumontier" .
+  <https://arxiv.org/abs/1809.06532v1> dct:issued "2018"^^xsd:gYear .
+  <https://arxiv.org/abs/1809.06532v1> npe:version "v1" .
+  <https://arxiv.org/abs/1809.06532v1> dct:identifier "arXiv:1809.06532v1" .
+  <https://arxiv.org/abs/1809.06532v1> npe:sha256 "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4> npe:contentHash "1ace0807347f07ba" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4> npe:claimId "V4" .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4> rdfs:label "Creative Commons licenses dominate the dataset, mostly CC BY 3.0." .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-a-verify/v4> npe:caseId "selftest-A-verify" .
+}

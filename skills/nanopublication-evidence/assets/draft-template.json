@@ -1,0 +1,44 @@
+{
+  "_comment": "Draft written by the agent (semantic work only). `npe.py build` adds locators, ids, hashes, provenance, QC, confidence, status and exports. Field meanings: references/field-dictionary.md. This is a template, not an answer.",
+  "case_id": null,
+  "task_mode": "extraction",
+  "task_summary": "one line: what the task asks, scope (sections/paragraph/claims), language",
+  "source_overrides": {
+    "src-1": {"title": null, "authors": [], "year": null, "doi": null, "version": null, "venue": null, "basis": "src-1 p1 title block / footer"}
+  },
+  "claims": [
+    {
+      "claim_id": "C001",
+      "target_id": null,
+      "statement": "One atomic, self-contained claim with its scope, e.g. 'In adult mice, drug A reduced plasma marker X by 20% vs vehicle.'",
+      "claim_kind": "result",
+      "subject": {"label": "drug A", "source_term": "A"},
+      "predicate": "decreases",
+      "object": {"label": "plasma marker X", "value": "20", "unit": "%"},
+      "qualifiers": {"population": "adult mice", "comparator": "vehicle", "condition": null, "time": null, "statistic": null},
+      "polarity": "positive",
+      "modality": "asserted",
+      "evidence_type": "direct",
+      "evidence": [
+        {"quote": "exact contiguous text copied from the read file", "source_id": "src-1", "page": 3, "role": "supports"}
+      ],
+      "derivation": null,
+      "verdict": null,
+      "search_scope": null,
+      "confidence_note": null
+    }
+  ],
+  "answer": null,
+  "not_reported": [
+    {"item": "what was asked but is absent", "search_scope": "pages/sections/terms searched", "status": "not_reported"}
+  ],
+  "conflicts": [
+    {"description": "two passages disagree", "evidence": [{"source_id": "src-1", "page": 2, "quote": "..."}], "resolution": "not resolved; both reported"}
+  ],
+  "uncertainties": [],
+  "coverage_complete": true,
+  "coverage_note": null,
+  "contract_overrides": {},
+  "field_map": {"top": {}, "claim": {}, "evidence": {}, "source": {}},
+  "external_vocabulary": []
+}

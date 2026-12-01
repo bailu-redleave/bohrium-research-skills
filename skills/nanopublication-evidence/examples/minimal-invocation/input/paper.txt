@@ -1,0 +1,9 @@
+SYNTHETIC DEMO TEXT (示例材料，非真实论文，非正式案例)
+Title: A Synthetic Study of Drug A in Mice
+Authors: Example Author; Second Author
+Year: 2026
+
+Results
+
+In adult mice, drug A increased plasma marker X by 20% relative to vehicle. Drug A reduced marker Y.
+These results suggest that A may activate pathway P. No effect on marker X was observed in juvenile mice.

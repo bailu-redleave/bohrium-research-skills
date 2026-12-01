@@ -1,0 +1,67 @@
+{
+ "note": "Self-test with developer-simulated baseline; deterministic checks only; not an official platform score.",
+ "baseline": {
+  "claims": 7,
+  "mean_words_per_claim": 19.0,
+  "compound_claims_pct": 14.3,
+  "claims_over_30_words_pct": 14.3,
+  "evidence_quotes": 7,
+  "quotes_verbatim_in_source_pct": 85.7,
+  "quotes_on_stated_page_pct": 85.7,
+  "claims_with_numbers_absent_from_own_evidence_pct": 14.3,
+  "field_coverage_pct": {
+   "statement": 100.0,
+   "subject": 0.0,
+   "predicate": 0.0,
+   "object": 0.0,
+   "evidence_quote": 100.0,
+   "page": 100.0,
+   "paragraph": 0.0,
+   "line": 0.0,
+   "evidence_type": 0.0,
+   "confidence_basis": 0.0,
+   "claim_provenance": 0.0,
+   "stable_id": 0.0
+  }
+ },
+ "skill": {
+  "claims": 20,
+  "mean_words_per_claim": 13.6,
+  "compound_claims_pct": 0.0,
+  "claims_over_30_words_pct": 0.0,
+  "evidence_quotes": 21,
+  "quotes_verbatim_in_source_pct": 100.0,
+  "quotes_on_stated_page_pct": 100.0,
+  "claims_with_numbers_absent_from_own_evidence_pct": 5.0,
+  "field_coverage_pct": {
+   "statement": 100.0,
+   "subject": 100.0,
+   "predicate": 100.0,
+   "object": 100.0,
+   "evidence_quote": 100.0,
+   "page": 100.0,
+   "paragraph": 100.0,
+   "line": 100.0,
+   "evidence_type": 100.0,
+   "confidence_basis": 100.0,
+   "claim_provenance": 100.0,
+   "stable_id": 100.0
+  }
+ },
+ "run_level": {
+  "baseline": {
+   "run_status": false,
+   "not_reported_list": false,
+   "conflicts_list": false,
+   "metadata_with_source_basis": false,
+   "rdf_export": false
+  },
+  "skill": {
+   "run_status": true,
+   "not_reported_list": 2,
+   "conflicts_list": 0,
+   "metadata_with_source_basis": true,
+   "rdf_export": true
+  }
+ }
+}

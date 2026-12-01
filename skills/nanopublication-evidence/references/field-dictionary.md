@@ -1,106 +1,89 @@
-# 字段字典与序列化约定
+# 字段字典（npe 2.0）
 
-本模型是**内部规范化表示**，用于防止语义丢失。实际交付必须逐字段适配 `/input/case.json` 的原始 `output_contract`：合同要求的名称、类型、枚举、层级、顺序和空值规则优先。合同未要求的内部辅助字段留在 `/app/work`，不要擅自增加最终 JSON 字段。
+规范化结果（`/app/work/result.full.json`）的全部字段。**你只需在 draft 中写标 ✍ 的字段**；其余由 `npe.py build` 计算。若任务有 `output_contract`，最终 `result.json` 以合同字段名为准（见 SKILL.md「输出合同」），规范化结果仍完整保留。
 
-## 1. 顶层记录
+## 1. 顶层
 
-| 字段 | 类型 | 含义与约束 |
+| 字段 | 类型 | 来源 | 含义 |
+|---|---|---|---|
+| `case_id` | 原类型 | case.json | 与输入完全一致；draft 与 case 不一致时报错（退出码 2）。 |
+| `task_mode` ✍ | enum | draft | `extraction` / `verification` / `qa` / `translation` / `knowledge_structuring`。 |
+| `status` | enum | 计算 | `success`：所有断言证据已核验且无 QC error；`partial`：有 error、覆盖不完整、有空页或无断言；`undeterminable`：没有可读原文；`refused`：draft 设置了 `refused`（写原因）。 |
+| `run_status` | object | 计算 | `{status, reasons[], manual_takeover[]}`；`manual_takeover` 列出需人工接管的 `claim_id: 规则`。 |
+| `input` | object | 计算 | `case_file`、`source_ids`、`task_summary` ✍。 |
+| `sources[]` | array | index+✍ | 见 §2。 |
+| `claims[]` | array | ✍+计算 | 见 §3。 |
+| `answer` ✍ | 任意 | draft | 问答/翻译/结构化任务的直接答案。 |
+| `not_reported[]` ✍ | array | draft | `{item, search_scope, status:"not_reported", note}`：已查全仍未找到。 |
+| `conflicts[]` ✍ | array | draft+核验 | `{description, evidence[], resolution}`；其 evidence 同样被定位核验。 |
+| `uncertainties[]` | array | draft+计算 | 你的不确定项 + 自动追加的来源问题（R01–R04）。 |
+| `qc_summary` | object | 计算 | `counts`（断言数、证据核验数、error/warning、置信度分布、证据类型分布）与 `issues[]`。 |
+| `exports` | object | 计算 | `trig`、`jsonld`、`jsonl` 文件路径。 |
+| `generated_by` | object | 计算 | 工具版本、词表版本、`created`（draft 的 `created` 或 `SOURCE_DATE_EPOCH`，保证可复现）。 |
+| `coverage_complete` ✍ / `coverage_note` ✍ | bool / str | draft | 设为 false 时状态降为 partial。 |
+| `status_override` ✍ | enum | draft | 只能把 success 降为 partial/undeterminable/refused，不能升级。 |
+| `contract_overrides` ✍ / `field_map` ✍ / `external_vocabulary` ✍ | — | draft | 合同映射与外部词表。 |
+
+## 2. sources[]（来源元数据）
+
+| 字段 | 含义 |
+|---|---|
+| `source_id` | `src-1`…（按发现顺序稳定编号）；`src-NL` 为同一 PDF 的 `-layout` 版本（`variant_of`）。 |
+| `file_name`, `sha256`, `media_type`, `page_count` | 原件身份；sha256 对原始字节计算。 |
+| `extraction` | `pdftotext` / `pdftotext-layout` / `pymupdf` / `pypdf` / `+ocr` / `text:utf-8` / `html-to-text` / `no_text_layer` / `failed` / `empty_text`。 |
+| `line_numbering` | `lines within PDF page`（PDF：页内行号）或 `file lines`（文本：文件行号）。 |
+| `title`, `authors[]`, `year`, `doi`, `arxiv_id`, `pmid`, `version`, `venue`, `url`, `license` | 书目元数据。自动嗅探（PDF 信息字典、首页 DOI/arXiv 标记、版权年份）+ ✍ `source_overrides` 确认。 |
+| `metadata_basis` | 每个字段的依据（如 `"arXiv stamp in text"`、`"agent (see agent_basis)"`）与 `agent_basis`（你写的页内位置）。 |
+| `metadata_missing[]` | 仍缺的 title/authors/year/标识符。 |
+| `empty_pages[]` | 无文本层页码。 |
+
+## 3. claims[]（原子断言）
+
+| 字段 | 来源 | 含义 / 约束 |
 |---|---|---|
-| `case_id` | string/原合同类型 | 与输入 `case_id` 完全相等，不重新生成。 |
-| `status` | enum | `success`：目标全部完成且核验通过；`partial`：部分完成或材料部分不可读；`unverifiable`：因材料/读取/证据问题无法判定；`refused`：任务不允许或无法安全执行并说明原因。若合同另给枚举，使用合同值。 |
-| `task_mode` | enum | `extraction`、`verification`、`qa`、`translation` 或 `knowledge_structuring`，用于解释处理路径。 |
-| `sources` | array | 实际使用的来源清单；不使用的文件不伪造为元数据证据。 |
-| `claims` | array | 原子断言；问答或翻译任务仍需为关键结论保留等价证据链，具体字段服从合同。 |
-| `answer` | 原合同类型 | 对问题的直接回答，不代替证据字段。 |
-| `translations` | array | 译文及其源段定位；证据引文仍保留源语言。 |
-| `uncertainties` | array | 未报告、冲突、OCR/提取限制、范围缺口和未解决歧义；每项应给受影响 ID 与原因。 |
-| `changes` | array | 实质性修复、状态变化及真实执行的验证；不是编辑日志装饰，不填未执行步骤。 |
+| `claim_id` ✍ | draft（缺省 C001…） | 案例内唯一、稳定。 |
+| `target_id` ✍ | draft | 核验/问答任务中输入断言或问题的原 ID。 |
+| `statement` ✍ | draft | 一句自足的原子断言，含必要条件；核验任务保留原断言原文。 |
+| `claim_kind` ✍ | draft | `result`（默认）/ `method` / `background` / `hypothesis` / `interpretation` / `metadata`。 |
+| `subject` ✍ | draft | `{label, source_term}`；label 为消解后的主体。 |
+| `predicate` ✍ | draft | 受控词表 id（`relations.json`）；`other` 需 `predicate_note`。 |
+| `object` ✍ | draft | `{label, value, unit, source_term}`；数值断言把数写进 `value`。 |
+| `qualifiers` ✍ | draft | 自由键：`population`、`condition`、`comparator`、`time`、`dose`、`statistic`、`task`、`metric`、`ratio` 等。 |
+| `polarity` ✍ | draft | `positive` / `negative`。 |
+| `modality` ✍ | draft | `asserted` / `possible` / `suggested` / `hypothesized`。 |
+| `evidence_type` ✍ | draft | `direct`（原文直接陈述）/ `indirect`（推导、图读数、多句合成）/ `none`（无支持，如 not_reported）。 |
+| `derivation` ✍, `calc` ✍ | draft | indirect 的推导说明；`calc = {expression, result, tolerance?, constants?}` 由脚本重算。 |
+| `verdict` ✍, `verdict_reason` ✍, `search_scope` ✍ | draft | 核验结论及依据；not_reported/undeterminable 必须写 search_scope。有 verdict 时 `confidence` 指判定的可靠程度（contradicted+已核验反证=high；not_reported+scope=medium），且不对该断言执行 Q07 数字检查。 |
+| `cited_reference` ✍ | draft | 背景断言引用的文献编号，如 `[13]`。 |
+| `evidence[]` | ✍+计算 | 见 §4。 |
+| `confidence` | 计算 | `high`：直接证据全部核验、无 warning；`medium`：indirect / 有 warning / OCR / hypothesized / partially_supported；`low`：有 error 或无证据。不编造概率。 |
+| `confidence_basis` | 计算 | 可复核的文字依据：核验了几条证据、在哪、匹配方式、QC 结果 + 你的 `confidence_note`。 |
+| `qc[]` | 计算 | 本断言触发的规则（见 `qc-rules.md`）。 |
+| `content_hash` | 计算 | sha256(原件哈希, 主体, 谓词, 对象, 值, 极性, 情态, 限定) 前 16 位；用于去重与跨运行比对，与时间无关。 |
+| `np_uri` | 计算 | `http://purl.org/nanopub/temp/npe/<case>/<claim_id>`（未签名 nanopub 的临时命名空间约定）。 |
+| `provenance` | 计算 | 断言级来源快照：title、authors、year、doi/arxiv、version、url、sha256。 |
 
-### 1.1 “未报告”与运行失败分开
+## 4. evidence[]
 
-`not_reported` 是关于原文内容的判定，只能出现在完成允许范围检查后。`status=partial/unverifiable` 是运行或证据可及性状态。文件缺失、PDF 无法读取、OCR 未确认、超时和工具失败均不得写成 `not_reported`。
-
-## 2. 来源对象 `sources[]`
-
-| 字段 | 必需性 | 定义 |
+| 字段 | 来源 | 含义 |
 |---|---|---|
-| `source_id` | 必需 | 在本次结果内唯一且稳定，如 `src-1`；证据通过它引用来源。 |
-| `file_name` | 必需 | 实际文件名，不包含虚构路径。 |
-| `sha256` | PDF/文件必需 | 原始文件字节的 SHA-256，小写 64 位十六进制；不是文本或文件名哈希。 |
-| `title` | 可空 | 来源自身明确报告的标题。 |
-| `authors` | array/可空 | 按来源实际署名记录，不凭常识补作者。 |
-| `year` | 可空 | 来源可确认的年份；版本并存时在 `version` 说明。 |
-| `doi` | 可空 | 来源中实际出现或任务提供的 DOI，不猜测。 |
-| `version` | 可空 | 预印本版本、正式版、补充材料版本或文件日期等可确认信息。 |
+| `quote` ✍ | draft | 原文连续片段。 |
+| `source_id` ✍ | draft（单来源可省） | 指向 sources。 |
+| `page` ✍ | draft（可选提示） | 同一句多次出现时用于选位置。 |
+| `role` ✍ | draft | `supports`（默认）/ `refutes` / `context`。 |
+| `figure`, `table`, `panel`, `note` ✍ | draft/计算 | 图表定位；引文落在图注/表题/表格文本时自动填写。 |
+| `evidence_id` | 计算 | `<claim_id>-E<n>`。 |
+| `match` | 计算 | `exact` / `normalized` / `normalized+dehyphenated` / `not_found` / `unknown_source` / `too_short`。 |
+| `page`, `page_end` | 计算 | PDF 物理页（1 起）；跨页时有 page_end。 |
+| `paragraph`, `section`, `text_kind` | 计算 | 段号 `p<页>.<段>`、所在章节标题、段落类型（body / heading / figure_caption / table_caption / table_or_figure_text）。 |
+| `line_start`, `line_end`, `char_start`, `char_end` | 计算 | 行号（见 line_numbering）与页内字符偏移（end 不含）。 |
+| `source_text` | 计算 | 按偏移从原文取出的文本（空白折叠），供人工比对。 |
+| `occurrences` | 计算 | 原文中出现次数（>1 时提示歧义）。 |
+| `ocr`, `extraction` | 计算 | 是否 OCR、提取方式。 |
+| `nearest` | 计算 | 未找到时最相近的 2 个原句（修复提示）。 |
 
-## 3. 断言对象 `claims[]`
+## 5. 导出文件
 
-| 字段 | 类型 | 定义 |
-|---|---|---|
-| `claim_id` | string | 本次结果内唯一，如 `clm-1`；修复内容时尽量保持 ID 稳定。 |
-| `target_id` | string/null | 对输入问题或待核验断言的回链；抽取任务可按目标段落/图表设置。 |
-| `statement` | string | 一条完整、独立、保留条件的科研断言；不是证据原文的整段复制。 |
-| `subject` | object/string | 已解析主体；`label` 用无歧义名称，`source_term` 可保留原文术语。 |
-| `predicate` | enum/string | 最具体的受控关系；合同词表优先。 |
-| `object` | object/string | 客体、比较组或数值对象；数值时同时保留 `value`、`unit` 及必要不确定性。 |
-| `qualifiers` | object/array | 人群、模型、条件、剂量、比较组、时间、环境、统计阈值等；不得遗漏会改变范围的要素。 |
-| `polarity` | enum | `positive` 或 `negative`；显式否定优先放在专用字段，不创造 `does_not_*` 谓词。 |
-| `modality` | enum | `asserted`、`possible`、`suggested`、`hypothesized`；若合同只需声明句，可省但不可反向强化。 |
-| `evidence_status` | enum | `direct_evidence`、`inference`、`contradiction`、`not_reported`；具体判定见抽取规则。 |
-| `evidence` | array | 支撑、前提或反证对象；`not_reported` 通常为空，并辅以检索范围记录。 |
-| `search_scope` | object/string/null | `not_reported` 必须列出实际检查范围；读取失败不能作为已完成检索。 |
-| `derivation` | object/string/null | 推论所需计算、视觉估读或跨句推理；直接证据通常为 `null`。 |
-| `confidence_basis` | string/object | 可审查依据：引文是否精确匹配、语义覆盖是否完整、直接或间接、剩余歧义。不得编造概率。 |
-| `uncertainties` | array | 该断言特有的限定、冲突与缺口；全局运行问题也可在顶层记录。 |
-
-### 3.1 原子性不是字段数量
-
-即使存在 `subject`、`predicate`、`object` 三个字段，只要 `statement` 仍包含两个独立结果或 `object` 捆绑多个可分离结论，就不是原子断言。反之，为保留一个不可拆的数值结果而使用多个数值属性，不视为非原子。
-
-### 3.2 置信依据不是主观分数
-
-推荐使用可复核描述，例如“同一页直接引文覆盖全部要素”“两个前提加明确除法得到推论”“图面板仅能估读，存在读数误差”。除非原任务定义了可计算评分规则，不输出 `0.97` 等主观置信度。
-
-## 4. 证据对象 `evidence[]`
-
-| 字段 | 类型 | 定义 |
-|---|---|---|
-| `evidence_id` | string | 全局唯一，如 `evd-1`；同一原文片段可被多断言复用，但位置与引文必须一致。 |
-| `source_id` | string | 必须解析到 `sources` 中唯一记录。 |
-| `quote` | string | 连续原文，保留原语言；验证时仅折叠空白、Unicode 规范组合和明确连字展开。 |
-| `pdf_page` | integer | 1 基 PDF 物理页序号；不能用印刷页码替代。 |
-| `section` | string/null | 最近的真实章节标题；未知则空，不猜。 |
-| `figure` | string/null | 真实图号，如 `Figure 2`；无则空。 |
-| `table` | string/null | 真实表号；数值证据需结合行列含义。 |
-| `panel` | string/null | 真实面板标签，如 `b`。 |
-| `extraction` | enum/string | `pdftotext`、`pdftotext-layout`、`ocr-verified` 或实际方法；帮助复核提取差异。 |
-| `role` | enum/string | `support`、`premise`、`definition`、`counterevidence` 等；说明证据对目标断言的作用。 |
-
-可选的 `printed_page`、`row`、`column`、`equation`、`paragraph`、`char_start`/`char_end` 仅在真实可确认或合同要求时使用。自动验证器以 `source_id + pdf_page + quote` 为核心，不因填写更多定位字段而放宽原文匹配。
-
-## 5. ID、空值与去重
-
-- ID 必须唯一、稳定、可引用；禁止用数组位置作为跨文件唯一身份。
-- 合同允许空值时，`null` 表示未提供或不适用；未报告的科学内容须同时有明确状态或不确定性原因。
-- 不用空字符串、空数组或 `null` 单纯“填满”必需字段；这些值必须有合同与语义依据。
-- 只有主体、关系、对象和全部范围限定相同的断言才可合并；合并保留全部独立证据。
-- 最终 JSON 使用 UTF-8、标准 JSON 双引号，不允许注释、尾逗号、NaN 或 Infinity。模板中的 `_comment` 仅为说明；若合同不允许额外字段，实际输出必须删除。
-
-## 6. 合同适配检查
-
-1. 复制原 `output_contract` 到工作记录，列出每个顶层字段及嵌套必需字段。
-2. 建立“内部字段→合同字段”映射；无法映射但有语义价值的辅助信息留在工作文件。
-3. 必须输出 `case_id` 和合同要求的必需字段；可选字段按合同的 required 或描述符 required=false 保留可选性；若合同禁止额外字段，最终对象不得增加通用状态字段，而应将状态放入合同指定位置。
-4. 若合同是叙述性字段清单而非 JSON Schema，按文字要求构造并人工逐项核验；验证器可能对不支持形状返回合同错误，这不授权简化原合同。
-5. 写出后重新读取实际 `/app/output/result.json`，再次检查字段、类型和证据，不能只验证内存中的草稿。
-
-## 7. 索引来源与审计边界
-
-传入 --pdf 可重算原始文件哈希并重新提取索引文本；只给 --index 时报告会明确原件未经核实。索引必须从第 1 页连续覆盖 header.page_count，字符计数须一致。引文匹配不能证明充分性、原子性、图表解读正确或任务覆盖完整，这些仍需 Agent 逐项阅读。
-
---normalized 用于合同字段与内部表示不同的情形；源结果按合同验证，侧文件按默认证据字段验证，二者语义对齐由人工检查。共享证据建议在顶层 evidence_records 中定义一次，并由各断言用 evidence_ids 复用；不要复制相同 evidence_id 对象造成全局重复。未知引用即使与有效引用混合也必须修复。
-
-
-## 原断言核验清单与重复引文
-
-核验题可用 `--verification-targets targets.json`，清单以数组记录输入原有的 `target_id` 和逐字 `statement`。每条主判定使用同一 ID，需展示原句时采用 `target_statement`。若需要子断言，填写 `parent_claim_id`，主判定仍须单列。同页重复引文在报告 `quote_matches` 中返回所有起点，复核上下文后可在标准化证据加入 `normalized_char_start`，取空白、NFC 和连字归一后页面文本的零基字符起点。合同禁止扩展字段时使用规范化侧文件。
+- `nanopubs.trig`：每条断言一个 nanopublication（Head / assertion / provenance / pubinfo 四个命名图），见 `nanopub-export.md`。
+- `nanopubs.jsonld`：同内容 JSON-LD 1.1 展开形式（命名图数组）。
+- `claims.jsonl`：每行一条扁平断言（便于表格/数据库导入）。

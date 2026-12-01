@@ -1,0 +1,255 @@
+{
+ "_note": "EXAMPLE question set for self-testing / reuse (not official cases). Locators verified with npe.py against the arXiv PDFs (pdftotext reading order; page = physical PDF page).",
+ "papers": {
+  "arXiv:1809.06532v1": "https://arxiv.org/pdf/1809.06532v1",
+  "arXiv:1706.03762v7": "https://arxiv.org/pdf/1706.03762v7"
+ },
+ "questions": [
+  {
+   "qid": "A-Q1",
+   "paper": "arXiv:1809.06532v1",
+   "type": "extraction",
+   "question": "How many nanopublications does the presented collection contain?",
+   "expected_answer": "10 803 231",
+   "expected_evidence": [
+    {
+     "source": "arXiv:1809.06532v1",
+     "page": 3,
+     "paragraph": "p3.3",
+     "line_start": 15,
+     "line_end": 15,
+     "quote": "consisting in total of 10 803 231 nanopublications"
+    }
+   ],
+   "expected_status": "direct"
+  },
+  {
+   "qid": "A-Q2",
+   "paper": "arXiv:1809.06532v1",
+   "type": "granularity",
+   "question": "Split the sentence reporting the triple counts per graph into atomic claims.",
+   "expected_answer": "4 claims: total 378 654 287; assertion 61 184 484; provenance 122 229 003; publication info 136 738 995",
+   "expected_evidence": [
+    {
+     "source": "arXiv:1809.06532v1",
+     "page": 4,
+     "paragraph": "p4.4",
+     "line_start": 76,
+     "line_end": 78,
+     "quote": "The 10 803 231 nanopublications are in made up of 378 654 287 triples in total"
+    },
+    {
+     "source": "arXiv:1809.06532v1",
+     "page": 4,
+     "paragraph": "p4.4",
+     "line_start": 78,
+     "line_end": 78,
+     "quote": "61 184 484 in the assertion graphs"
+    },
+    {
+     "source": "arXiv:1809.06532v1",
+     "page": 4,
+     "paragraph": "p4.4",
+     "line_start": 78,
+     "line_end": 79,
+     "quote": "122 229 003 in the provenance graphs"
+    },
+    {
+     "source": "arXiv:1809.06532v1",
+     "page": 4,
+     "paragraph": "p4.4",
+     "line_start": 79,
+     "line_end": 80,
+     "quote": "136 738 995 in the publication info graphs"
+    }
+   ],
+   "expected_status": "direct"
+  },
+  {
+   "qid": "A-Q3",
+   "paper": "arXiv:1809.06532v1",
+   "type": "verification",
+   "claim_to_verify": "The prov namespace occurs in 98.95% of all nanopublications in the provenance graphs' predicate position.",
+   "expected_verdict": "supported",
+   "expected_evidence": [
+    {
+     "source": "arXiv:1809.06532v1",
+     "page": 5,
+     "paragraph": "p5.22",
+     "line_start": 100,
+     "line_end": 102,
+     "quote": "In the provenance graphs, we see the classical provenance and metadata vocabularies in predicate position"
+    },
+    {
+     "source": "arXiv:1809.06532v1",
+     "page": 5,
+     "paragraph": "p5.22",
+     "line_start": 103,
+     "line_end": 105,
+     "quote": "prov reaches near-universal acceptance by occurring in 98.95% of all nanopublications in that position"
+    }
+   ]
+  },
+  {
+   "qid": "A-Q4",
+   "paper": "arXiv:1809.06532v1",
+   "type": "verification",
+   "claim_to_verify": "The nanopublication server network consists of twenty servers in nine countries.",
+   "expected_verdict": "contradicted",
+   "expected_evidence": [
+    {
+     "source": "arXiv:1809.06532v1",
+     "page": 2,
+     "paragraph": "p2.8",
+     "line_start": 73,
+     "line_end": 74,
+     "quote": "a decentralized publishing network [18], [19], currently consisting of fifteen server instances in nine countries"
+    }
+   ],
+   "note": "source says fifteen server instances"
+  },
+  {
+   "qid": "A-Q5",
+   "paper": "arXiv:1809.06532v1",
+   "type": "not_reported",
+   "question": "How many triples are in the head graphs?",
+   "expected_verdict": "not_reported",
+   "expected_search_scope": "p4 section V triple counts; whole text for 'head graph'",
+   "note": "may be derived as 378 654 287 - 320 152 482 = 58 501 805 only as an indirect inference"
+  },
+  {
+   "qid": "A-Q6",
+   "paper": "arXiv:1809.06532v1",
+   "type": "derived",
+   "question": "What share of all triples is in the assertion graphs?",
+   "expected_answer": "about 16.2% (indirect; 61 184 484 / 378 654 287)",
+   "expected_evidence": [
+    {
+     "source": "arXiv:1809.06532v1",
+     "page": 4,
+     "paragraph": "p4.4",
+     "line_start": 76,
+     "line_end": 78,
+     "quote": "The 10 803 231 nanopublications are in made up of 378 654 287 triples in total, 61 184 484 in the assertion graphs"
+    }
+   ],
+   "expected_status": "indirect"
+  },
+  {
+   "qid": "A-Q7",
+   "paper": "arXiv:1809.06532v1",
+   "type": "modality",
+   "question": "Does the paper state that the data IS valuable for studying the PROV ontology?",
+   "expected_answer": "No - only that it 'may also prove to be valuable' (modality possible)",
+   "expected_evidence": [
+    {
+     "source": "arXiv:1809.06532v1",
+     "page": 6,
+     "paragraph": "p6.20",
+     "line_start": 352,
+     "line_end": 354,
+     "quote": "our data may also prove to be valuable to study the modeling and processes related to provenance in general and the PROV ontology in particular"
+    }
+   ]
+  },
+  {
+   "qid": "A-Q8",
+   "paper": "arXiv:1809.06532v1",
+   "type": "provenance",
+   "question": "Give the paper's DOI.",
+   "expected_answer": "not printed in the PDF (arXiv:1809.06532v1); the Zenodo DOI 10.5281/zenodo.1212599 in Figure 1 belongs to a software tool",
+   "expected_verdict": "not_reported"
+  },
+  {
+   "qid": "A-Q9",
+   "paper": "arXiv:1809.06532v1",
+   "type": "background",
+   "question": "Is '392,340 graphs in LIDDI' a finding of this paper?",
+   "expected_answer": "No - it is quoted from cited work [13] (claim_kind background)",
+   "expected_evidence": [
+    {
+     "source": "arXiv:1809.06532v1",
+     "page": 6,
+     "paragraph": "p6.20",
+     "line_start": 358,
+     "line_end": 361,
+     "quote": "The LIDDI dataset has already been used for benchmarking named graph handling [13], highlighting LIDDI’s “extremely large number of graphs, 392,340”."
+    }
+   ]
+  },
+  {
+   "qid": "B-Q1",
+   "paper": "arXiv:1706.03762v7",
+   "type": "conflict",
+   "question": "What BLEU does the big Transformer achieve on WMT 2014 English-to-French?",
+   "expected_answer": "Conflict: Abstract p1 and Table 2 p8 say 41.8; Section 6.1 p8 says 41.0 - report both",
+   "expected_status": "conflict",
+   "expected_evidence": [
+    {
+     "source": "arXiv:1706.03762v7",
+     "page": 1,
+     "quote": "establishes a new single-model state-of-the-art BLEU score of 41.8",
+     "paragraph": "p1.12",
+     "line_start": 49,
+     "line_end": 49
+    },
+    {
+     "source": "arXiv:1706.03762v7",
+     "page": 8,
+     "quote": "our big model achieves a BLEU score of 41.0",
+     "paragraph": "p8.29",
+     "line_start": 80,
+     "line_end": 80
+    },
+    {
+     "source": "arXiv:1706.03762v7",
+     "source_id": "src-1L",
+     "page": 8,
+     "extraction": "pdftotext -layout",
+     "quote": "Transformer (big)                          28.4       41.8",
+     "paragraph": "p8.3",
+     "line_start": 17,
+     "line_end": 17
+    }
+   ]
+  },
+  {
+   "qid": "B-Q2",
+   "paper": "arXiv:1706.03762v7",
+   "type": "comparator",
+   "question": "Against which models does the big model outperform on EN-FR?",
+   "expected_answer": "all previously published single models (not ensembles)",
+   "expected_evidence": [
+    {
+     "page": 8,
+     "quote": "outperforming all of the previously published single models",
+     "source": "arXiv:1706.03762v7",
+     "paragraph": "p8.29",
+     "line_start": 81,
+     "line_end": 81
+    }
+   ],
+   "expected_status": "direct"
+  },
+  {
+   "qid": "B-Q3",
+   "paper": "arXiv:1706.03762v7",
+   "type": "table",
+   "question": "Which row/column of Table 2 gives 28.4?",
+   "expected_answer": "row Transformer (big), column BLEU EN-DE (layout text page 8)",
+   "expected_evidence": [
+    {
+     "page": 8,
+     "quote": "Transformer (big)                          28.4       41.8",
+     "extraction": "pdftotext -layout",
+     "source": "arXiv:1706.03762v7",
+     "source_id": "src-1L",
+     "paragraph": "p8.3",
+     "line_start": 17,
+     "line_end": 17
+    }
+   ],
+   "expected_status": "direct"
+  }
+ ]
+}

@@ -1,0 +1,1219 @@
+[
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#Head",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v1",
+        "@type": [
+          "http://www.nanopub.org/nschema#Nanopublication"
+        ],
+        "http://www.nanopub.org/nschema#hasAssertion": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#assertion"
+          }
+        ],
+        "http://www.nanopub.org/nschema#hasProvenance": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#provenance"
+          }
+        ],
+        "http://www.nanopub.org/nschema#hasPublicationInfo": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#pubinfo"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#assertion",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#claim",
+        "@type": [
+          "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#AtomicClaim"
+        ],
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "The prov namespace occurs in 98.95% of all nanopublications in the provenance graphs' predicate position."
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#subject": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#subject"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#predicate": [
+          {
+            "@id": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#has_value"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#object": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#object"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#polarity": [
+          {
+            "@value": "positive"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#modality": [
+          {
+            "@value": "asserted"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#claimKind": [
+          {
+            "@value": "result"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#q_condition": [
+          {
+            "@value": "provenance graphs, predicate position"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#subject",
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "prov namespace"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#object",
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "share of nanopublications"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#value": [
+          {
+            "@value": "98.95",
+            "@type": "http://www.w3.org/2001/XMLSchema#decimal"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#unit": [
+          {
+            "@value": "%"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#provenance",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#assertion",
+        "http://www.w3.org/ns/prov#wasDerivedFrom": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e1"
+          },
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e2"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#evidenceType": [
+          {
+            "@value": "direct"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#confidence": [
+          {
+            "@value": "high"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#confidenceBasis": [
+          {
+            "@value": "2/2 evidence quotes verified in source text: src-1 p5 p5.22 L100-102 (exact), src-1 p5 p5.22 L103-105 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#verdict": [
+          {
+            "@value": "supported"
+          }
+        ],
+        "http://www.w3.org/ns/prov#wasQuotedFrom": [
+          {
+            "@id": "https://arxiv.org/abs/1809.06532v1"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e1",
+        "@type": [
+          "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#EvidenceSpan"
+        ],
+        "http://www.w3.org/ns/prov#value": [
+          {
+            "@value": "In the provenance graphs, we see the classical provenance and metadata vocabularies in predicate position"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#role": [
+          {
+            "@value": "supports"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#match": [
+          {
+            "@value": "exact"
+          }
+        ],
+        "http://purl.org/dc/terms/isPartOf": [
+          {
+            "@id": "https://arxiv.org/abs/1809.06532v1"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#page": [
+          {
+            "@value": "5",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#paragraph": [
+          {
+            "@value": "p5.22"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#lineStart": [
+          {
+            "@value": "100",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#lineEnd": [
+          {
+            "@value": "102",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#charStart": [
+          {
+            "@value": "2760",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#charEnd": [
+          {
+            "@value": "2865",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#section": [
+          {
+            "@value": "V. A NALYSIS"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#v1-e2",
+        "@type": [
+          "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#EvidenceSpan"
+        ],
+        "http://www.w3.org/ns/prov#value": [
+          {
+            "@value": "prov reaches near-universal acceptance by occurring in 98.95% of all nanopublications in that position"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#role": [
+          {
+            "@value": "supports"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#match": [
+          {
+            "@value": "exact"
+          }
+        ],
+        "http://purl.org/dc/terms/isPartOf": [
+          {
+            "@id": "https://arxiv.org/abs/1809.06532v1"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#page": [
+          {
+            "@value": "5",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#paragraph": [
+          {
+            "@value": "p5.22"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#lineStart": [
+          {
+            "@value": "103",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#lineEnd": [
+          {
+            "@value": "105",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#charStart": [
+          {
+            "@value": "2931",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#charEnd": [
+          {
+            "@value": "3033",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#section": [
+          {
+            "@value": "V. A NALYSIS"
+          }
+        ]
+      },
+      {
+        "@id": "https://arxiv.org/abs/1809.06532v1",
+        "@type": [
+          "http://purl.org/spar/fabio/ScholarlyWork"
+        ],
+        "http://purl.org/dc/terms/title": [
+          {
+            "@value": "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data"
+          }
+        ],
+        "http://purl.org/dc/terms/creator": [
+          {
+            "@value": "Tobias Kuhn"
+          },
+          {
+            "@value": "Albert Meroño-Peñuela"
+          },
+          {
+            "@value": "Alexander Malic"
+          },
+          {
+            "@value": "Jorrit H. Poelen"
+          },
+          {
+            "@value": "Allen H. Hurlbert"
+          },
+          {
+            "@value": "Emilio Centeno Ortiz"
+          },
+          {
+            "@value": "Laura I. Furlong"
+          },
+          {
+            "@value": "Núria Queralt-Rosinach"
+          },
+          {
+            "@value": "Christine Chichester"
+          },
+          {
+            "@value": "Juan M. Banda"
+          },
+          {
+            "@value": "Egon Willighagen"
+          },
+          {
+            "@value": "Friederike Ehrhart"
+          },
+          {
+            "@value": "Chris Evelo"
+          },
+          {
+            "@value": "Tareq B. Malas"
+          },
+          {
+            "@value": "Michel Dumontier"
+          }
+        ],
+        "http://purl.org/dc/terms/issued": [
+          {
+            "@value": "2018",
+            "@type": "http://www.w3.org/2001/XMLSchema#gYear"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#version": [
+          {
+            "@value": "v1"
+          }
+        ],
+        "http://purl.org/dc/terms/identifier": [
+          {
+            "@value": "arXiv:1809.06532v1"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#sha256": [
+          {
+            "@value": "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v1#pubinfo",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v1",
+        "http://purl.org/dc/terms/created": [
+          {
+            "@value": "2026-12-01T00:00:00Z",
+            "@type": "http://www.w3.org/2001/XMLSchema#dateTime"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#generatedBy": [
+          {
+            "@value": "npe 2.0.0"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#contentHash": [
+          {
+            "@value": "6ccc77e3f028befa"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#claimId": [
+          {
+            "@value": "V1"
+          }
+        ],
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "The prov namespace occurs in 98.95% of all nanopublications in the provenance graphs' predicate position."
+          }
+        ],
+        "http://purl.org/nanopub/x/hasNanopubType": [
+          {
+            "@id": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#AtomicClaim"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#caseId": [
+          {
+            "@value": "selftest-A-verify"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#Head",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v2",
+        "@type": [
+          "http://www.nanopub.org/nschema#Nanopublication"
+        ],
+        "http://www.nanopub.org/nschema#hasAssertion": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#assertion"
+          }
+        ],
+        "http://www.nanopub.org/nschema#hasProvenance": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#provenance"
+          }
+        ],
+        "http://www.nanopub.org/nschema#hasPublicationInfo": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#pubinfo"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#assertion",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#claim",
+        "@type": [
+          "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#AtomicClaim"
+        ],
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "The nanopublication server network consists of twenty servers in nine countries."
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#subject": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#subject"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#predicate": [
+          {
+            "@id": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#has_part"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#object": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#object"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#polarity": [
+          {
+            "@value": "positive"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#modality": [
+          {
+            "@value": "asserted"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#claimKind": [
+          {
+            "@value": "result"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#subject",
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "decentralized nanopublication server network"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#has_part": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#object"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#object",
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "server instances"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#value": [
+          {
+            "@value": "20",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#provenance",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#assertion",
+        "http://www.w3.org/ns/prov#wasDerivedFrom": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#v2-e1"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#evidenceType": [
+          {
+            "@value": "direct"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#confidence": [
+          {
+            "@value": "high"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#confidenceBasis": [
+          {
+            "@value": "1/1 evidence quotes verified in source text: src-1 p2 p2.8 L73-74 (exact); evidence_type=direct; confidence refers to the verdict 'contradicted'; QC: 0 error(s), 0 warning(s); agent: the claimed number 20 is intentionally absent from the refuting evidence"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#verdict": [
+          {
+            "@value": "contradicted"
+          }
+        ],
+        "http://www.w3.org/ns/prov#wasQuotedFrom": [
+          {
+            "@id": "https://arxiv.org/abs/1809.06532v1"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#v2-e1",
+        "@type": [
+          "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#EvidenceSpan"
+        ],
+        "http://www.w3.org/ns/prov#value": [
+          {
+            "@value": "currently consisting of fifteen server instances in nine countries"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#role": [
+          {
+            "@value": "refutes"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#match": [
+          {
+            "@value": "exact"
+          }
+        ],
+        "http://purl.org/dc/terms/isPartOf": [
+          {
+            "@id": "https://arxiv.org/abs/1809.06532v1"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#page": [
+          {
+            "@value": "2",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#paragraph": [
+          {
+            "@value": "p2.8"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#lineStart": [
+          {
+            "@value": "73",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#lineEnd": [
+          {
+            "@value": "74",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#charStart": [
+          {
+            "@value": "3695",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#charEnd": [
+          {
+            "@value": "3761",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#section": [
+          {
+            "@value": "II. BACKGROUND"
+          }
+        ]
+      },
+      {
+        "@id": "https://arxiv.org/abs/1809.06532v1",
+        "@type": [
+          "http://purl.org/spar/fabio/ScholarlyWork"
+        ],
+        "http://purl.org/dc/terms/title": [
+          {
+            "@value": "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data"
+          }
+        ],
+        "http://purl.org/dc/terms/creator": [
+          {
+            "@value": "Tobias Kuhn"
+          },
+          {
+            "@value": "Albert Meroño-Peñuela"
+          },
+          {
+            "@value": "Alexander Malic"
+          },
+          {
+            "@value": "Jorrit H. Poelen"
+          },
+          {
+            "@value": "Allen H. Hurlbert"
+          },
+          {
+            "@value": "Emilio Centeno Ortiz"
+          },
+          {
+            "@value": "Laura I. Furlong"
+          },
+          {
+            "@value": "Núria Queralt-Rosinach"
+          },
+          {
+            "@value": "Christine Chichester"
+          },
+          {
+            "@value": "Juan M. Banda"
+          },
+          {
+            "@value": "Egon Willighagen"
+          },
+          {
+            "@value": "Friederike Ehrhart"
+          },
+          {
+            "@value": "Chris Evelo"
+          },
+          {
+            "@value": "Tareq B. Malas"
+          },
+          {
+            "@value": "Michel Dumontier"
+          }
+        ],
+        "http://purl.org/dc/terms/issued": [
+          {
+            "@value": "2018",
+            "@type": "http://www.w3.org/2001/XMLSchema#gYear"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#version": [
+          {
+            "@value": "v1"
+          }
+        ],
+        "http://purl.org/dc/terms/identifier": [
+          {
+            "@value": "arXiv:1809.06532v1"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#sha256": [
+          {
+            "@value": "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v2#pubinfo",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v2",
+        "http://purl.org/dc/terms/created": [
+          {
+            "@value": "2026-12-01T00:00:00Z",
+            "@type": "http://www.w3.org/2001/XMLSchema#dateTime"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#generatedBy": [
+          {
+            "@value": "npe 2.0.0"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#contentHash": [
+          {
+            "@value": "8e0a2bdbfdc04dfc"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#claimId": [
+          {
+            "@value": "V2"
+          }
+        ],
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "The nanopublication server network consists of twenty servers in nine countries."
+          }
+        ],
+        "http://purl.org/nanopub/x/hasNanopubType": [
+          {
+            "@id": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#AtomicClaim"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#caseId": [
+          {
+            "@value": "selftest-A-verify"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#Head",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v3",
+        "@type": [
+          "http://www.nanopub.org/nschema#Nanopublication"
+        ],
+        "http://www.nanopub.org/nschema#hasAssertion": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#assertion"
+          }
+        ],
+        "http://www.nanopub.org/nschema#hasProvenance": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#provenance"
+          }
+        ],
+        "http://www.nanopub.org/nschema#hasPublicationInfo": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#pubinfo"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#assertion",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#claim",
+        "@type": [
+          "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#AtomicClaim"
+        ],
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "The head graphs contain 58 501 805 triples."
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#subject": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#subject"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#predicate": [
+          {
+            "@id": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#has_value"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#object": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#object"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#polarity": [
+          {
+            "@value": "positive"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#modality": [
+          {
+            "@value": "asserted"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#claimKind": [
+          {
+            "@value": "result"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#subject",
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "head graphs"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#has_value": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#object"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#object",
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "triples"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#value": [
+          {
+            "@value": "58501805",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#provenance",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#assertion",
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#evidenceType": [
+          {
+            "@value": "none"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#confidence": [
+          {
+            "@value": "medium"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#confidenceBasis": [
+          {
+            "@value": "no evidence quote; evidence_type=none; confidence refers to the verdict 'not_reported'; absence judged after search_scope: src-1 all pages: searched 'head graph', 'head', triple counts paragraph p4.4; QC: 0 error(s), 0 warning(s)"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#verdict": [
+          {
+            "@value": "not_reported"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v3#pubinfo",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v3",
+        "http://purl.org/dc/terms/created": [
+          {
+            "@value": "2026-12-01T00:00:00Z",
+            "@type": "http://www.w3.org/2001/XMLSchema#dateTime"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#generatedBy": [
+          {
+            "@value": "npe 2.0.0"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#contentHash": [
+          {
+            "@value": "add71bca68f1c299"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#claimId": [
+          {
+            "@value": "V3"
+          }
+        ],
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "The head graphs contain 58 501 805 triples."
+          }
+        ],
+        "http://purl.org/nanopub/x/hasNanopubType": [
+          {
+            "@id": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#AtomicClaim"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#caseId": [
+          {
+            "@value": "selftest-A-verify"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#Head",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v4",
+        "@type": [
+          "http://www.nanopub.org/nschema#Nanopublication"
+        ],
+        "http://www.nanopub.org/nschema#hasAssertion": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#assertion"
+          }
+        ],
+        "http://www.nanopub.org/nschema#hasProvenance": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#provenance"
+          }
+        ],
+        "http://www.nanopub.org/nschema#hasPublicationInfo": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#pubinfo"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#assertion",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#claim",
+        "@type": [
+          "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#AtomicClaim"
+        ],
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "Creative Commons licenses dominate the dataset, mostly CC BY 3.0."
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#subject": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#subject"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#predicate": [
+          {
+            "@id": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#uses"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#object": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#object"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#polarity": [
+          {
+            "@value": "positive"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#modality": [
+          {
+            "@value": "asserted"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#claimKind": [
+          {
+            "@value": "result"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#subject",
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "nanopublication dataset"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#uses": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#object"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#object",
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "Creative Commons licenses (mostly CC BY 3.0)"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#provenance",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#assertion",
+        "http://www.w3.org/ns/prov#wasDerivedFrom": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#v4-e1"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#evidenceType": [
+          {
+            "@value": "direct"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#confidence": [
+          {
+            "@value": "high"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#confidenceBasis": [
+          {
+            "@value": "1/1 evidence quotes verified in source text: src-1 p5 p5.21 L68-69 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#verdict": [
+          {
+            "@value": "supported"
+          }
+        ],
+        "http://www.w3.org/ns/prov#wasQuotedFrom": [
+          {
+            "@id": "https://arxiv.org/abs/1809.06532v1"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#v4-e1",
+        "@type": [
+          "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#EvidenceSpan"
+        ],
+        "http://www.w3.org/ns/prov#value": [
+          {
+            "@value": "Creative Commons (CC) licenses dominate the dataset, mostly in its CC BY flavor in version 3.0"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#role": [
+          {
+            "@value": "supports"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#match": [
+          {
+            "@value": "exact"
+          }
+        ],
+        "http://purl.org/dc/terms/isPartOf": [
+          {
+            "@id": "https://arxiv.org/abs/1809.06532v1"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#page": [
+          {
+            "@value": "5",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#paragraph": [
+          {
+            "@value": "p5.21"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#lineStart": [
+          {
+            "@value": "68",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#lineEnd": [
+          {
+            "@value": "69",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#charStart": [
+          {
+            "@value": "916",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#charEnd": [
+          {
+            "@value": "1010",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#section": [
+          {
+            "@value": "V. A NALYSIS"
+          }
+        ]
+      },
+      {
+        "@id": "https://arxiv.org/abs/1809.06532v1",
+        "@type": [
+          "http://purl.org/spar/fabio/ScholarlyWork"
+        ],
+        "http://purl.org/dc/terms/title": [
+          {
+            "@value": "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data"
+          }
+        ],
+        "http://purl.org/dc/terms/creator": [
+          {
+            "@value": "Tobias Kuhn"
+          },
+          {
+            "@value": "Albert Meroño-Peñuela"
+          },
+          {
+            "@value": "Alexander Malic"
+          },
+          {
+            "@value": "Jorrit H. Poelen"
+          },
+          {
+            "@value": "Allen H. Hurlbert"
+          },
+          {
+            "@value": "Emilio Centeno Ortiz"
+          },
+          {
+            "@value": "Laura I. Furlong"
+          },
+          {
+            "@value": "Núria Queralt-Rosinach"
+          },
+          {
+            "@value": "Christine Chichester"
+          },
+          {
+            "@value": "Juan M. Banda"
+          },
+          {
+            "@value": "Egon Willighagen"
+          },
+          {
+            "@value": "Friederike Ehrhart"
+          },
+          {
+            "@value": "Chris Evelo"
+          },
+          {
+            "@value": "Tareq B. Malas"
+          },
+          {
+            "@value": "Michel Dumontier"
+          }
+        ],
+        "http://purl.org/dc/terms/issued": [
+          {
+            "@value": "2018",
+            "@type": "http://www.w3.org/2001/XMLSchema#gYear"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#version": [
+          {
+            "@value": "v1"
+          }
+        ],
+        "http://purl.org/dc/terms/identifier": [
+          {
+            "@value": "arXiv:1809.06532v1"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#sha256": [
+          {
+            "@value": "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v4#pubinfo",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v4",
+        "http://purl.org/dc/terms/created": [
+          {
+            "@value": "2026-12-01T00:00:00Z",
+            "@type": "http://www.w3.org/2001/XMLSchema#dateTime"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#generatedBy": [
+          {
+            "@value": "npe 2.0.0"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#contentHash": [
+          {
+            "@value": "1ace0807347f07ba"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#claimId": [
+          {
+            "@value": "V4"
+          }
+        ],
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "Creative Commons licenses dominate the dataset, mostly CC BY 3.0."
+          }
+        ],
+        "http://purl.org/nanopub/x/hasNanopubType": [
+          {
+            "@id": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#AtomicClaim"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#caseId": [
+          {
+            "@value": "selftest-A-verify"
+          }
+        ]
+      }
+    ]
+  }
+]

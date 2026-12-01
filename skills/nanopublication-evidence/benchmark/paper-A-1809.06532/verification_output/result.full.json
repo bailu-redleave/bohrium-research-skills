@@ -1,0 +1,394 @@
+{
+  "case_id": "selftest-A-verify",
+  "task_mode": "verification",
+  "status": "success",
+  "run_status": {
+    "status": "success",
+    "reasons": [
+      "all claims carry verified evidence; no QC errors"
+    ],
+    "manual_takeover": []
+  },
+  "input": {
+    "case_file": null,
+    "source_ids": [
+      "src-1"
+    ],
+    "task_summary": "Verify 4 given claims against arXiv:1809.06532v1 (developer-made self-test)"
+  },
+  "sources": [
+    {
+      "source_id": "src-1",
+      "file_name": "1809.06532v1.pdf",
+      "sha256": "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c",
+      "media_type": "application/pdf",
+      "extraction": "pdftotext",
+      "page_count": 10,
+      "line_numbering": "lines within PDF page",
+      "title": "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data",
+      "authors": [
+        "Tobias Kuhn",
+        "Albert Meroño-Peñuela",
+        "Alexander Malic",
+        "Jorrit H. Poelen",
+        "Allen H. Hurlbert",
+        "Emilio Centeno Ortiz",
+        "Laura I. Furlong",
+        "Núria Queralt-Rosinach",
+        "Christine Chichester",
+        "Juan M. Banda",
+        "Egon Willighagen",
+        "Friederike Ehrhart",
+        "Chris Evelo",
+        "Tareq B. Malas",
+        "Michel Dumontier"
+      ],
+      "year": 2018,
+      "doi": null,
+      "arxiv_id": "1809.06532",
+      "pmid": null,
+      "version": "v1",
+      "venue": null,
+      "url": "https://arxiv.org/abs/1809.06532v1",
+      "license": null,
+      "metadata_basis": {
+        "doi_candidates": "all DOIs on pages 1-2; data/software DOIs are NOT the paper DOI - decide from context",
+        "arxiv_id": "arXiv stamp in text",
+        "version": "arXiv version suffix; confirmed by agent",
+        "year": "arXiv identifier yymm (first-submission year; confirm on page 1); confirmed by agent",
+        "url": "constructed from arXiv id",
+        "title": "agent (see agent_basis)",
+        "authors": "agent (see agent_basis)",
+        "agent_basis": "src-1 p1 title block and arXiv stamp"
+      },
+      "metadata_missing": [],
+      "empty_pages": []
+    }
+  ],
+  "claims": [
+    {
+      "claim_id": "V1",
+      "target_id": "A-Q3",
+      "statement": "The prov namespace occurs in 98.95% of all nanopublications in the provenance graphs' predicate position.",
+      "verdict": "supported",
+      "verdict_reason": "both scope (provenance graphs, predicate position) and value are stated",
+      "subject": {
+        "label": "prov namespace"
+      },
+      "predicate": "has_value",
+      "object": {
+        "label": "share of nanopublications",
+        "value": 98.95,
+        "unit": "%"
+      },
+      "polarity": "positive",
+      "modality": "asserted",
+      "claim_kind": "result",
+      "qualifiers": {
+        "condition": "provenance graphs, predicate position"
+      },
+      "evidence": [
+        {
+          "evidence_id": "V1-E1",
+          "quote": "In the provenance graphs, we see the classical provenance and metadata vocabularies in predicate position",
+          "source_id": "src-1",
+          "role": "supports",
+          "match": "exact",
+          "page": 5,
+          "paragraph": "p5.22",
+          "section": "V. A NALYSIS",
+          "line_start": 100,
+          "line_end": 102,
+          "char_start": 2760,
+          "char_end": 2865,
+          "line_numbering": "lines within PDF page",
+          "source_text": "In the provenance graphs, we see the classical provenance and metadata vocabularies in predicate position",
+          "occurrences": 1,
+          "extraction": "pdftotext"
+        },
+        {
+          "evidence_id": "V1-E2",
+          "quote": "prov reaches near-universal acceptance by occurring in 98.95% of all nanopublications in that position",
+          "source_id": "src-1",
+          "role": "supports",
+          "match": "exact",
+          "page": 5,
+          "paragraph": "p5.22",
+          "section": "V. A NALYSIS",
+          "line_start": 103,
+          "line_end": 105,
+          "char_start": 2931,
+          "char_end": 3033,
+          "line_numbering": "lines within PDF page",
+          "source_text": "prov reaches near-universal acceptance by occurring in 98.95% of all nanopublications in that position",
+          "occurrences": 1,
+          "extraction": "pdftotext"
+        }
+      ],
+      "evidence_type": "direct",
+      "content_hash": "6ccc77e3f028befa",
+      "np_uri": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v1",
+      "confidence": "high",
+      "confidence_basis": "2/2 evidence quotes verified in source text: src-1 p5 p5.22 L100-102 (exact), src-1 p5 p5.22 L103-105 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)",
+      "qc": [],
+      "provenance": {
+        "source_id": "src-1",
+        "title": "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data",
+        "authors": [
+          "Tobias Kuhn",
+          "Albert Meroño-Peñuela",
+          "Alexander Malic",
+          "Jorrit H. Poelen",
+          "Allen H. Hurlbert",
+          "Emilio Centeno Ortiz",
+          "Laura I. Furlong",
+          "Núria Queralt-Rosinach",
+          "Christine Chichester",
+          "Juan M. Banda",
+          "Egon Willighagen",
+          "Friederike Ehrhart",
+          "Chris Evelo",
+          "Tareq B. Malas",
+          "Michel Dumontier"
+        ],
+        "year": 2018,
+        "doi": null,
+        "arxiv_id": "1809.06532",
+        "version": "v1",
+        "url": "https://arxiv.org/abs/1809.06532v1",
+        "sha256": "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c"
+      }
+    },
+    {
+      "claim_id": "V2",
+      "target_id": "A-Q4",
+      "statement": "The nanopublication server network consists of twenty servers in nine countries.",
+      "evidence_type": "direct",
+      "verdict": "contradicted",
+      "verdict_reason": "same scope (current network) states fifteen, not twenty, server instances",
+      "confidence_note": "the claimed number 20 is intentionally absent from the refuting evidence",
+      "subject": {
+        "label": "decentralized nanopublication server network"
+      },
+      "predicate": "has_part",
+      "object": {
+        "label": "server instances",
+        "value": 20
+      },
+      "polarity": "positive",
+      "modality": "asserted",
+      "claim_kind": "result",
+      "qualifiers": {},
+      "evidence": [
+        {
+          "evidence_id": "V2-E1",
+          "quote": "currently consisting of fifteen server instances in nine countries",
+          "source_id": "src-1",
+          "role": "refutes",
+          "match": "exact",
+          "page": 2,
+          "paragraph": "p2.8",
+          "section": "II. BACKGROUND",
+          "line_start": 73,
+          "line_end": 74,
+          "char_start": 3695,
+          "char_end": 3761,
+          "line_numbering": "lines within PDF page",
+          "source_text": "currently consisting of fifteen server instances in nine countries",
+          "occurrences": 1,
+          "extraction": "pdftotext"
+        }
+      ],
+      "content_hash": "8e0a2bdbfdc04dfc",
+      "np_uri": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v2",
+      "confidence": "high",
+      "confidence_basis": "1/1 evidence quotes verified in source text: src-1 p2 p2.8 L73-74 (exact); evidence_type=direct; confidence refers to the verdict 'contradicted'; QC: 0 error(s), 0 warning(s); agent: the claimed number 20 is intentionally absent from the refuting evidence",
+      "qc": [],
+      "provenance": {
+        "source_id": "src-1",
+        "title": "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data",
+        "authors": [
+          "Tobias Kuhn",
+          "Albert Meroño-Peñuela",
+          "Alexander Malic",
+          "Jorrit H. Poelen",
+          "Allen H. Hurlbert",
+          "Emilio Centeno Ortiz",
+          "Laura I. Furlong",
+          "Núria Queralt-Rosinach",
+          "Christine Chichester",
+          "Juan M. Banda",
+          "Egon Willighagen",
+          "Friederike Ehrhart",
+          "Chris Evelo",
+          "Tareq B. Malas",
+          "Michel Dumontier"
+        ],
+        "year": 2018,
+        "doi": null,
+        "arxiv_id": "1809.06532",
+        "version": "v1",
+        "url": "https://arxiv.org/abs/1809.06532v1",
+        "sha256": "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c"
+      }
+    },
+    {
+      "claim_id": "V3",
+      "target_id": "A-Q5",
+      "statement": "The head graphs contain 58 501 805 triples.",
+      "evidence_type": "none",
+      "verdict": "not_reported",
+      "verdict_reason": "only derivable as total minus the three listed graphs; never stated",
+      "search_scope": "src-1 all pages: searched 'head graph', 'head', triple counts paragraph p4.4",
+      "subject": {
+        "label": "head graphs"
+      },
+      "predicate": "has_value",
+      "object": {
+        "label": "triples",
+        "value": 58501805
+      },
+      "polarity": "positive",
+      "modality": "asserted",
+      "claim_kind": "result",
+      "qualifiers": {},
+      "evidence": [],
+      "content_hash": "add71bca68f1c299",
+      "np_uri": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v3",
+      "confidence": "medium",
+      "confidence_basis": "no evidence quote; evidence_type=none; confidence refers to the verdict 'not_reported'; absence judged after search_scope: src-1 all pages: searched 'head graph', 'head', triple counts paragraph p4.4; QC: 0 error(s), 0 warning(s)",
+      "qc": [],
+      "provenance": {
+        "source_id": "src-1",
+        "title": "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data",
+        "authors": [
+          "Tobias Kuhn",
+          "Albert Meroño-Peñuela",
+          "Alexander Malic",
+          "Jorrit H. Poelen",
+          "Allen H. Hurlbert",
+          "Emilio Centeno Ortiz",
+          "Laura I. Furlong",
+          "Núria Queralt-Rosinach",
+          "Christine Chichester",
+          "Juan M. Banda",
+          "Egon Willighagen",
+          "Friederike Ehrhart",
+          "Chris Evelo",
+          "Tareq B. Malas",
+          "Michel Dumontier"
+        ],
+        "year": 2018,
+        "doi": null,
+        "arxiv_id": "1809.06532",
+        "version": "v1",
+        "url": "https://arxiv.org/abs/1809.06532v1",
+        "sha256": "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c"
+      }
+    },
+    {
+      "claim_id": "V4",
+      "target_id": "X-1",
+      "statement": "Creative Commons licenses dominate the dataset, mostly CC BY 3.0.",
+      "verdict": "supported",
+      "subject": {
+        "label": "nanopublication dataset"
+      },
+      "predicate": "uses",
+      "object": {
+        "label": "Creative Commons licenses (mostly CC BY 3.0)"
+      },
+      "polarity": "positive",
+      "modality": "asserted",
+      "claim_kind": "result",
+      "qualifiers": {},
+      "evidence": [
+        {
+          "evidence_id": "V4-E1",
+          "quote": "Creative Commons (CC) licenses dominate the dataset, mostly in its CC BY flavor in version 3.0",
+          "source_id": "src-1",
+          "role": "supports",
+          "match": "exact",
+          "page": 5,
+          "paragraph": "p5.21",
+          "section": "V. A NALYSIS",
+          "line_start": 68,
+          "line_end": 69,
+          "char_start": 916,
+          "char_end": 1010,
+          "line_numbering": "lines within PDF page",
+          "source_text": "Creative Commons (CC) licenses dominate the dataset, mostly in its CC BY flavor in version 3.0",
+          "occurrences": 1,
+          "extraction": "pdftotext"
+        }
+      ],
+      "evidence_type": "direct",
+      "content_hash": "1ace0807347f07ba",
+      "np_uri": "http://purl.org/nanopub/temp/npe/selftest-a-verify/v4",
+      "confidence": "high",
+      "confidence_basis": "1/1 evidence quotes verified in source text: src-1 p5 p5.21 L68-69 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)",
+      "qc": [],
+      "provenance": {
+        "source_id": "src-1",
+        "title": "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data",
+        "authors": [
+          "Tobias Kuhn",
+          "Albert Meroño-Peñuela",
+          "Alexander Malic",
+          "Jorrit H. Poelen",
+          "Allen H. Hurlbert",
+          "Emilio Centeno Ortiz",
+          "Laura I. Furlong",
+          "Núria Queralt-Rosinach",
+          "Christine Chichester",
+          "Juan M. Banda",
+          "Egon Willighagen",
+          "Friederike Ehrhart",
+          "Chris Evelo",
+          "Tareq B. Malas",
+          "Michel Dumontier"
+        ],
+        "year": 2018,
+        "doi": null,
+        "arxiv_id": "1809.06532",
+        "version": "v1",
+        "url": "https://arxiv.org/abs/1809.06532v1",
+        "sha256": "1fc89a328f149cba9509ff05b24c314abb73611d896f9d5a5f137affa998da7c"
+      }
+    }
+  ],
+  "answer": null,
+  "not_reported": [],
+  "conflicts": [],
+  "uncertainties": [],
+  "qc_summary": {
+    "counts": {
+      "claims": 4,
+      "evidence": 4,
+      "evidence_verified": 4,
+      "errors": 0,
+      "warnings": 0,
+      "confidence": {
+        "high": 3,
+        "medium": 1,
+        "low": 0
+      },
+      "evidence_type": {
+        "direct": 3,
+        "indirect": 0,
+        "none": 1
+      }
+    },
+    "issues": []
+  },
+  "generated_by": {
+    "tool": "npe 2.0.0",
+    "vocabulary": "2.0",
+    "created": "2026-12-01T00:00:00Z"
+  },
+  "exports": {
+    "trig": "nanopubs.trig",
+    "jsonld": "nanopubs.jsonld",
+    "jsonl": "claims.jsonl"
+  }
+}

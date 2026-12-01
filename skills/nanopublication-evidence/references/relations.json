@@ -1,41 +1,342 @@
 {
-  "vocabulary_version": "1.0",
-  "usage": "Use the most specific source-licensed predicate. Preserve negation, modality, comparator, units and scope in their designated fields; never invent does_not_* predicates. If the case output_contract supplies a vocabulary, that vocabulary overrides this file.",
-  "predicates": [
-    {"id": "is_a", "category": "classification", "object": "class", "constraint": "Explicit classification or definition."},
-    {"id": "has_property", "category": "attribute", "object": "property", "constraint": "Qualitative attribute; do not use for a numeric value when has_value applies."},
-    {"id": "has_value", "category": "attribute", "object": "measurement", "constraint": "Keep value, unit, uncertainty and measurement conditions together."},
-    {"id": "part_of", "category": "composition", "object": "whole", "constraint": "Subject is a component of object; do not reverse."},
-    {"id": "contains", "category": "composition", "object": "component", "constraint": "Subject contains object; inverse direction of part_of."},
-    {"id": "located_in", "category": "spatial", "object": "location", "constraint": "Physical, anatomical, cellular or computational location explicitly supported."},
-    {"id": "derived_from", "category": "provenance", "object": "source", "constraint": "Material, data or entity provenance; not a generic citation link."},
-    {"id": "uses", "category": "method", "object": "method_or_resource", "constraint": "Study or protocol uses the object."},
-    {"id": "measures", "category": "method", "object": "quantity_or_outcome", "constraint": "Measurement relation, not an observed effect."},
-    {"id": "evaluates", "category": "method", "object": "target", "constraint": "Study evaluates target without implying the result."},
-    {"id": "compares_with", "category": "method", "object": "comparator", "constraint": "Study-level comparison; use greater_than or less_than for results."},
-    {"id": "increases", "category": "directional_effect", "object": "outcome", "constraint": "Supported directional increase under stated conditions; does not alone establish mechanism."},
-    {"id": "decreases", "category": "directional_effect", "object": "outcome", "constraint": "Supported directional decrease under stated conditions; does not alone establish mechanism."},
-    {"id": "causes", "category": "causal", "object": "effect", "constraint": "Only when the source licenses a causal claim in the same scope; never map association to causes."},
-    {"id": "activates", "category": "mechanistic", "object": "target", "constraint": "Specific activation, not a generic positive association."},
-    {"id": "inhibits", "category": "mechanistic", "object": "target", "constraint": "Specific inhibition, not any observed decrease."},
-    {"id": "regulates", "category": "mechanistic", "object": "target", "constraint": "Use when regulation is explicit but direction is unspecified; otherwise use activates or inhibits if licensed."},
-    {"id": "binds_to", "category": "molecular_interaction", "object": "target", "constraint": "Binding evidence; not interchangeable with generic interaction."},
-    {"id": "interacts_with", "category": "interaction", "object": "target", "constraint": "Interaction with unspecified mechanism; may be symmetric only if the source supports symmetry."},
-    {"id": "produces", "category": "process", "object": "product", "constraint": "Subject produces object in the stated process."},
-    {"id": "consumes", "category": "process", "object": "input", "constraint": "Subject consumes object; do not infer from mere presence."},
-    {"id": "converts_to", "category": "process", "object": "product", "constraint": "Subject is converted to object; keep conditions and direction."},
-    {"id": "associated_with", "category": "statistical", "object": "factor_or_outcome", "constraint": "Association without an explicit correlation coefficient or causal assertion; keep direction separately if reported."},
-    {"id": "correlates_with", "category": "statistical", "object": "variable", "constraint": "Explicit correlation; keep sign, strength, coefficient and uncertainty in qualifiers."},
-    {"id": "predicts", "category": "statistical", "object": "outcome", "constraint": "Statistical or model-based prediction; not explanation or causation."},
-    {"id": "greater_than", "category": "comparison", "object": "comparator_or_value", "constraint": "Explicit or directly computable greater-than relation; preserve comparator and conditions."},
-    {"id": "less_than", "category": "comparison", "object": "comparator_or_value", "constraint": "Explicit or directly computable less-than relation; preserve comparator and conditions."},
-    {"id": "equal_to", "category": "comparison", "object": "comparator_or_value", "constraint": "Explicit equality or valid equivalence only; never infer from nonsignificance or visual similarity."},
-    {"id": "different_from", "category": "comparison", "object": "comparator", "constraint": "Difference without direction or when direction is unresolved; retain statistical meaning."},
-    {"id": "precedes", "category": "temporal", "object": "later_event", "constraint": "Subject occurs before object."},
-    {"id": "follows", "category": "temporal", "object": "earlier_event", "constraint": "Subject occurs after object."},
-    {"id": "other", "category": "fallback", "object": "source_relation", "constraint": "Use only with source_relation_text when the contract permits; do not force a false mapping."}
-  ],
-  "evidence_statuses": ["direct_evidence", "inference", "contradiction", "not_reported"],
-  "polarity": ["positive", "negative"],
-  "modality": ["asserted", "possible", "suggested", "hypothesized"]
+ "vocabulary_version": "2.1",
+ "namespace": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#",
+ "usage": "Pick the most specific predicate the source licenses. Negation -> polarity=negative (never invent not_* or does_not_* predicates). Hedging -> modality. Numbers/comparators/conditions -> qualifiers. If the case output_contract supplies its own vocabulary, that vocabulary wins (put it in draft.external_vocabulary and map in draft.field_map / contract_overrides).",
+ "predicates": [
+  {
+   "id": "is_a",
+   "category": "classification",
+   "definition": "Explicit classification/definition (X is a kind of Y).",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#is_a",
+   "close_match": "http://www.w3.org/2000/01/rdf-schema#subClassOf",
+   "antonym": null,
+   "flags": []
+  },
+  {
+   "id": "has_property",
+   "category": "attribute",
+   "definition": "Qualitative attribute. Use has_value for numbers.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#has_property",
+   "close_match": null,
+   "antonym": null,
+   "flags": []
+  },
+  {
+   "id": "has_value",
+   "category": "attribute",
+   "definition": "Quantity/measurement/count. Put value+unit+uncertainty+conditions in qualifiers; the number must appear in evidence.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#has_value",
+   "close_match": "http://semanticscience.org/resource/SIO_000300",
+   "antonym": null,
+   "flags": ["value_required"]
+  },
+  {
+   "id": "part_of",
+   "category": "composition",
+   "definition": "Subject is a component of object. Do not reverse.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#part_of",
+   "close_match": "http://purl.obolibrary.org/obo/BFO_0000050",
+   "antonym": null,
+   "flags": []
+  },
+  {
+   "id": "has_part",
+   "category": "composition",
+   "definition": "Subject contains object as component (inverse of part_of).",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#has_part",
+   "close_match": "http://purl.obolibrary.org/obo/BFO_0000051",
+   "antonym": null,
+   "flags": []
+  },
+  {
+   "id": "located_in",
+   "category": "spatial",
+   "definition": "Physical/anatomical/cellular/computational location.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#located_in",
+   "close_match": "http://purl.obolibrary.org/obo/RO_0001025",
+   "antonym": null,
+   "flags": []
+  },
+  {
+   "id": "derived_from",
+   "category": "provenance",
+   "definition": "Material/data/entity derived from object (not a citation).",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#derived_from",
+   "close_match": "http://purl.obolibrary.org/obo/RO_0001000",
+   "antonym": null,
+   "flags": []
+  },
+  {
+   "id": "uses",
+   "category": "method",
+   "definition": "Study/system/protocol uses a method, tool, dataset or resource.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#uses",
+   "close_match": null,
+   "antonym": null,
+   "flags": []
+  },
+  {
+   "id": "measures",
+   "category": "method",
+   "definition": "Study measures a quantity (not a result).",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#measures",
+   "close_match": null,
+   "antonym": null,
+   "flags": []
+  },
+  {
+   "id": "evaluates",
+   "category": "method",
+   "definition": "Study evaluates a target without stating the result.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#evaluates",
+   "close_match": null,
+   "antonym": null,
+   "flags": []
+  },
+  {
+   "id": "compares_with",
+   "category": "method",
+   "definition": "Study-level comparison design; for results use greater_than/less_than/outperforms.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#compares_with",
+   "close_match": null,
+   "antonym": null,
+   "flags": []
+  },
+  {
+   "id": "enables",
+   "category": "functional",
+   "definition": "Subject makes object possible (design/capability claim).",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#enables",
+   "close_match": null,
+   "antonym": "prevents",
+   "flags": []
+  },
+  {
+   "id": "requires",
+   "category": "functional",
+   "definition": "Subject needs object as a precondition.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#requires",
+   "close_match": null,
+   "antonym": null,
+   "flags": []
+  },
+  {
+   "id": "produces",
+   "category": "process",
+   "definition": "Subject generates/outputs object.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#produces",
+   "close_match": null,
+   "antonym": null,
+   "flags": []
+  },
+  {
+   "id": "consumes",
+   "category": "process",
+   "definition": "Subject uses up object.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#consumes",
+   "close_match": null,
+   "antonym": null,
+   "flags": []
+  },
+  {
+   "id": "converts_to",
+   "category": "process",
+   "definition": "Subject is transformed into object. Direction matters.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#converts_to",
+   "close_match": null,
+   "antonym": null,
+   "flags": []
+  },
+  {
+   "id": "increases",
+   "category": "directional_effect",
+   "definition": "Directional increase of object under stated conditions; not by itself mechanism or causation proof.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#increases",
+   "close_match": null,
+   "antonym": "decreases",
+   "flags": ["needs_comparator_or_condition"]
+  },
+  {
+   "id": "decreases",
+   "category": "directional_effect",
+   "definition": "Directional decrease of object under stated conditions.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#decreases",
+   "close_match": null,
+   "antonym": "increases",
+   "flags": ["needs_comparator_or_condition"]
+  },
+  {
+   "id": "outperforms",
+   "category": "comparison",
+   "definition": "Subject performs better than comparator on a named metric/task. Comparator + metric in qualifiers.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#outperforms",
+   "close_match": null,
+   "antonym": null,
+   "flags": ["needs_comparator"]
+  },
+  {
+   "id": "greater_than",
+   "category": "comparison",
+   "definition": "Subject's value exceeds the comparator's value (state the metric).",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#greater_than",
+   "close_match": null,
+   "antonym": "less_than",
+   "flags": ["needs_comparator"]
+  },
+  {
+   "id": "less_than",
+   "category": "comparison",
+   "definition": "Subject's value is lower than the comparator's value.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#less_than",
+   "close_match": null,
+   "antonym": "greater_than",
+   "flags": ["needs_comparator"]
+  },
+  {
+   "id": "equal_to",
+   "category": "comparison",
+   "definition": "Explicit equivalence. Non-significant difference is NOT equal_to.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#equal_to",
+   "close_match": null,
+   "antonym": "different_from",
+   "flags": ["needs_comparator"]
+  },
+  {
+   "id": "different_from",
+   "category": "comparison",
+   "definition": "Reported (statistically) significant difference without direction.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#different_from",
+   "close_match": null,
+   "antonym": "equal_to",
+   "flags": ["needs_comparator"]
+  },
+  {
+   "id": "causes",
+   "category": "causal",
+   "definition": "Only when the source itself licenses causality in the same scope; never map association to causes.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#causes",
+   "close_match": "http://purl.obolibrary.org/obo/RO_0002410",
+   "antonym": "prevents",
+   "flags": ["causal"]
+  },
+  {
+   "id": "prevents",
+   "category": "causal",
+   "definition": "Subject stops object from occurring; causal licence required.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#prevents",
+   "close_match": null,
+   "antonym": "causes",
+   "flags": ["causal"]
+  },
+  {
+   "id": "activates",
+   "category": "mechanistic",
+   "definition": "Mechanistic activation explicitly supported.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#activates",
+   "close_match": "http://purl.obolibrary.org/obo/RO_0002213",
+   "antonym": "inhibits",
+   "flags": ["causal"]
+  },
+  {
+   "id": "inhibits",
+   "category": "mechanistic",
+   "definition": "Mechanistic inhibition explicitly supported.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#inhibits",
+   "close_match": "http://purl.obolibrary.org/obo/RO_0002212",
+   "antonym": "activates",
+   "flags": ["causal"]
+  },
+  {
+   "id": "regulates",
+   "category": "mechanistic",
+   "definition": "Regulation with direction unspecified.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#regulates",
+   "close_match": "http://purl.obolibrary.org/obo/RO_0002211",
+   "antonym": null,
+   "flags": ["causal"]
+  },
+  {
+   "id": "binds_to",
+   "category": "molecular",
+   "definition": "Physical binding explicitly supported.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#binds_to",
+   "close_match": "http://purl.obolibrary.org/obo/RO_0002436",
+   "antonym": null,
+   "flags": []
+  },
+  {
+   "id": "interacts_with",
+   "category": "molecular",
+   "definition": "Interaction without binding specificity.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#interacts_with",
+   "close_match": "http://purl.obolibrary.org/obo/RO_0002434",
+   "antonym": null,
+   "flags": []
+  },
+  {
+   "id": "associated_with",
+   "category": "statistical",
+   "definition": "Association without direction or causality.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#associated_with",
+   "close_match": "http://semanticscience.org/resource/SIO_001403",
+   "antonym": null,
+   "flags": ["associational"]
+  },
+  {
+   "id": "correlates_with",
+   "category": "statistical",
+   "definition": "Reported correlation; record coefficient/sign in qualifiers.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#correlates_with",
+   "close_match": null,
+   "antonym": null,
+   "flags": ["associational"]
+  },
+  {
+   "id": "predicts",
+   "category": "statistical",
+   "definition": "Predictive relation (model/marker predicts outcome); not causal.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#predicts",
+   "close_match": null,
+   "antonym": null,
+   "flags": ["associational"]
+  },
+  {
+   "id": "precedes",
+   "category": "temporal",
+   "definition": "Subject occurs before object.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#precedes",
+   "close_match": null,
+   "antonym": null,
+   "flags": []
+  },
+  {
+   "id": "follows",
+   "category": "temporal",
+   "definition": "Subject occurs after object.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#follows",
+   "close_match": null,
+   "antonym": null,
+   "flags": []
+  },
+  {
+   "id": "other",
+   "category": "fallback",
+   "definition": "Use only if nothing fits; predicate_note is then required and QC flags it.",
+   "iri": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#other",
+   "close_match": null,
+   "antonym": null,
+   "flags": ["needs_note"]
+  }
+ ],
+ "evidence_type_eco": {
+  "direct": "http://purl.obolibrary.org/obo/ECO_0000302",
+  "indirect": "http://purl.obolibrary.org/obo/ECO_0000305"
+ },
+ "polarity": ["positive", "negative"],
+ "modality": ["asserted", "possible", "suggested", "hypothesized"],
+ "evidence_type": ["direct", "indirect", "none"],
+ "claim_kind": ["result", "method", "background", "hypothesis", "interpretation", "metadata"],
+ "verdict": ["supported", "partially_supported", "contradicted", "not_reported", "undeterminable"],
+ "run_status": ["success", "partial", "undeterminable", "refused"],
+ "confidence": ["high", "medium", "low"]
 }

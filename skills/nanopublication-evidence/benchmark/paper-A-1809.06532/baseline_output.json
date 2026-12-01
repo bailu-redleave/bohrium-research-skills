@@ -1,0 +1,21 @@
+{
+  "_note": "DEVELOPER-SIMULATED BASELINE: written to mimic a typical unaided agent answer to task.md (no skill, same PDF). Not produced by the official platform.",
+  "paper": {"title": "Nanopublications: A Growing Resource of Provenance-Centric Scientific Linked Data", "authors": "Kuhn T. et al.", "year": 2018, "doi": "10.1109/eScience.2018.00024"},
+  "claims": [
+    {"id": 1, "claim": "The dataset consists of more than 10 million nanopublications made up of about 378 million triples, with 61 million in assertion graphs, 122 million in provenance graphs and 136 million in publication info graphs.",
+     "evidence": "The 10 803 231 nanopublications are in made up of 378 654 287 triples in total, 61 184 484 in the assertion graphs, 122 229 003 in the provenance graphs, and 136 738 995 in the publication info graphs.", "page": 4},
+    {"id": 2, "claim": "The datasets are provenance-centric with an average of 11.3 provenance triples per nanopublication and an average size of 35.1 triples.",
+     "evidence": "We see that these datasets are indeed provenance-centric with an average of 11.3 provenance triples per nanopublication. The average size of a nanopublication is 35.1 triples.", "page": 4},
+    {"id": 3, "claim": "The PROV ontology is used by nearly all nanopublications (98.95%) and the wi vocabulary by more than 93%.",
+     "evidence": "prov reaches near-universal acceptance by occurring in 98.95% of all nanopublications in that position ... appearing in more than 93% of all nanopublications", "page": 5},
+    {"id": 4, "claim": "Creative Commons licenses dominate the dataset, mostly CC BY 3.0, while DisGeNET uses ODbL.",
+     "evidence": "Apart from DisGeNET using the Open Database License (ODbL), Creative Commons (CC) licenses dominate the dataset, mostly in its CC BY flavor in version 3.0", "page": 5},
+    {"id": 5, "claim": "The server network consists of fifteen servers in nine countries.",
+     "evidence": "currently consisting of fifteen server instances in nine countries", "page": 2},
+    {"id": 6, "claim": "The nanopublication dataset has 100 times more named graphs than LIDDI and 43 million named graphs compared to LOD Laundromat's 658,045.",
+     "evidence": "The combined nanopublication dataset presented here is in this sense more than 100 times more extreme.", "page": 6},
+    {"id": 7, "claim": "Nanopublications are mostly from the Life Sciences, covering diseases, genes, proteins, drugs, pathways and biotic interactions.",
+     "evidence": "the datasets that have become available in this format are mostly from Life Science domains, including data about diseases, genes, proteins, drugs, biological pathways, and biotic interactions", "page": 1}
+  ],
+  "summary": "A 10.8M-nanopublication collection, mainly life-science, provenance-heavy, mostly CC BY licensed."
+}

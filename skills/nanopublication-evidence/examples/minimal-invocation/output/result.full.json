@@ -1,0 +1,331 @@
+{
+  "case_id": "demo-001",
+  "task_mode": "extraction",
+  "status": "success",
+  "run_status": {
+    "status": "success",
+    "reasons": [
+      "all claims carry verified evidence; no QC errors"
+    ],
+    "manual_takeover": []
+  },
+  "input": {
+    "case_file": "input/case.json",
+    "source_ids": [
+      "src-1"
+    ],
+    "task_summary": null
+  },
+  "sources": [
+    {
+      "source_id": "src-1",
+      "file_name": "paper.txt",
+      "sha256": "4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e",
+      "media_type": "text/plain",
+      "extraction": "text:utf-8",
+      "page_count": 1,
+      "line_numbering": "file lines",
+      "title": "A Synthetic Study of Drug A in Mice",
+      "authors": [
+        "Example Author",
+        "Second Author"
+      ],
+      "year": 2026,
+      "doi": null,
+      "arxiv_id": null,
+      "pmid": null,
+      "version": null,
+      "venue": null,
+      "url": null,
+      "license": null,
+      "metadata_basis": {
+        "title": "agent (see agent_basis)",
+        "authors": "agent (see agent_basis)",
+        "year": "agent (see agent_basis)",
+        "agent_basis": "src-1 lines 2-4 header"
+      },
+      "metadata_missing": [
+        "identifier(doi/arxiv/pmid/url)"
+      ],
+      "empty_pages": []
+    }
+  ],
+  "claims": [
+    {
+      "claim_id": "C1",
+      "statement": "In adult mice, drug A increased plasma marker X by 20% relative to vehicle.",
+      "subject": {
+        "label": "drug A"
+      },
+      "predicate": "increases",
+      "object": {
+        "label": "plasma marker X",
+        "value": 20,
+        "unit": "%"
+      },
+      "polarity": "positive",
+      "modality": "asserted",
+      "claim_kind": "result",
+      "qualifiers": {
+        "population": "adult mice",
+        "comparator": "vehicle"
+      },
+      "evidence": [
+        {
+          "evidence_id": "C1-E1",
+          "quote": "In adult mice, drug A increased plasma marker X by 20% relative to vehicle.",
+          "source_id": "src-1",
+          "role": "supports",
+          "match": "exact",
+          "page": 1,
+          "paragraph": "p1.3",
+          "section": "Results",
+          "line_start": 8,
+          "line_end": 8,
+          "char_start": 142,
+          "char_end": 217,
+          "line_numbering": "file lines",
+          "source_text": "In adult mice, drug A increased plasma marker X by 20% relative to vehicle.",
+          "occurrences": 1,
+          "extraction": "text:utf-8"
+        }
+      ],
+      "evidence_type": "direct",
+      "content_hash": "ecbc3828fdb23ec9",
+      "np_uri": "http://purl.org/nanopub/temp/npe/demo-001/c1",
+      "confidence": "high",
+      "confidence_basis": "1/1 evidence quotes verified in source text: src-1 p1 p1.3 L8-8 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)",
+      "qc": [],
+      "provenance": {
+        "source_id": "src-1",
+        "title": "A Synthetic Study of Drug A in Mice",
+        "authors": [
+          "Example Author",
+          "Second Author"
+        ],
+        "year": 2026,
+        "doi": null,
+        "arxiv_id": null,
+        "version": null,
+        "url": null,
+        "sha256": "4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e"
+      }
+    },
+    {
+      "claim_id": "C2",
+      "statement": "Drug A reduced marker Y.",
+      "subject": {
+        "label": "drug A"
+      },
+      "predicate": "decreases",
+      "object": {
+        "label": "marker Y"
+      },
+      "polarity": "positive",
+      "modality": "asserted",
+      "claim_kind": "result",
+      "qualifiers": {
+        "population": "adult mice (paragraph context)"
+      },
+      "evidence": [
+        {
+          "evidence_id": "C2-E1",
+          "quote": "Drug A reduced marker Y.",
+          "source_id": "src-1",
+          "role": "supports",
+          "match": "exact",
+          "page": 1,
+          "paragraph": "p1.3",
+          "section": "Results",
+          "line_start": 8,
+          "line_end": 8,
+          "char_start": 218,
+          "char_end": 242,
+          "line_numbering": "file lines",
+          "source_text": "Drug A reduced marker Y.",
+          "occurrences": 1,
+          "extraction": "text:utf-8"
+        }
+      ],
+      "evidence_type": "direct",
+      "content_hash": "228e6bebe4e29884",
+      "np_uri": "http://purl.org/nanopub/temp/npe/demo-001/c2",
+      "confidence": "high",
+      "confidence_basis": "1/1 evidence quotes verified in source text: src-1 p1 p1.3 L8-8 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)",
+      "qc": [],
+      "provenance": {
+        "source_id": "src-1",
+        "title": "A Synthetic Study of Drug A in Mice",
+        "authors": [
+          "Example Author",
+          "Second Author"
+        ],
+        "year": 2026,
+        "doi": null,
+        "arxiv_id": null,
+        "version": null,
+        "url": null,
+        "sha256": "4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e"
+      }
+    },
+    {
+      "claim_id": "C3",
+      "statement": "The authors suggest that drug A may activate pathway P.",
+      "claim_kind": "interpretation",
+      "modality": "suggested",
+      "subject": {
+        "label": "drug A",
+        "source_term": "A"
+      },
+      "predicate": "activates",
+      "object": {
+        "label": "pathway P"
+      },
+      "polarity": "positive",
+      "qualifiers": {},
+      "evidence": [
+        {
+          "evidence_id": "C3-E1",
+          "quote": "These results suggest that A may activate pathway P.",
+          "source_id": "src-1",
+          "role": "supports",
+          "match": "exact",
+          "page": 1,
+          "paragraph": "p1.3",
+          "section": "Results",
+          "line_start": 9,
+          "line_end": 9,
+          "char_start": 243,
+          "char_end": 295,
+          "line_numbering": "file lines",
+          "source_text": "These results suggest that A may activate pathway P.",
+          "occurrences": 1,
+          "extraction": "text:utf-8"
+        }
+      ],
+      "evidence_type": "direct",
+      "content_hash": "9881bed6f2a0f4d9",
+      "np_uri": "http://purl.org/nanopub/temp/npe/demo-001/c3",
+      "confidence": "high",
+      "confidence_basis": "1/1 evidence quotes verified in source text: src-1 p1 p1.3 L9-9 (exact); evidence_type=direct; source modality=suggested; QC: 0 error(s), 0 warning(s)",
+      "qc": [],
+      "provenance": {
+        "source_id": "src-1",
+        "title": "A Synthetic Study of Drug A in Mice",
+        "authors": [
+          "Example Author",
+          "Second Author"
+        ],
+        "year": 2026,
+        "doi": null,
+        "arxiv_id": null,
+        "version": null,
+        "url": null,
+        "sha256": "4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e"
+      }
+    },
+    {
+      "claim_id": "C4",
+      "statement": "No effect of drug A on marker X was observed in juvenile mice.",
+      "polarity": "negative",
+      "subject": {
+        "label": "drug A"
+      },
+      "predicate": "increases",
+      "object": {
+        "label": "marker X"
+      },
+      "modality": "asserted",
+      "claim_kind": "result",
+      "qualifiers": {
+        "population": "juvenile mice"
+      },
+      "evidence": [
+        {
+          "evidence_id": "C4-E1",
+          "quote": "No effect on marker X was observed in juvenile mice.",
+          "source_id": "src-1",
+          "role": "supports",
+          "match": "exact",
+          "page": 1,
+          "paragraph": "p1.3",
+          "section": "Results",
+          "line_start": 9,
+          "line_end": 9,
+          "char_start": 296,
+          "char_end": 348,
+          "line_numbering": "file lines",
+          "source_text": "No effect on marker X was observed in juvenile mice.",
+          "occurrences": 1,
+          "extraction": "text:utf-8"
+        }
+      ],
+      "evidence_type": "direct",
+      "content_hash": "bb2370e121781d41",
+      "np_uri": "http://purl.org/nanopub/temp/npe/demo-001/c4",
+      "confidence": "high",
+      "confidence_basis": "1/1 evidence quotes verified in source text: src-1 p1 p1.3 L9-9 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)",
+      "qc": [],
+      "provenance": {
+        "source_id": "src-1",
+        "title": "A Synthetic Study of Drug A in Mice",
+        "authors": [
+          "Example Author",
+          "Second Author"
+        ],
+        "year": 2026,
+        "doi": null,
+        "arxiv_id": null,
+        "version": null,
+        "url": null,
+        "sha256": "4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e"
+      }
+    }
+  ],
+  "answer": null,
+  "not_reported": [],
+  "conflicts": [],
+  "uncertainties": [
+    "Synthetic demo text: no DOI or version exists.",
+    "src-1 provenance fields not found in the source: ['identifier(doi/arxiv/pmid/url)']"
+  ],
+  "qc_summary": {
+    "counts": {
+      "claims": 4,
+      "evidence": 4,
+      "evidence_verified": 4,
+      "errors": 0,
+      "warnings": 1,
+      "confidence": {
+        "high": 4,
+        "medium": 0,
+        "low": 0
+      },
+      "evidence_type": {
+        "direct": 4,
+        "indirect": 0,
+        "none": 0
+      }
+    },
+    "issues": [
+      {
+        "rule": "R03_metadata_missing",
+        "severity": "warning",
+        "claim_id": null,
+        "message": "src-1 provenance fields not found in the source: ['identifier(doi/arxiv/pmid/url)']"
+      }
+    ]
+  },
+  "generated_by": {
+    "tool": "npe 2.1.0",
+    "vocabulary": "2.1",
+    "created": "2026-01-01T00:00:00Z"
+  },
+  "exports": {
+    "trig": "output/nanopubs.trig",
+    "jsonld": "output/nanopubs.jsonld",
+    "jsonl": "output/claims.jsonl",
+    "csv": "output/claims.csv",
+    "markdown": "output/audit-report.md"
+  }
+}

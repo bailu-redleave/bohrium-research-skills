@@ -1,0 +1,847 @@
+@prefix np: <http://www.nanopub.org/nschema#> .
+@prefix npx: <http://purl.org/nanopub/x/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix dct: <http://purl.org/dc/terms/> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix fabio: <http://purl.org/spar/fabio/> .
+@prefix npe: <https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#> .
+@prefix rel: <https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#> .
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#Head> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01> np:hasAssertion <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#assertion> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01> np:hasProvenance <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#provenance> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#assertion> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#claim> rdfs:label "The Transformer (big) achieves 28.4 BLEU on the WMT 2014 English-to-German newstest2014 test." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#claim> npe:subject <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#subject> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#claim> npe:predicate rel:has_value .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#claim> npe:object <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#object> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#subject> rdfs:label "Transformer (big)" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#object> rdfs:label "BLEU score" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#object> npe:value "28.4"^^xsd:decimal .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#object> npe:unit "BLEU" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#claim> npe:q_task "WMT 2014 English-to-German" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#claim> npe:q_test_set "newstest2014" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#provenance> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#c01-e1> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#c01-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#c01-e1> prov:value "On the WMT 2014 English-to-German translation task, the big transformer model (Transformer (big) in Table 2) outperforms the best previously reported models (including ensembles) by more than 2.0 BLEU, establishing a new state-of-the-art BLEU score of 28.4." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#c01-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#c01-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#c01-e1> dct:isPartOf <https://arxiv.org/abs/1706.03762v7> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#c01-e1> npe:page "8"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#c01-e1> npe:paragraph "p8.29" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#c01-e1> npe:lineStart "74"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#c01-e1> npe:lineEnd "76"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#c01-e1> npe:charStart "1233"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#c01-e1> npe:charEnd "1490"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#c01-e1> npe:section "6.1 Machine Translation" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p8 p8.29 L74-76 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1706.03762v7> .
+  <https://arxiv.org/abs/1706.03762v7> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1706.03762v7> dct:title "Attention Is All You Need" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Ashish Vaswani" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Noam Shazeer" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Niki Parmar" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Jakob Uszkoreit" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Llion Jones" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Aidan N. Gomez" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Łukasz Kaiser" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Illia Polosukhin" .
+  <https://arxiv.org/abs/1706.03762v7> dct:issued "2017"^^xsd:gYear .
+  <https://arxiv.org/abs/1706.03762v7> npe:version "v7" .
+  <https://arxiv.org/abs/1706.03762v7> dct:identifier "arXiv:1706.03762v7" .
+  <https://arxiv.org/abs/1706.03762v7> npe:sha256 "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01> npe:contentHash "3dc958a2426ce1d3" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01> npe:claimId "C01" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01> rdfs:label "The Transformer (big) achieves 28.4 BLEU on the WMT 2014 English-to-German newstest2014 test." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c01> npe:caseId "selftest-B-1706.03762" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#Head> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02> np:hasAssertion <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#assertion> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02> np:hasProvenance <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#provenance> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#assertion> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#claim> rdfs:label "On WMT 2014 English-to-German, the Transformer (big) outperforms the best previously reported models, including ensembles, by more than 2.0 BLEU." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#claim> npe:subject <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#subject> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#claim> npe:predicate rel:outperforms .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#claim> npe:object <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#object> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#subject> rdfs:label "Transformer (big)" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#object> rdfs:label "best previously reported models (including ensembles)" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#claim> npe:q_comparator "best previously reported models incl. ensembles" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#claim> npe:q_margin "more than 2.0 BLEU" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#claim> npe:q_metric "BLEU" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#claim> npe:q_task "WMT 2014 English-to-German" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#provenance> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#c02-e1> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#c02-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#c02-e1> prov:value "the big transformer model (Transformer (big) in Table 2) outperforms the best previously reported models (including ensembles) by more than 2.0 BLEU" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#c02-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#c02-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#c02-e1> dct:isPartOf <https://arxiv.org/abs/1706.03762v7> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#c02-e1> npe:page "8"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#c02-e1> npe:paragraph "p8.29" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#c02-e1> npe:lineStart "74"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#c02-e1> npe:lineEnd "76"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#c02-e1> npe:charStart "1285"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#c02-e1> npe:charEnd "1433"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#c02-e1> npe:section "6.1 Machine Translation" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#c02-e2> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#c02-e2> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#c02-e2> prov:value "On the WMT 2014 English-to-German translation task" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#c02-e2> npe:role "context" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#c02-e2> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#c02-e2> dct:isPartOf <https://arxiv.org/abs/1706.03762v7> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#c02-e2> npe:page "8"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#c02-e2> npe:paragraph "p8.29" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#c02-e2> npe:lineStart "74"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#c02-e2> npe:lineEnd "74"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#c02-e2> npe:charStart "1233"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#c02-e2> npe:charEnd "1283"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#c02-e2> npe:section "6.1 Machine Translation" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#assertion> npe:confidenceBasis "2/2 evidence quotes verified in source text: src-1 p8 p8.29 L74-76 (exact), src-1 p8 p8.29 L74-74 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1706.03762v7> .
+  <https://arxiv.org/abs/1706.03762v7> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1706.03762v7> dct:title "Attention Is All You Need" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Ashish Vaswani" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Noam Shazeer" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Niki Parmar" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Jakob Uszkoreit" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Llion Jones" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Aidan N. Gomez" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Łukasz Kaiser" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Illia Polosukhin" .
+  <https://arxiv.org/abs/1706.03762v7> dct:issued "2017"^^xsd:gYear .
+  <https://arxiv.org/abs/1706.03762v7> npe:version "v7" .
+  <https://arxiv.org/abs/1706.03762v7> dct:identifier "arXiv:1706.03762v7" .
+  <https://arxiv.org/abs/1706.03762v7> npe:sha256 "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02> npe:contentHash "20076f6e726bfd87" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02> npe:claimId "C02" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02> rdfs:label "On WMT 2014 English-to-German, the Transformer (big) outperforms the best previously reported models, including ensembles, by more than 2.0 BLEU." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c02> npe:caseId "selftest-B-1706.03762" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#Head> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03> np:hasAssertion <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#assertion> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03> np:hasProvenance <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#provenance> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#assertion> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#claim> rdfs:label "In Table 2, Transformer (big) is listed with 28.4 BLEU on EN-DE and 41.8 BLEU on EN-FR." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#claim> npe:subject <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#subject> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#claim> npe:predicate rel:has_value .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#claim> npe:object <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#object> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#subject> rdfs:label "Transformer (big)" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#object> rdfs:label "BLEU EN-DE / EN-FR in Table 2" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#object> npe:value "28.4 / 41.8" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#object> npe:unit "BLEU" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#claim> npe:q_columns "BLEU EN-DE, BLEU EN-FR" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#claim> npe:q_table "Table 2" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#provenance> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e1> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e1> prov:value "Transformer (big)                          28.4       41.8" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e1> dct:isPartOf <https://arxiv.org/abs/1706.03762v7> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e1> npe:page "8"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e1> npe:paragraph "p8.3" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e1> npe:lineStart "17"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e1> npe:lineEnd "17"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e1> npe:charStart "1494"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e1> npe:charEnd "1552"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e1> npe:section "5.4   Regularization" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e1> npe:table "Table 2" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e2> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e2> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e2> prov:value "Table 2: The Transformer achieves better BLEU scores than previous state-of-the-art models on the English-to-German and English-to-French newstest2014 tests" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e2> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e2> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e2> dct:isPartOf <https://arxiv.org/abs/1706.03762v7> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e2> npe:page "8"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e2> npe:paragraph "p8.1" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e2> npe:lineStart "1"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e2> npe:lineEnd "2"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e2> npe:charStart "0"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e2> npe:charEnd "156"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e2> npe:section "5.4 Regularization" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#c03-e2> npe:table "Table 2" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#assertion> npe:confidenceBasis "2/2 evidence quotes verified in source text: src-1L p8 p8.3 L17-17 (exact), src-1 p8 p8.1 L1-2 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1706.03762v7> .
+  <https://arxiv.org/abs/1706.03762v7> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1706.03762v7> dct:title "Attention Is All You Need" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Ashish Vaswani" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Noam Shazeer" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Niki Parmar" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Jakob Uszkoreit" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Llion Jones" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Aidan N. Gomez" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Łukasz Kaiser" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Illia Polosukhin" .
+  <https://arxiv.org/abs/1706.03762v7> dct:issued "2017"^^xsd:gYear .
+  <https://arxiv.org/abs/1706.03762v7> npe:version "v7" .
+  <https://arxiv.org/abs/1706.03762v7> dct:identifier "arXiv:1706.03762v7" .
+  <https://arxiv.org/abs/1706.03762v7> npe:sha256 "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1706.03762v7> .
+  <https://arxiv.org/abs/1706.03762v7> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1706.03762v7> dct:title "Attention Is All You Need" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Ashish Vaswani" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Noam Shazeer" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Niki Parmar" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Jakob Uszkoreit" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Llion Jones" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Aidan N. Gomez" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Łukasz Kaiser" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Illia Polosukhin" .
+  <https://arxiv.org/abs/1706.03762v7> dct:issued "2017"^^xsd:gYear .
+  <https://arxiv.org/abs/1706.03762v7> npe:version "v7" .
+  <https://arxiv.org/abs/1706.03762v7> dct:identifier "arXiv:1706.03762v7" .
+  <https://arxiv.org/abs/1706.03762v7> npe:sha256 "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03> npe:contentHash "936730c3f5adb0c1" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03> npe:claimId "C03" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03> rdfs:label "In Table 2, Transformer (big) is listed with 28.4 BLEU on EN-DE and 41.8 BLEU on EN-FR." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c03> npe:caseId "selftest-B-1706.03762" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#Head> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04> np:hasAssertion <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#assertion> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04> np:hasProvenance <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#provenance> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#assertion> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#claim> rdfs:label "The abstract reports a single-model BLEU score of 41.8 on WMT 2014 English-to-French after 3.5 days of training on eight GPUs." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#claim> npe:subject <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#subject> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#claim> npe:predicate rel:has_value .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#claim> npe:object <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#object> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#subject> rdfs:label "Transformer (big)" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#object> rdfs:label "BLEU score" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#object> npe:value "41.8"^^xsd:decimal .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#object> npe:unit "BLEU" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#claim> npe:q_location "Abstract" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#claim> npe:q_task "WMT 2014 English-to-French" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#claim> npe:q_training "3.5 days on eight GPUs" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#provenance> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#c04-e1> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#c04-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#c04-e1> prov:value "On the WMT 2014 English-to-French translation task, our model establishes a new single-model state-of-the-art BLEU score of 41.8 after training for 3.5 days on eight GPUs" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#c04-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#c04-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#c04-e1> dct:isPartOf <https://arxiv.org/abs/1706.03762v7> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#c04-e1> npe:page "1"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#c04-e1> npe:paragraph "p1.12" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#c04-e1> npe:lineStart "48"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#c04-e1> npe:lineEnd "50"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#c04-e1> npe:charStart "1373"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#c04-e1> npe:charEnd "1543"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#c04-e1> npe:section "Abstract" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p1 p1.12 L48-50 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1706.03762v7> .
+  <https://arxiv.org/abs/1706.03762v7> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1706.03762v7> dct:title "Attention Is All You Need" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Ashish Vaswani" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Noam Shazeer" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Niki Parmar" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Jakob Uszkoreit" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Llion Jones" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Aidan N. Gomez" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Łukasz Kaiser" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Illia Polosukhin" .
+  <https://arxiv.org/abs/1706.03762v7> dct:issued "2017"^^xsd:gYear .
+  <https://arxiv.org/abs/1706.03762v7> npe:version "v7" .
+  <https://arxiv.org/abs/1706.03762v7> dct:identifier "arXiv:1706.03762v7" .
+  <https://arxiv.org/abs/1706.03762v7> npe:sha256 "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04> npe:contentHash "8d326dbb52001229" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04> npe:claimId "C04" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04> rdfs:label "The abstract reports a single-model BLEU score of 41.8 on WMT 2014 English-to-French after 3.5 days of training on eight GPUs." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c04> npe:caseId "selftest-B-1706.03762" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#Head> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05> np:hasAssertion <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#assertion> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05> np:hasProvenance <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#provenance> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#assertion> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#claim> rdfs:label "Section 6.1 reports a BLEU score of 41.0 for the big model on WMT 2014 English-to-French." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#claim> npe:subject <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#subject> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#claim> npe:predicate rel:has_value .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#claim> npe:object <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#object> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#subject> rdfs:label "Transformer (big)" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#object> rdfs:label "BLEU score" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#object> npe:value "41.0"^^xsd:decimal .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#object> npe:unit "BLEU" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#claim> npe:q_location "Section 6.1" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#claim> npe:q_task "WMT 2014 English-to-French" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#provenance> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#c05-e1> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#c05-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#c05-e1> prov:value "On the WMT 2014 English-to-French translation task, our big model achieves a BLEU score of 41.0" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#c05-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#c05-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#c05-e1> dct:isPartOf <https://arxiv.org/abs/1706.03762v7> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#c05-e1> npe:page "8"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#c05-e1> npe:paragraph "p8.29" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#c05-e1> npe:lineStart "80"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#c05-e1> npe:lineEnd "80"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#c05-e1> npe:charStart "1749"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#c05-e1> npe:charEnd "1844"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#c05-e1> npe:section "6.1 Machine Translation" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p8 p8.29 L80-80 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1706.03762v7> .
+  <https://arxiv.org/abs/1706.03762v7> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1706.03762v7> dct:title "Attention Is All You Need" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Ashish Vaswani" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Noam Shazeer" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Niki Parmar" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Jakob Uszkoreit" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Llion Jones" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Aidan N. Gomez" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Łukasz Kaiser" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Illia Polosukhin" .
+  <https://arxiv.org/abs/1706.03762v7> dct:issued "2017"^^xsd:gYear .
+  <https://arxiv.org/abs/1706.03762v7> npe:version "v7" .
+  <https://arxiv.org/abs/1706.03762v7> dct:identifier "arXiv:1706.03762v7" .
+  <https://arxiv.org/abs/1706.03762v7> npe:sha256 "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05> npe:contentHash "babb8ff85faa8c6b" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05> npe:claimId "C05" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05> rdfs:label "Section 6.1 reports a BLEU score of 41.0 for the big model on WMT 2014 English-to-French." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c05> npe:caseId "selftest-B-1706.03762" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#Head> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06> np:hasAssertion <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#assertion> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06> np:hasProvenance <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#provenance> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#assertion> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#claim> rdfs:label "On WMT 2014 English-to-French, the big model outperforms all previously published single models." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#claim> npe:subject <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#subject> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#claim> npe:predicate rel:outperforms .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#claim> npe:object <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#object> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#subject> rdfs:label "Transformer (big)" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#object> rdfs:label "all previously published single models" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#claim> npe:q_comparator "previously published single models (not ensembles)" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#claim> npe:q_task "WMT 2014 English-to-French" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#provenance> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#c06-e1> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#c06-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#c06-e1> prov:value "outperforming all of the previously published single models" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#c06-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#c06-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#c06-e1> dct:isPartOf <https://arxiv.org/abs/1706.03762v7> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#c06-e1> npe:page "8"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#c06-e1> npe:paragraph "p8.29" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#c06-e1> npe:lineStart "81"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#c06-e1> npe:lineEnd "81"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#c06-e1> npe:charStart "1846"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#c06-e1> npe:charEnd "1905"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#c06-e1> npe:section "6.1 Machine Translation" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#c06-e2> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#c06-e2> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#c06-e2> prov:value "On the WMT 2014 English-to-French translation task" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#c06-e2> npe:role "context" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#c06-e2> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#c06-e2> dct:isPartOf <https://arxiv.org/abs/1706.03762v7> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#c06-e2> npe:page "8"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#c06-e2> npe:paragraph "p8.29" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#c06-e2> npe:lineStart "80"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#c06-e2> npe:lineEnd "80"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#c06-e2> npe:charStart "1749"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#c06-e2> npe:charEnd "1799"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#c06-e2> npe:section "6.1 Machine Translation" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#assertion> npe:confidenceBasis "2/2 evidence quotes verified in source text: src-1 p8 p8.29 L81-81 (exact), src-1 p8 p8.29 L80-80 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1706.03762v7> .
+  <https://arxiv.org/abs/1706.03762v7> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1706.03762v7> dct:title "Attention Is All You Need" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Ashish Vaswani" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Noam Shazeer" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Niki Parmar" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Jakob Uszkoreit" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Llion Jones" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Aidan N. Gomez" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Łukasz Kaiser" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Illia Polosukhin" .
+  <https://arxiv.org/abs/1706.03762v7> dct:issued "2017"^^xsd:gYear .
+  <https://arxiv.org/abs/1706.03762v7> npe:version "v7" .
+  <https://arxiv.org/abs/1706.03762v7> dct:identifier "arXiv:1706.03762v7" .
+  <https://arxiv.org/abs/1706.03762v7> npe:sha256 "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06> npe:contentHash "3b4443fc0041b42f" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06> npe:claimId "C06" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06> rdfs:label "On WMT 2014 English-to-French, the big model outperforms all previously published single models." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c06> npe:caseId "selftest-B-1706.03762" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#Head> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07> np:hasAssertion <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#assertion> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07> np:hasProvenance <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#provenance> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#assertion> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#claim> rdfs:label "The English-to-French big model was trained at less than 1/4 of the training cost of the previous state-of-the-art model." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#claim> npe:subject <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#subject> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#claim> npe:predicate rel:less_than .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#claim> npe:object <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#object> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#subject> rdfs:label "Transformer (big), English-to-French" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#object> rdfs:label "training cost of the previous state-of-the-art model" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#claim> npe:q_comparator "previous state-of-the-art model" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#claim> npe:q_ratio "less than 1/4" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#provenance> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#c07-e1> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#c07-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#c07-e1> prov:value "at less than 1/4 the training cost of the previous state-of-the-art model" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#c07-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#c07-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#c07-e1> dct:isPartOf <https://arxiv.org/abs/1706.03762v7> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#c07-e1> npe:page "8"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#c07-e1> npe:paragraph "p8.29" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#c07-e1> npe:lineStart "81"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#c07-e1> npe:lineEnd "82"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#c07-e1> npe:charStart "1907"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#c07-e1> npe:charEnd "1980"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#c07-e1> npe:section "6.1 Machine Translation" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p8 p8.29 L81-82 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1706.03762v7> .
+  <https://arxiv.org/abs/1706.03762v7> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1706.03762v7> dct:title "Attention Is All You Need" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Ashish Vaswani" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Noam Shazeer" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Niki Parmar" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Jakob Uszkoreit" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Llion Jones" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Aidan N. Gomez" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Łukasz Kaiser" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Illia Polosukhin" .
+  <https://arxiv.org/abs/1706.03762v7> dct:issued "2017"^^xsd:gYear .
+  <https://arxiv.org/abs/1706.03762v7> npe:version "v7" .
+  <https://arxiv.org/abs/1706.03762v7> dct:identifier "arXiv:1706.03762v7" .
+  <https://arxiv.org/abs/1706.03762v7> npe:sha256 "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07> npe:contentHash "db8c77987fa1fa6a" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07> npe:claimId "C07" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07> rdfs:label "The English-to-French big model was trained at less than 1/4 of the training cost of the previous state-of-the-art model." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c07> npe:caseId "selftest-B-1706.03762" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#Head> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08> np:hasAssertion <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#assertion> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08> np:hasProvenance <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#provenance> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#assertion> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#claim> rdfs:label "Training the big English-to-German model took 3.5 days on 8 P100 GPUs." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#claim> npe:subject <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#subject> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#claim> npe:predicate rel:has_value .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#claim> npe:object <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#object> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#subject> rdfs:label "Transformer (big), English-to-German" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#object> rdfs:label "training time" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#object> npe:value "3.5"^^xsd:decimal .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#object> npe:unit "days" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#claim> npe:q_hardware "8 P100 GPUs" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#provenance> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#c08-e1> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#c08-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#c08-e1> prov:value "Training took 3.5 days on 8 P100 GPUs." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#c08-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#c08-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#c08-e1> dct:isPartOf <https://arxiv.org/abs/1706.03762v7> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#c08-e1> npe:page "8"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#c08-e1> npe:paragraph "p8.29" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#c08-e1> npe:lineStart "77"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#c08-e1> npe:lineEnd "77"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#c08-e1> npe:charStart "1564"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#c08-e1> npe:charEnd "1602"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#c08-e1> npe:section "6.1 Machine Translation" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p8 p8.29 L77-77 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1706.03762v7> .
+  <https://arxiv.org/abs/1706.03762v7> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1706.03762v7> dct:title "Attention Is All You Need" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Ashish Vaswani" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Noam Shazeer" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Niki Parmar" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Jakob Uszkoreit" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Llion Jones" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Aidan N. Gomez" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Łukasz Kaiser" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Illia Polosukhin" .
+  <https://arxiv.org/abs/1706.03762v7> dct:issued "2017"^^xsd:gYear .
+  <https://arxiv.org/abs/1706.03762v7> npe:version "v7" .
+  <https://arxiv.org/abs/1706.03762v7> dct:identifier "arXiv:1706.03762v7" .
+  <https://arxiv.org/abs/1706.03762v7> npe:sha256 "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08> npe:contentHash "aaac89ce6568d405" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08> npe:claimId "C08" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08> rdfs:label "Training the big English-to-German model took 3.5 days on 8 P100 GPUs." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c08> npe:caseId "selftest-B-1706.03762" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#Head> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09> np:hasAssertion <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#assertion> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09> np:hasProvenance <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#provenance> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#assertion> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#claim> rdfs:label "Even the Transformer base model surpasses all previously published models and ensembles on English-to-German." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#claim> npe:subject <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#subject> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#claim> npe:predicate rel:outperforms .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#claim> npe:object <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#object> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#subject> rdfs:label "Transformer (base model)" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#object> rdfs:label "all previously published models and ensembles" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#claim> npe:q_comparator "previously published models and ensembles" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#claim> npe:q_task "WMT 2014 English-to-German (paragraph context)" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#provenance> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#c09-e1> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#c09-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#c09-e1> prov:value "Even our base model surpasses all previously published models and ensembles, at a fraction of the training cost of any of the competitive models." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#c09-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#c09-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#c09-e1> dct:isPartOf <https://arxiv.org/abs/1706.03762v7> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#c09-e1> npe:page "8"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#c09-e1> npe:paragraph "p8.29" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#c09-e1> npe:lineStart "77"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#c09-e1> npe:lineEnd "79"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#c09-e1> npe:charStart "1603"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#c09-e1> npe:charEnd "1748"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#c09-e1> npe:section "6.1 Machine Translation" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#c09-e2> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#c09-e2> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#c09-e2> prov:value "On the WMT 2014 English-to-German translation task" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#c09-e2> npe:role "context" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#c09-e2> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#c09-e2> dct:isPartOf <https://arxiv.org/abs/1706.03762v7> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#c09-e2> npe:page "8"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#c09-e2> npe:paragraph "p8.29" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#c09-e2> npe:lineStart "74"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#c09-e2> npe:lineEnd "74"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#c09-e2> npe:charStart "1233"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#c09-e2> npe:charEnd "1283"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#c09-e2> npe:section "6.1 Machine Translation" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#assertion> npe:confidenceBasis "2/2 evidence quotes verified in source text: src-1 p8 p8.29 L77-79 (exact), src-1 p8 p8.29 L74-74 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1706.03762v7> .
+  <https://arxiv.org/abs/1706.03762v7> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1706.03762v7> dct:title "Attention Is All You Need" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Ashish Vaswani" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Noam Shazeer" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Niki Parmar" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Jakob Uszkoreit" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Llion Jones" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Aidan N. Gomez" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Łukasz Kaiser" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Illia Polosukhin" .
+  <https://arxiv.org/abs/1706.03762v7> dct:issued "2017"^^xsd:gYear .
+  <https://arxiv.org/abs/1706.03762v7> npe:version "v7" .
+  <https://arxiv.org/abs/1706.03762v7> dct:identifier "arXiv:1706.03762v7" .
+  <https://arxiv.org/abs/1706.03762v7> npe:sha256 "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09> npe:contentHash "b84851ab3d1cf159" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09> npe:claimId "C09" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09> rdfs:label "Even the Transformer base model surpasses all previously published models and ensembles on English-to-German." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c09> npe:caseId "selftest-B-1706.03762" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#Head> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10> np:hasAssertion <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#assertion> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10> np:hasProvenance <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#provenance> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#assertion> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#claim> rdfs:label "The base models were trained for 100,000 steps, i.e. 12 hours, on one machine with 8 NVIDIA P100 GPUs." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#claim> npe:subject <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#subject> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#claim> npe:predicate rel:has_value .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#claim> npe:object <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#object> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#subject> rdfs:label "Transformer base models" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#object> rdfs:label "training duration" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#object> npe:value "12"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#object> npe:unit "hours" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#claim> npe:q_hardware "one machine with 8 NVIDIA P100 GPUs" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#claim> npe:q_steps "100,000" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#provenance> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#c10-e1> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#c10-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#c10-e1> prov:value "We trained our models on one machine with 8 NVIDIA P100 GPUs." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#c10-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#c10-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#c10-e1> dct:isPartOf <https://arxiv.org/abs/1706.03762v7> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#c10-e1> npe:page "7"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#c10-e1> npe:paragraph "p7.7" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#c10-e1> npe:lineStart "39"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#c10-e1> npe:lineEnd "39"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#c10-e1> npe:charStart "2389"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#c10-e1> npe:charEnd "2450"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#c10-e1> npe:section "5.2 Hardware and Schedule" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#c10-e2> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#c10-e2> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#c10-e2> prov:value "We trained the base models for a total of 100,000 steps or 12 hours." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#c10-e2> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#c10-e2> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#c10-e2> dct:isPartOf <https://arxiv.org/abs/1706.03762v7> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#c10-e2> npe:page "7"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#c10-e2> npe:paragraph "p7.7" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#c10-e2> npe:lineStart "40"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#c10-e2> npe:lineEnd "41"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#c10-e2> npe:charStart "2572"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#c10-e2> npe:charEnd "2640"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#c10-e2> npe:section "5.2 Hardware and Schedule" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#assertion> npe:confidenceBasis "2/2 evidence quotes verified in source text: src-1 p7 p7.7 L39-39 (exact), src-1 p7 p7.7 L40-41 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1706.03762v7> .
+  <https://arxiv.org/abs/1706.03762v7> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1706.03762v7> dct:title "Attention Is All You Need" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Ashish Vaswani" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Noam Shazeer" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Niki Parmar" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Jakob Uszkoreit" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Llion Jones" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Aidan N. Gomez" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Łukasz Kaiser" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Illia Polosukhin" .
+  <https://arxiv.org/abs/1706.03762v7> dct:issued "2017"^^xsd:gYear .
+  <https://arxiv.org/abs/1706.03762v7> npe:version "v7" .
+  <https://arxiv.org/abs/1706.03762v7> dct:identifier "arXiv:1706.03762v7" .
+  <https://arxiv.org/abs/1706.03762v7> npe:sha256 "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10> npe:contentHash "168a52281dd6bc4c" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10> npe:claimId "C10" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10> rdfs:label "The base models were trained for 100,000 steps, i.e. 12 hours, on one machine with 8 NVIDIA P100 GPUs." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c10> npe:caseId "selftest-B-1706.03762" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#Head> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11> np:hasAssertion <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#assertion> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11> np:hasProvenance <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#provenance> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#assertion> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#claim> rdfs:label "The big models' 300,000 training steps in 3.5 days correspond to about 1.0 s per step, consistent with the reported step time of 1.0 seconds." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#claim> npe:subject <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#subject> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#claim> npe:predicate rel:has_value .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#claim> npe:object <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#object> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#subject> rdfs:label "Transformer big models" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#object> rdfs:label "average wall-clock time per step" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#object> npe:value "1.0"^^xsd:decimal .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#object> npe:unit "s/step" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#subject> rel:has_value <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#object> .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#provenance> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#c11-e1> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#c11-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#c11-e1> prov:value "The big models were trained for 300,000 steps (3.5 days)." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#c11-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#c11-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#c11-e1> dct:isPartOf <https://arxiv.org/abs/1706.03762v7> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#c11-e1> npe:page "7"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#c11-e1> npe:paragraph "p7.7" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#c11-e1> npe:lineStart "42"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#c11-e1> npe:lineEnd "43"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#c11-e1> npe:charStart "2730"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#c11-e1> npe:charEnd "2787"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#c11-e1> npe:section "5.2 Hardware and Schedule" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#c11-e2> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#c11-e2> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#c11-e2> prov:value "step time was 1.0 seconds" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#c11-e2> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#c11-e2> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#c11-e2> dct:isPartOf <https://arxiv.org/abs/1706.03762v7> .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#c11-e2> npe:page "7"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#c11-e2> npe:paragraph "p7.7" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#c11-e2> npe:lineStart "42"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#c11-e2> npe:lineEnd "42"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#c11-e2> npe:charStart "2703"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#c11-e2> npe:charEnd "2728"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#c11-e2> npe:section "5.2 Hardware and Schedule" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#assertion> npe:evidenceType "indirect" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#assertion> npe:confidence "medium" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#assertion> npe:confidenceBasis "2/2 evidence quotes verified in source text: src-1 p7 p7.7 L42-43 (exact), src-1 p7 p7.7 L42-42 (exact); evidence_type=indirect; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#assertion> npe:derivation "3.5 days x 86400 s/day = 302400 s; 302400 s / 300,000 steps = 1.008 s/step (extractor's calculation; the paper states step time 1.0 s directly)" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#assertion> prov:wasQuotedFrom <https://arxiv.org/abs/1706.03762v7> .
+  <https://arxiv.org/abs/1706.03762v7> a fabio:ScholarlyWork .
+  <https://arxiv.org/abs/1706.03762v7> dct:title "Attention Is All You Need" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Ashish Vaswani" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Noam Shazeer" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Niki Parmar" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Jakob Uszkoreit" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Llion Jones" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Aidan N. Gomez" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Łukasz Kaiser" .
+  <https://arxiv.org/abs/1706.03762v7> dct:creator "Illia Polosukhin" .
+  <https://arxiv.org/abs/1706.03762v7> dct:issued "2017"^^xsd:gYear .
+  <https://arxiv.org/abs/1706.03762v7> npe:version "v7" .
+  <https://arxiv.org/abs/1706.03762v7> dct:identifier "arXiv:1706.03762v7" .
+  <https://arxiv.org/abs/1706.03762v7> npe:sha256 "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697" .
+}
+
+<http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11> dct:created "2026-12-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11> npe:generatedBy "npe 2.0.0" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11> npe:contentHash "c297f4db52c6a809" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11> npe:claimId "C11" .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11> rdfs:label "The big models' 300,000 training steps in 3.5 days correspond to about 1.0 s per step, consistent with the reported step time of 1.0 seconds." .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/selftest-b-1706-03762/c11> npe:caseId "selftest-B-1706.03762" .
+}

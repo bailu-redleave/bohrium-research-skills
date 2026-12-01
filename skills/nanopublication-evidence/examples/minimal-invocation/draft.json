@@ -1,0 +1,23 @@
+{
+  "case_id": "demo-001",
+  "task_mode": "extraction",
+  "created": "2026-01-01T00:00:00Z",
+  "source_overrides": {"src-1": {"title": "A Synthetic Study of Drug A in Mice", "authors": ["Example Author", "Second Author"], "year": 2026, "basis": "src-1 lines 2-4 header"}},
+  "claims": [
+    {"claim_id": "C1", "statement": "In adult mice, drug A increased plasma marker X by 20% relative to vehicle.",
+     "subject": {"label": "drug A"}, "predicate": "increases", "object": {"label": "plasma marker X", "value": 20, "unit": "%"},
+     "qualifiers": {"population": "adult mice", "comparator": "vehicle"},
+     "evidence": [{"quote": "In adult mice, drug A increased plasma marker X by 20% relative to vehicle."}]},
+    {"claim_id": "C2", "statement": "Drug A reduced marker Y.", "subject": {"label": "drug A"}, "predicate": "decreases", "object": {"label": "marker Y"},
+     "qualifiers": {"population": "adult mice (paragraph context)"},
+     "evidence": [{"quote": "Drug A reduced marker Y."}]},
+    {"claim_id": "C3", "statement": "The authors suggest that drug A may activate pathway P.", "claim_kind": "interpretation", "modality": "suggested",
+     "subject": {"label": "drug A", "source_term": "A"}, "predicate": "activates", "object": {"label": "pathway P"},
+     "evidence": [{"quote": "These results suggest that A may activate pathway P."}]},
+    {"claim_id": "C4", "statement": "No effect of drug A on marker X was observed in juvenile mice.", "polarity": "negative",
+     "subject": {"label": "drug A"}, "predicate": "increases", "object": {"label": "marker X"}, "qualifiers": {"population": "juvenile mice"},
+     "evidence": [{"quote": "No effect on marker X was observed in juvenile mice."}]}
+  ],
+  "uncertainties": ["Synthetic demo text: no DOI or version exists."],
+  "coverage_complete": true
+}

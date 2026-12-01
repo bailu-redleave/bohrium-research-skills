@@ -1,0 +1,1213 @@
+[
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/demo-001/c1#Head",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c1",
+        "@type": [
+          "http://www.nanopub.org/nschema#Nanopublication"
+        ],
+        "http://www.nanopub.org/nschema#hasAssertion": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c1#assertion"
+          }
+        ],
+        "http://www.nanopub.org/nschema#hasProvenance": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c1#provenance"
+          }
+        ],
+        "http://www.nanopub.org/nschema#hasPublicationInfo": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c1#pubinfo"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/demo-001/c1#assertion",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c1#claim",
+        "@type": [
+          "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#AtomicClaim"
+        ],
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "In adult mice, drug A increased plasma marker X by 20% relative to vehicle."
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#subject": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c1#subject"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#predicate": [
+          {
+            "@id": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#increases"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#object": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c1#object"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#polarity": [
+          {
+            "@value": "positive"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#modality": [
+          {
+            "@value": "asserted"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#claimKind": [
+          {
+            "@value": "result"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#q_comparator": [
+          {
+            "@value": "vehicle"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#q_population": [
+          {
+            "@value": "adult mice"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c1#subject",
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "drug A"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c1#object",
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "plasma marker X"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#value": [
+          {
+            "@value": "20",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#unit": [
+          {
+            "@value": "%"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/demo-001/c1#provenance",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c1#assertion",
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#ecoEvidenceType": [
+          {
+            "@id": "http://purl.obolibrary.org/obo/ECO_0000302"
+          }
+        ],
+        "http://www.w3.org/ns/prov#wasDerivedFrom": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c1#c1-e1"
+          }
+        ],
+        "http://purl.org/spar/cito/citesAsEvidence": [
+          {
+            "@id": "urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#evidenceType": [
+          {
+            "@value": "direct"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#confidence": [
+          {
+            "@value": "high"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#confidenceBasis": [
+          {
+            "@value": "1/1 evidence quotes verified in source text: src-1 p1 p1.3 L8-8 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)"
+          }
+        ],
+        "http://www.w3.org/ns/prov#wasQuotedFrom": [
+          {
+            "@id": "urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c1#c1-e1",
+        "@type": [
+          "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#EvidenceSpan",
+          "http://www.w3.org/ns/oa#Annotation"
+        ],
+        "http://www.w3.org/ns/prov#value": [
+          {
+            "@value": "In adult mice, drug A increased plasma marker X by 20% relative to vehicle."
+          }
+        ],
+        "http://www.w3.org/ns/oa#hasSource": [
+          {
+            "@id": "urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e"
+          }
+        ],
+        "http://www.w3.org/ns/oa#hasSelector": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c1#c1-e1-sel"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#role": [
+          {
+            "@value": "supports"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#match": [
+          {
+            "@value": "exact"
+          }
+        ],
+        "http://purl.org/dc/terms/isPartOf": [
+          {
+            "@id": "urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#page": [
+          {
+            "@value": "1",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#paragraph": [
+          {
+            "@value": "p1.3"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#lineStart": [
+          {
+            "@value": "8",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#lineEnd": [
+          {
+            "@value": "8",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#charStart": [
+          {
+            "@value": "142",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#charEnd": [
+          {
+            "@value": "217",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#section": [
+          {
+            "@value": "Results"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c1#c1-e1-sel",
+        "@type": [
+          "http://www.w3.org/ns/oa#TextQuoteSelector"
+        ],
+        "http://www.w3.org/ns/oa#exact": [
+          {
+            "@value": "In adult mice, drug A increased plasma marker X by 20% relative to vehicle."
+          }
+        ]
+      },
+      {
+        "@id": "urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e",
+        "@type": [
+          "http://purl.org/spar/fabio/ScholarlyWork"
+        ],
+        "http://purl.org/dc/terms/title": [
+          {
+            "@value": "A Synthetic Study of Drug A in Mice"
+          }
+        ],
+        "http://purl.org/dc/terms/creator": [
+          {
+            "@value": "Example Author"
+          },
+          {
+            "@value": "Second Author"
+          }
+        ],
+        "http://purl.org/dc/terms/issued": [
+          {
+            "@value": "2026",
+            "@type": "http://www.w3.org/2001/XMLSchema#gYear"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#sha256": [
+          {
+            "@value": "4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/demo-001/c1#pubinfo",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c1",
+        "http://purl.org/dc/terms/created": [
+          {
+            "@value": "2026-01-01T00:00:00Z",
+            "@type": "http://www.w3.org/2001/XMLSchema#dateTime"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#generatedBy": [
+          {
+            "@value": "npe 2.1.0"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#contentHash": [
+          {
+            "@value": "ecbc3828fdb23ec9"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#claimId": [
+          {
+            "@value": "C1"
+          }
+        ],
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "In adult mice, drug A increased plasma marker X by 20% relative to vehicle."
+          }
+        ],
+        "http://purl.org/nanopub/x/hasNanopubType": [
+          {
+            "@id": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#AtomicClaim"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#caseId": [
+          {
+            "@value": "demo-001"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/demo-001/c2#Head",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c2",
+        "@type": [
+          "http://www.nanopub.org/nschema#Nanopublication"
+        ],
+        "http://www.nanopub.org/nschema#hasAssertion": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c2#assertion"
+          }
+        ],
+        "http://www.nanopub.org/nschema#hasProvenance": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c2#provenance"
+          }
+        ],
+        "http://www.nanopub.org/nschema#hasPublicationInfo": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c2#pubinfo"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/demo-001/c2#assertion",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c2#claim",
+        "@type": [
+          "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#AtomicClaim"
+        ],
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "Drug A reduced marker Y."
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#subject": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c2#subject"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#predicate": [
+          {
+            "@id": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#decreases"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#object": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c2#object"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#polarity": [
+          {
+            "@value": "positive"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#modality": [
+          {
+            "@value": "asserted"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#claimKind": [
+          {
+            "@value": "result"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#q_population": [
+          {
+            "@value": "adult mice (paragraph context)"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c2#subject",
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "drug A"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c2#object",
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "marker Y"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/demo-001/c2#provenance",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c2#assertion",
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#ecoEvidenceType": [
+          {
+            "@id": "http://purl.obolibrary.org/obo/ECO_0000302"
+          }
+        ],
+        "http://www.w3.org/ns/prov#wasDerivedFrom": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c2#c2-e1"
+          }
+        ],
+        "http://purl.org/spar/cito/citesAsEvidence": [
+          {
+            "@id": "urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#evidenceType": [
+          {
+            "@value": "direct"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#confidence": [
+          {
+            "@value": "high"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#confidenceBasis": [
+          {
+            "@value": "1/1 evidence quotes verified in source text: src-1 p1 p1.3 L8-8 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)"
+          }
+        ],
+        "http://www.w3.org/ns/prov#wasQuotedFrom": [
+          {
+            "@id": "urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c2#c2-e1",
+        "@type": [
+          "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#EvidenceSpan",
+          "http://www.w3.org/ns/oa#Annotation"
+        ],
+        "http://www.w3.org/ns/prov#value": [
+          {
+            "@value": "Drug A reduced marker Y."
+          }
+        ],
+        "http://www.w3.org/ns/oa#hasSource": [
+          {
+            "@id": "urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e"
+          }
+        ],
+        "http://www.w3.org/ns/oa#hasSelector": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c2#c2-e1-sel"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#role": [
+          {
+            "@value": "supports"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#match": [
+          {
+            "@value": "exact"
+          }
+        ],
+        "http://purl.org/dc/terms/isPartOf": [
+          {
+            "@id": "urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#page": [
+          {
+            "@value": "1",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#paragraph": [
+          {
+            "@value": "p1.3"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#lineStart": [
+          {
+            "@value": "8",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#lineEnd": [
+          {
+            "@value": "8",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#charStart": [
+          {
+            "@value": "218",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#charEnd": [
+          {
+            "@value": "242",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#section": [
+          {
+            "@value": "Results"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c2#c2-e1-sel",
+        "@type": [
+          "http://www.w3.org/ns/oa#TextQuoteSelector"
+        ],
+        "http://www.w3.org/ns/oa#exact": [
+          {
+            "@value": "Drug A reduced marker Y."
+          }
+        ]
+      },
+      {
+        "@id": "urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e",
+        "@type": [
+          "http://purl.org/spar/fabio/ScholarlyWork"
+        ],
+        "http://purl.org/dc/terms/title": [
+          {
+            "@value": "A Synthetic Study of Drug A in Mice"
+          }
+        ],
+        "http://purl.org/dc/terms/creator": [
+          {
+            "@value": "Example Author"
+          },
+          {
+            "@value": "Second Author"
+          }
+        ],
+        "http://purl.org/dc/terms/issued": [
+          {
+            "@value": "2026",
+            "@type": "http://www.w3.org/2001/XMLSchema#gYear"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#sha256": [
+          {
+            "@value": "4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/demo-001/c2#pubinfo",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c2",
+        "http://purl.org/dc/terms/created": [
+          {
+            "@value": "2026-01-01T00:00:00Z",
+            "@type": "http://www.w3.org/2001/XMLSchema#dateTime"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#generatedBy": [
+          {
+            "@value": "npe 2.1.0"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#contentHash": [
+          {
+            "@value": "228e6bebe4e29884"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#claimId": [
+          {
+            "@value": "C2"
+          }
+        ],
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "Drug A reduced marker Y."
+          }
+        ],
+        "http://purl.org/nanopub/x/hasNanopubType": [
+          {
+            "@id": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#AtomicClaim"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#caseId": [
+          {
+            "@value": "demo-001"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/demo-001/c3#Head",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c3",
+        "@type": [
+          "http://www.nanopub.org/nschema#Nanopublication"
+        ],
+        "http://www.nanopub.org/nschema#hasAssertion": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c3#assertion"
+          }
+        ],
+        "http://www.nanopub.org/nschema#hasProvenance": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c3#provenance"
+          }
+        ],
+        "http://www.nanopub.org/nschema#hasPublicationInfo": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c3#pubinfo"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/demo-001/c3#assertion",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c3#claim",
+        "@type": [
+          "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#AtomicClaim"
+        ],
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "The authors suggest that drug A may activate pathway P."
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#subject": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c3#subject"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#predicate": [
+          {
+            "@id": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#activates"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#object": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c3#object"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#polarity": [
+          {
+            "@value": "positive"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#modality": [
+          {
+            "@value": "suggested"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#claimKind": [
+          {
+            "@value": "interpretation"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c3#subject",
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "drug A"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c3#object",
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "pathway P"
+          }
+        ]
+      },
+      {
+        "@id": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#activates",
+        "http://www.w3.org/2004/02/skos/core#closeMatch": [
+          {
+            "@id": "http://purl.obolibrary.org/obo/RO_0002213"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/demo-001/c3#provenance",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c3#assertion",
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#ecoEvidenceType": [
+          {
+            "@id": "http://purl.obolibrary.org/obo/ECO_0000302"
+          }
+        ],
+        "http://www.w3.org/ns/prov#wasDerivedFrom": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c3#c3-e1"
+          }
+        ],
+        "http://purl.org/spar/cito/citesAsEvidence": [
+          {
+            "@id": "urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#evidenceType": [
+          {
+            "@value": "direct"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#confidence": [
+          {
+            "@value": "high"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#confidenceBasis": [
+          {
+            "@value": "1/1 evidence quotes verified in source text: src-1 p1 p1.3 L9-9 (exact); evidence_type=direct; source modality=suggested; QC: 0 error(s), 0 warning(s)"
+          }
+        ],
+        "http://www.w3.org/ns/prov#wasQuotedFrom": [
+          {
+            "@id": "urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c3#c3-e1",
+        "@type": [
+          "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#EvidenceSpan",
+          "http://www.w3.org/ns/oa#Annotation"
+        ],
+        "http://www.w3.org/ns/prov#value": [
+          {
+            "@value": "These results suggest that A may activate pathway P."
+          }
+        ],
+        "http://www.w3.org/ns/oa#hasSource": [
+          {
+            "@id": "urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e"
+          }
+        ],
+        "http://www.w3.org/ns/oa#hasSelector": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c3#c3-e1-sel"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#role": [
+          {
+            "@value": "supports"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#match": [
+          {
+            "@value": "exact"
+          }
+        ],
+        "http://purl.org/dc/terms/isPartOf": [
+          {
+            "@id": "urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#page": [
+          {
+            "@value": "1",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#paragraph": [
+          {
+            "@value": "p1.3"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#lineStart": [
+          {
+            "@value": "9",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#lineEnd": [
+          {
+            "@value": "9",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#charStart": [
+          {
+            "@value": "243",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#charEnd": [
+          {
+            "@value": "295",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#section": [
+          {
+            "@value": "Results"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c3#c3-e1-sel",
+        "@type": [
+          "http://www.w3.org/ns/oa#TextQuoteSelector"
+        ],
+        "http://www.w3.org/ns/oa#exact": [
+          {
+            "@value": "These results suggest that A may activate pathway P."
+          }
+        ]
+      },
+      {
+        "@id": "urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e",
+        "@type": [
+          "http://purl.org/spar/fabio/ScholarlyWork"
+        ],
+        "http://purl.org/dc/terms/title": [
+          {
+            "@value": "A Synthetic Study of Drug A in Mice"
+          }
+        ],
+        "http://purl.org/dc/terms/creator": [
+          {
+            "@value": "Example Author"
+          },
+          {
+            "@value": "Second Author"
+          }
+        ],
+        "http://purl.org/dc/terms/issued": [
+          {
+            "@value": "2026",
+            "@type": "http://www.w3.org/2001/XMLSchema#gYear"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#sha256": [
+          {
+            "@value": "4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/demo-001/c3#pubinfo",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c3",
+        "http://purl.org/dc/terms/created": [
+          {
+            "@value": "2026-01-01T00:00:00Z",
+            "@type": "http://www.w3.org/2001/XMLSchema#dateTime"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#generatedBy": [
+          {
+            "@value": "npe 2.1.0"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#contentHash": [
+          {
+            "@value": "9881bed6f2a0f4d9"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#claimId": [
+          {
+            "@value": "C3"
+          }
+        ],
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "The authors suggest that drug A may activate pathway P."
+          }
+        ],
+        "http://purl.org/nanopub/x/hasNanopubType": [
+          {
+            "@id": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#AtomicClaim"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#caseId": [
+          {
+            "@value": "demo-001"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/demo-001/c4#Head",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c4",
+        "@type": [
+          "http://www.nanopub.org/nschema#Nanopublication"
+        ],
+        "http://www.nanopub.org/nschema#hasAssertion": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c4#assertion"
+          }
+        ],
+        "http://www.nanopub.org/nschema#hasProvenance": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c4#provenance"
+          }
+        ],
+        "http://www.nanopub.org/nschema#hasPublicationInfo": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c4#pubinfo"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/demo-001/c4#assertion",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c4#claim",
+        "@type": [
+          "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#AtomicClaim"
+        ],
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "No effect of drug A on marker X was observed in juvenile mice."
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#subject": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c4#subject"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#predicate": [
+          {
+            "@id": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#increases"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#object": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c4#object"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#polarity": [
+          {
+            "@value": "negative"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#modality": [
+          {
+            "@value": "asserted"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#claimKind": [
+          {
+            "@value": "result"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#q_population": [
+          {
+            "@value": "juvenile mice"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c4#subject",
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "drug A"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c4#object",
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "marker X"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/demo-001/c4#provenance",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c4#assertion",
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#ecoEvidenceType": [
+          {
+            "@id": "http://purl.obolibrary.org/obo/ECO_0000302"
+          }
+        ],
+        "http://www.w3.org/ns/prov#wasDerivedFrom": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c4#c4-e1"
+          }
+        ],
+        "http://purl.org/spar/cito/citesAsEvidence": [
+          {
+            "@id": "urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#evidenceType": [
+          {
+            "@value": "direct"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#confidence": [
+          {
+            "@value": "high"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#confidenceBasis": [
+          {
+            "@value": "1/1 evidence quotes verified in source text: src-1 p1 p1.3 L9-9 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)"
+          }
+        ],
+        "http://www.w3.org/ns/prov#wasQuotedFrom": [
+          {
+            "@id": "urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c4#c4-e1",
+        "@type": [
+          "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#EvidenceSpan",
+          "http://www.w3.org/ns/oa#Annotation"
+        ],
+        "http://www.w3.org/ns/prov#value": [
+          {
+            "@value": "No effect on marker X was observed in juvenile mice."
+          }
+        ],
+        "http://www.w3.org/ns/oa#hasSource": [
+          {
+            "@id": "urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e"
+          }
+        ],
+        "http://www.w3.org/ns/oa#hasSelector": [
+          {
+            "@id": "http://purl.org/nanopub/temp/npe/demo-001/c4#c4-e1-sel"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#role": [
+          {
+            "@value": "supports"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#match": [
+          {
+            "@value": "exact"
+          }
+        ],
+        "http://purl.org/dc/terms/isPartOf": [
+          {
+            "@id": "urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#page": [
+          {
+            "@value": "1",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#paragraph": [
+          {
+            "@value": "p1.3"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#lineStart": [
+          {
+            "@value": "9",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#lineEnd": [
+          {
+            "@value": "9",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#charStart": [
+          {
+            "@value": "296",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#charEnd": [
+          {
+            "@value": "348",
+            "@type": "http://www.w3.org/2001/XMLSchema#integer"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#section": [
+          {
+            "@value": "Results"
+          }
+        ]
+      },
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c4#c4-e1-sel",
+        "@type": [
+          "http://www.w3.org/ns/oa#TextQuoteSelector"
+        ],
+        "http://www.w3.org/ns/oa#exact": [
+          {
+            "@value": "No effect on marker X was observed in juvenile mice."
+          }
+        ]
+      },
+      {
+        "@id": "urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e",
+        "@type": [
+          "http://purl.org/spar/fabio/ScholarlyWork"
+        ],
+        "http://purl.org/dc/terms/title": [
+          {
+            "@value": "A Synthetic Study of Drug A in Mice"
+          }
+        ],
+        "http://purl.org/dc/terms/creator": [
+          {
+            "@value": "Example Author"
+          },
+          {
+            "@value": "Second Author"
+          }
+        ],
+        "http://purl.org/dc/terms/issued": [
+          {
+            "@value": "2026",
+            "@type": "http://www.w3.org/2001/XMLSchema#gYear"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#sha256": [
+          {
+            "@value": "4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "@id": "http://purl.org/nanopub/temp/npe/demo-001/c4#pubinfo",
+    "@graph": [
+      {
+        "@id": "http://purl.org/nanopub/temp/npe/demo-001/c4",
+        "http://purl.org/dc/terms/created": [
+          {
+            "@value": "2026-01-01T00:00:00Z",
+            "@type": "http://www.w3.org/2001/XMLSchema#dateTime"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#generatedBy": [
+          {
+            "@value": "npe 2.1.0"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#contentHash": [
+          {
+            "@value": "bb2370e121781d41"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#claimId": [
+          {
+            "@value": "C4"
+          }
+        ],
+        "http://www.w3.org/2000/01/rdf-schema#label": [
+          {
+            "@value": "No effect of drug A on marker X was observed in juvenile mice."
+          }
+        ],
+        "http://purl.org/nanopub/x/hasNanopubType": [
+          {
+            "@id": "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#AtomicClaim"
+          }
+        ],
+        "https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#caseId": [
+          {
+            "@value": "demo-001"
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,273 @@
+@prefix np: <http://www.nanopub.org/nschema#> .
+@prefix npx: <http://purl.org/nanopub/x/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix dct: <http://purl.org/dc/terms/> .
+@prefix cito: <http://purl.org/spar/cito/> .
+@prefix oa: <http://www.w3.org/ns/oa#> .
+@prefix eco: <http://purl.obolibrary.org/obo/ECO_> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix fabio: <http://purl.org/spar/fabio/> .
+@prefix npe: <https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe#> .
+@prefix rel: <https://github.com/bailu-redleave/bohrium-research-skills/vocab/npe-rel#> .
+
+<http://purl.org/nanopub/temp/npe/demo-001/c1#Head> {
+  <http://purl.org/nanopub/temp/npe/demo-001/c1> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1> np:hasAssertion <http://purl.org/nanopub/temp/npe/demo-001/c1#assertion> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1> np:hasProvenance <http://purl.org/nanopub/temp/npe/demo-001/c1#provenance> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/demo-001/c1#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/demo-001/c1#assertion> {
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#claim> rdfs:label "In adult mice, drug A increased plasma marker X by 20% relative to vehicle." .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#claim> npe:subject <http://purl.org/nanopub/temp/npe/demo-001/c1#subject> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#claim> npe:predicate rel:increases .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#claim> npe:object <http://purl.org/nanopub/temp/npe/demo-001/c1#object> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#subject> rdfs:label "drug A" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#object> rdfs:label "plasma marker X" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#object> npe:value "20"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#object> npe:unit "%" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#claim> npe:q_comparator "vehicle" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#claim> npe:q_population "adult mice" .
+}
+
+<http://purl.org/nanopub/temp/npe/demo-001/c1#provenance> {
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#assertion> npe:ecoEvidenceType eco:0000302 .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/demo-001/c1#c1-e1> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#assertion> cito:citesAsEvidence <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#c1-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#c1-e1> a oa:Annotation .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#c1-e1> prov:value "In adult mice, drug A increased plasma marker X by 20% relative to vehicle." .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#c1-e1> oa:hasSource <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#c1-e1> oa:hasSelector <http://purl.org/nanopub/temp/npe/demo-001/c1#c1-e1-sel> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#c1-e1-sel> a oa:TextQuoteSelector .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#c1-e1-sel> oa:exact "In adult mice, drug A increased plasma marker X by 20% relative to vehicle." .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#c1-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#c1-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#c1-e1> dct:isPartOf <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#c1-e1> npe:page "1"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#c1-e1> npe:paragraph "p1.3" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#c1-e1> npe:lineStart "8"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#c1-e1> npe:lineEnd "8"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#c1-e1> npe:charStart "142"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#c1-e1> npe:charEnd "217"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#c1-e1> npe:section "Results" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p1 p1.3 L8-8 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1#assertion> prov:wasQuotedFrom <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> .
+  <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> a fabio:ScholarlyWork .
+  <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> dct:title "A Synthetic Study of Drug A in Mice" .
+  <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> dct:creator "Example Author" .
+  <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> dct:creator "Second Author" .
+  <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> dct:issued "2026"^^xsd:gYear .
+  <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> npe:sha256 "4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e" .
+}
+
+<http://purl.org/nanopub/temp/npe/demo-001/c1#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/demo-001/c1> dct:created "2026-01-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1> npe:generatedBy "npe 2.1.0" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1> npe:contentHash "ecbc3828fdb23ec9" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1> npe:claimId "C1" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1> rdfs:label "In adult mice, drug A increased plasma marker X by 20% relative to vehicle." .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/demo-001/c1> npe:caseId "demo-001" .
+}
+
+<http://purl.org/nanopub/temp/npe/demo-001/c2#Head> {
+  <http://purl.org/nanopub/temp/npe/demo-001/c2> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2> np:hasAssertion <http://purl.org/nanopub/temp/npe/demo-001/c2#assertion> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2> np:hasProvenance <http://purl.org/nanopub/temp/npe/demo-001/c2#provenance> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/demo-001/c2#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/demo-001/c2#assertion> {
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#claim> rdfs:label "Drug A reduced marker Y." .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#claim> npe:subject <http://purl.org/nanopub/temp/npe/demo-001/c2#subject> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#claim> npe:predicate rel:decreases .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#claim> npe:object <http://purl.org/nanopub/temp/npe/demo-001/c2#object> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#subject> rdfs:label "drug A" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#object> rdfs:label "marker Y" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#claim> npe:q_population "adult mice (paragraph context)" .
+}
+
+<http://purl.org/nanopub/temp/npe/demo-001/c2#provenance> {
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#assertion> npe:ecoEvidenceType eco:0000302 .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/demo-001/c2#c2-e1> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#assertion> cito:citesAsEvidence <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#c2-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#c2-e1> a oa:Annotation .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#c2-e1> prov:value "Drug A reduced marker Y." .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#c2-e1> oa:hasSource <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#c2-e1> oa:hasSelector <http://purl.org/nanopub/temp/npe/demo-001/c2#c2-e1-sel> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#c2-e1-sel> a oa:TextQuoteSelector .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#c2-e1-sel> oa:exact "Drug A reduced marker Y." .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#c2-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#c2-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#c2-e1> dct:isPartOf <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#c2-e1> npe:page "1"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#c2-e1> npe:paragraph "p1.3" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#c2-e1> npe:lineStart "8"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#c2-e1> npe:lineEnd "8"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#c2-e1> npe:charStart "218"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#c2-e1> npe:charEnd "242"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#c2-e1> npe:section "Results" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p1 p1.3 L8-8 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2#assertion> prov:wasQuotedFrom <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> .
+  <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> a fabio:ScholarlyWork .
+  <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> dct:title "A Synthetic Study of Drug A in Mice" .
+  <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> dct:creator "Example Author" .
+  <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> dct:creator "Second Author" .
+  <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> dct:issued "2026"^^xsd:gYear .
+  <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> npe:sha256 "4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e" .
+}
+
+<http://purl.org/nanopub/temp/npe/demo-001/c2#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/demo-001/c2> dct:created "2026-01-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2> npe:generatedBy "npe 2.1.0" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2> npe:contentHash "228e6bebe4e29884" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2> npe:claimId "C2" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2> rdfs:label "Drug A reduced marker Y." .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/demo-001/c2> npe:caseId "demo-001" .
+}
+
+<http://purl.org/nanopub/temp/npe/demo-001/c3#Head> {
+  <http://purl.org/nanopub/temp/npe/demo-001/c3> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3> np:hasAssertion <http://purl.org/nanopub/temp/npe/demo-001/c3#assertion> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3> np:hasProvenance <http://purl.org/nanopub/temp/npe/demo-001/c3#provenance> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/demo-001/c3#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/demo-001/c3#assertion> {
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#claim> rdfs:label "The authors suggest that drug A may activate pathway P." .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#claim> npe:subject <http://purl.org/nanopub/temp/npe/demo-001/c3#subject> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#claim> npe:predicate rel:activates .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#claim> npe:object <http://purl.org/nanopub/temp/npe/demo-001/c3#object> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#claim> npe:polarity "positive" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#claim> npe:modality "suggested" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#claim> npe:claimKind "interpretation" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#subject> rdfs:label "drug A" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#object> rdfs:label "pathway P" .
+  rel:activates skos:closeMatch <http://purl.obolibrary.org/obo/RO_0002213> .
+}
+
+<http://purl.org/nanopub/temp/npe/demo-001/c3#provenance> {
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#assertion> npe:ecoEvidenceType eco:0000302 .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/demo-001/c3#c3-e1> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#assertion> cito:citesAsEvidence <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#c3-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#c3-e1> a oa:Annotation .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#c3-e1> prov:value "These results suggest that A may activate pathway P." .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#c3-e1> oa:hasSource <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#c3-e1> oa:hasSelector <http://purl.org/nanopub/temp/npe/demo-001/c3#c3-e1-sel> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#c3-e1-sel> a oa:TextQuoteSelector .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#c3-e1-sel> oa:exact "These results suggest that A may activate pathway P." .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#c3-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#c3-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#c3-e1> dct:isPartOf <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#c3-e1> npe:page "1"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#c3-e1> npe:paragraph "p1.3" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#c3-e1> npe:lineStart "9"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#c3-e1> npe:lineEnd "9"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#c3-e1> npe:charStart "243"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#c3-e1> npe:charEnd "295"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#c3-e1> npe:section "Results" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p1 p1.3 L9-9 (exact); evidence_type=direct; source modality=suggested; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3#assertion> prov:wasQuotedFrom <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> .
+  <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> a fabio:ScholarlyWork .
+  <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> dct:title "A Synthetic Study of Drug A in Mice" .
+  <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> dct:creator "Example Author" .
+  <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> dct:creator "Second Author" .
+  <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> dct:issued "2026"^^xsd:gYear .
+  <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> npe:sha256 "4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e" .
+}
+
+<http://purl.org/nanopub/temp/npe/demo-001/c3#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/demo-001/c3> dct:created "2026-01-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3> npe:generatedBy "npe 2.1.0" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3> npe:contentHash "9881bed6f2a0f4d9" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3> npe:claimId "C3" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3> rdfs:label "The authors suggest that drug A may activate pathway P." .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/demo-001/c3> npe:caseId "demo-001" .
+}
+
+<http://purl.org/nanopub/temp/npe/demo-001/c4#Head> {
+  <http://purl.org/nanopub/temp/npe/demo-001/c4> a np:Nanopublication .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4> np:hasAssertion <http://purl.org/nanopub/temp/npe/demo-001/c4#assertion> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4> np:hasProvenance <http://purl.org/nanopub/temp/npe/demo-001/c4#provenance> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4> np:hasPublicationInfo <http://purl.org/nanopub/temp/npe/demo-001/c4#pubinfo> .
+}
+
+<http://purl.org/nanopub/temp/npe/demo-001/c4#assertion> {
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#claim> a npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#claim> rdfs:label "No effect of drug A on marker X was observed in juvenile mice." .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#claim> npe:subject <http://purl.org/nanopub/temp/npe/demo-001/c4#subject> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#claim> npe:predicate rel:increases .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#claim> npe:object <http://purl.org/nanopub/temp/npe/demo-001/c4#object> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#claim> npe:polarity "negative" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#claim> npe:modality "asserted" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#claim> npe:claimKind "result" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#subject> rdfs:label "drug A" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#object> rdfs:label "marker X" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#claim> npe:q_population "juvenile mice" .
+}
+
+<http://purl.org/nanopub/temp/npe/demo-001/c4#provenance> {
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#assertion> npe:ecoEvidenceType eco:0000302 .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#assertion> prov:wasDerivedFrom <http://purl.org/nanopub/temp/npe/demo-001/c4#c4-e1> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#assertion> cito:citesAsEvidence <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#c4-e1> a npe:EvidenceSpan .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#c4-e1> a oa:Annotation .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#c4-e1> prov:value "No effect on marker X was observed in juvenile mice." .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#c4-e1> oa:hasSource <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#c4-e1> oa:hasSelector <http://purl.org/nanopub/temp/npe/demo-001/c4#c4-e1-sel> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#c4-e1-sel> a oa:TextQuoteSelector .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#c4-e1-sel> oa:exact "No effect on marker X was observed in juvenile mice." .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#c4-e1> npe:role "supports" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#c4-e1> npe:match "exact" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#c4-e1> dct:isPartOf <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#c4-e1> npe:page "1"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#c4-e1> npe:paragraph "p1.3" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#c4-e1> npe:lineStart "9"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#c4-e1> npe:lineEnd "9"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#c4-e1> npe:charStart "296"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#c4-e1> npe:charEnd "348"^^xsd:integer .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#c4-e1> npe:section "Results" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#assertion> npe:evidenceType "direct" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#assertion> npe:confidence "high" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#assertion> npe:confidenceBasis "1/1 evidence quotes verified in source text: src-1 p1 p1.3 L9-9 (exact); evidence_type=direct; QC: 0 error(s), 0 warning(s)" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4#assertion> prov:wasQuotedFrom <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> .
+  <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> a fabio:ScholarlyWork .
+  <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> dct:title "A Synthetic Study of Drug A in Mice" .
+  <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> dct:creator "Example Author" .
+  <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> dct:creator "Second Author" .
+  <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> dct:issued "2026"^^xsd:gYear .
+  <urn:sha256:4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e> npe:sha256 "4e190ec9f339a20da58630ba90ac3fde8c522c08726faff96c6a72fc2b6ffb0e" .
+}
+
+<http://purl.org/nanopub/temp/npe/demo-001/c4#pubinfo> {
+  <http://purl.org/nanopub/temp/npe/demo-001/c4> dct:created "2026-01-01T00:00:00Z"^^xsd:dateTime .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4> npe:generatedBy "npe 2.1.0" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4> npe:contentHash "bb2370e121781d41" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4> npe:claimId "C4" .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4> rdfs:label "No effect of drug A on marker X was observed in juvenile mice." .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4> npx:hasNanopubType npe:AtomicClaim .
+  <http://purl.org/nanopub/temp/npe/demo-001/c4> npe:caseId "demo-001" .
+}
