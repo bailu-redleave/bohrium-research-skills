@@ -1,0 +1,28 @@
+{
+  "papers": [
+    {
+      "source_id": "demo-oer-1",
+      "doi": "10.0000/demo-oer-1",
+      "title": "Synthetic Study 1: NiFe-LDH Single Crystals for Oxygen Evolution Reaction",
+      "authors": ["Lin Wei", "Alex Chen"],
+      "material_path": "paper1.json",
+      "license": "CC-BY-4.0"
+    },
+    {
+      "source_id": "demo-oer-2",
+      "doi": "10.0000/demo-oer-2",
+      "title": "Synthetic Study 2: Spin-Coated NiFe LDH Thin Films for Alkaline OER",
+      "authors": ["Maria Novak"],
+      "material_path": "paper2.json",
+      "license": "CC-BY-4.0"
+    },
+    {
+      "source_id": "demo-oer-3",
+      "doi": "10.0000/demo-oer-3",
+      "title": "Synthetic Study 3: Re-evaluation of NiFe-LDH Durability in 1 M KOH",
+      "authors": ["Kenji Sato"],
+      "material_path": "paper3.json",
+      "license": "CC-BY-4.0"
+    }
+  ]
+}

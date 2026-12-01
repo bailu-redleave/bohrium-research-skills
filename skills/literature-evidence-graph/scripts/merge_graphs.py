@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Incrementally add a second paper graph using explicit alignment decisions.
+"""Incrementally merge a new paper graph into an existing graph using explicit alignment decisions.
 
-Primary node and edge IDs are never renumbered. Cross-source study instances
-are not merged unless a decision explicitly overrides this safeguard. Quotations
-are checked separately by validate_graph.py against the original materials.
+Supports 2-paper and N-paper chained incremental updates. Primary/existing node and
+edge IDs are never renumbered. Cross-source study instances are protected from merging
+unless an explicit boolean override with identity evidence is supplied.
 """
 
 import argparse
@@ -11,6 +11,8 @@ import copy
 import json
 import sys
 from pathlib import Path
+
+sys.dont_write_bytecode = True
 
 
 def load_json(path):
@@ -135,6 +137,11 @@ def merge_graphs(primary, secondary, decision_doc):
         secondary_id = decision.get("secondary_node_id")
         primary_id = decision.get("primary_node_id")
         action = decision.get("decision")
+        if action == "REVIEW_REQUIRED":
+            raise ValueError(
+                f"Unreviewed placeholder decision 'REVIEW_REQUIRED' for {primary_id} / {secondary_id}; "
+                "replace with merged, kept_distinct, or candidate_unresolved after reading both passages"
+            )
         if secondary_id not in secondary_nodes:
             raise ValueError(f"Unknown secondary node in decision: {secondary_id}")
         if primary_id not in primary_nodes:
@@ -186,6 +193,15 @@ def merge_graphs(primary, secondary, decision_doc):
                 + [second.get("canonical_name")]
             )
             target["aliases"] = [item for item in target["aliases"] if item and item != target.get("canonical_name")]
+            if target.get("surface_forms") or second.get("surface_forms"):
+                target["surface_forms"] = ordered_unique(
+                    list(target.get("surface_forms", [])) + list(second.get("surface_forms", []))
+                )
+            if target.get("attribution") and second.get("attribution"):
+                if target["attribution"] != second["attribution"]:
+                    target["attribution"] = "mixed"
+            elif second.get("attribution") and not target.get("attribution"):
+                target["attribution"] = second["attribution"]
             target["source_ids"] = source_ids
             target["evidence"] = object_unique(list(target.get("evidence", [])) + list(second.get("evidence", [])))
             target["attributes"] = object_unique(list(target.get("attributes", [])) + list(second.get("attributes", [])))
@@ -196,17 +212,20 @@ def merge_graphs(primary, secondary, decision_doc):
                 used_alignment_ids.add(alignment_id)
             else:
                 alignment_id = fresh_id("a", used_alignment_ids, "alignment")
-            output["alignments"].append(
-                {
-                    "alignment_id": alignment_id,
-                    "decision": "merged",
-                    "canonical_node_id": primary_id,
-                    "member_node_ids": [primary_id, secondary_id],
-                    "candidate_node_ids": [primary_id, secondary_id],
-                    "rationale": decision["rationale"],
-                    "evidence": copy.deepcopy(evidence),
-                }
-            )
+            alignment_record = {
+                "alignment_id": alignment_id,
+                "decision": "merged",
+                "canonical_node_id": primary_id,
+                "member_node_ids": [primary_id, secondary_id],
+                "candidate_node_ids": [primary_id, secondary_id],
+                "rationale": decision["rationale"],
+                "evidence": copy.deepcopy(evidence),
+            }
+            if decision.get("match_signals"):
+                alignment_record["match_signals"] = list(decision["match_signals"])
+            if "homonym_risk" in decision:
+                alignment_record["homonym_risk"] = bool(decision["homonym_risk"])
+            output["alignments"].append(alignment_record)
             add_change("merged", [primary_id, secondary_id], decision["rationale"], secondary_source_id)
 
     # Allocate stable secondary IDs for nodes that remain distinct.
@@ -226,7 +245,7 @@ def merge_graphs(primary, secondary, decision_doc):
         new_node = copy.deepcopy(secondary_nodes[secondary_id])
         new_node["node_id"] = candidate
         output["nodes"].append(new_node)
-        add_change("added", [candidate], "Added from the secondary paper without identity merging", secondary_source_id)
+        add_change("added", [candidate], "Added from the incoming paper without identity merging", secondary_source_id)
 
     # Non-merge decisions are logged only after final IDs are known.
     for decision in decisions:
@@ -243,17 +262,20 @@ def merge_graphs(primary, secondary, decision_doc):
             used_alignment_ids.add(alignment_id)
         else:
             alignment_id = fresh_id("a", used_alignment_ids, "alignment")
-        output["alignments"].append(
-            {
-                "alignment_id": alignment_id,
-                "decision": action,
-                "canonical_node_id": None,
-                "member_node_ids": [primary_id, final_secondary_id],
-                "candidate_node_ids": [primary_id, secondary_id],
-                "rationale": decision["rationale"],
-                "evidence": copy.deepcopy(decision["evidence"]),
-            }
-        )
+        alignment_record = {
+            "alignment_id": alignment_id,
+            "decision": action,
+            "canonical_node_id": None,
+            "member_node_ids": [primary_id, final_secondary_id],
+            "candidate_node_ids": [primary_id, secondary_id],
+            "rationale": decision["rationale"],
+            "evidence": copy.deepcopy(decision["evidence"]),
+        }
+        if decision.get("match_signals"):
+            alignment_record["match_signals"] = list(decision["match_signals"])
+        if "homonym_risk" in decision:
+            alignment_record["homonym_risk"] = bool(decision["homonym_risk"])
+        output["alignments"].append(alignment_record)
         change_operation = "unresolved" if action == "candidate_unresolved" else "kept_distinct"
         add_change(change_operation, [primary_id, final_secondary_id], f"{action}: {decision['rationale']}", secondary_source_id)
         if action == "candidate_unresolved":
@@ -296,7 +318,7 @@ def merge_graphs(primary, secondary, decision_doc):
         # Do not collapse parallel edges across papers: their conditions,
         # samples and study-specific objects must remain independently visible.
         output["edges"].append(edge)
-        add_change("added", [candidate], "Added secondary-paper relation without cross-paper edge collapsing", secondary_source_id)
+        add_change("added", [candidate], "Added incoming-paper relation without cross-paper edge collapsing", secondary_source_id)
 
     def remap_ids(values, mapping):
         return ordered_unique([mapping.get(value, value) for value in (values or [])])
@@ -344,7 +366,7 @@ def merge_graphs(primary, secondary, decision_doc):
         output["alignments"].append(item)
 
     output["metadata"] = copy.deepcopy(primary.get("metadata", {}))
-    output["metadata"]["incremental_update"] = {
+    step_summary = {
         "added_source_ids": sorted(secondary_sources),
         "added_nodes": len(secondary_nodes) - sum(1 for d in decisions if d["decision"] == "merged"),
         "merged_nodes": sum(1 for d in decisions if d["decision"] == "merged"),
@@ -353,6 +375,10 @@ def merge_graphs(primary, secondary, decision_doc):
         "primary_node_ids_renumbered": 0,
         "primary_edge_ids_renumbered": 0,
     }
+    output["metadata"]["incremental_update"] = step_summary
+    history = list(output["metadata"].get("incremental_updates") or [])
+    history.append(step_summary)
+    output["metadata"]["incremental_updates"] = history
     return output
 
 
@@ -362,6 +388,8 @@ def main():
     parser.add_argument("--secondary", required=True)
     parser.add_argument("--decisions", required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument("--audit-output", help="Optional post-merge graph-audit.json output path")
+    parser.add_argument("--audit-md", help="Optional post-merge graph-audit.md output path")
     args = parser.parse_args()
     if Path(args.output).resolve() in {Path(path).resolve() for path in (args.primary, args.secondary, args.decisions)}:
         parser.error("--output must be distinct from graph fragments and alignment decisions")
@@ -370,19 +398,28 @@ def main():
             load_json(args.primary), load_json(args.secondary), load_json(args.decisions)
         )
         dump_json(args.output, graph)
+        audit_summary = None
+        if args.audit_output or args.audit_md:
+            from audit_graph import audit_graph, render_audit_markdown
+            audit = audit_graph(graph)
+            if args.audit_output:
+                dump_json(args.audit_output, audit)
+            if args.audit_md:
+                md_path = Path(args.audit_md)
+                md_path.parent.mkdir(parents=True, exist_ok=True)
+                md_path.write_text(render_audit_markdown(audit), encoding="utf-8", newline="\n")
+            audit_summary = audit["summary"]
     except Exception as exc:
         print(json.dumps({"status": "failed", "error": str(exc)}, ensure_ascii=False), file=sys.stderr)
         return 2
-    print(
-        json.dumps(
-            {
-                "status": "success",
-                "output": str(Path(args.output).resolve()),
-                **graph["metadata"]["incremental_update"],
-            },
-            ensure_ascii=False,
-        )
-    )
+    out = {
+        "status": "success",
+        "output": str(Path(args.output).resolve()),
+        **graph["metadata"]["incremental_update"],
+    }
+    if audit_summary is not None:
+        out["audit_summary"] = audit_summary
+    print(json.dumps(out, ensure_ascii=False))
     return 0
 
 

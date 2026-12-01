@@ -1,0 +1,116 @@
+{
+  "description": "Reusable scientific knowledge graph query templates for query_graph.py. Replace <placeholder> values with actual node_id / entity name / predicate / source_id values from the built graph.",
+  "templates": [
+    {
+      "template_id": "tpl-entity-lookup",
+      "intent": "Verify whether a method, material, or metric appears in the corpus and inspect all aliases/sources.",
+      "query": {
+        "query_id": "q-entity",
+        "question": "Which graph nodes represent <ENTITY_NAME> across the supplied papers?",
+        "type": "find_entity",
+        "name": "<ENTITY_NAME>",
+        "exact": false
+      }
+    },
+    {
+      "template_id": "tpl-directed-outperforms",
+      "intent": "Check directional superiority claims with exact experimental conditions and separate author results from cited reports.",
+      "query": {
+        "query_id": "q-outperforms",
+        "question": "Which methods or materials directly outperform baselines as author-reported experimental results?",
+        "type": "relation",
+        "predicate": "outperforms",
+        "claim_type": "author_result"
+      }
+    },
+    {
+      "template_id": "tpl-source-scoped-neighbors",
+      "intent": "Inspect all relations attached to a target entity within one specific paper.",
+      "query": {
+        "query_id": "q-neighbors",
+        "question": "What relations involve <NODE_ID> in source <SOURCE_ID>?",
+        "type": "neighbors",
+        "node": "<NODE_ID>",
+        "direction": "both",
+        "source_id": "<SOURCE_ID>"
+      }
+    },
+    {
+      "template_id": "tpl-cross-paper-compare",
+      "intent": "Compare what two or more papers report about an aligned concept or a pair of distinct study instances.",
+      "query": {
+        "query_id": "q-compare",
+        "question": "How do the supplied papers compare on <NODE_ID> (including conditions, alignments, and conflicts)?",
+        "type": "compare",
+        "node": "<NODE_ID>"
+      }
+    },
+    {
+      "template_id": "tpl-multi-node-compare",
+      "intent": "Compare two kept-distinct or homonym study instances side-by-side without merging them.",
+      "query": {
+        "query_id": "q-compare-distinct",
+        "question": "How do <PRIMARY_NODE_ID> and <SECONDARY_NODE_ID> differ across the two papers?",
+        "type": "compare",
+        "nodes": ["<PRIMARY_NODE_ID>", "<SECONDARY_NODE_ID>"]
+      }
+    },
+    {
+      "template_id": "tpl-metric-attributes",
+      "intent": "Retrieve source-scoped quantitative attributes with units, conditions, and supporting quotes.",
+      "query": {
+        "query_id": "q-attributes",
+        "question": "What quantitative metrics and conditions are recorded for <NODE_ID>?",
+        "type": "attribute",
+        "node": "<NODE_ID>"
+      }
+    },
+    {
+      "template_id": "tpl-relation-filtered-path",
+      "intent": "Trace shortest multi-hop dependency or causal paths restricted to specific predicate(s).",
+      "query": {
+        "query_id": "q-path",
+        "question": "How is <FROM_NODE_ID> connected to <TO_NODE_ID> via <PREDICATE> relations?",
+        "type": "path",
+        "from": "<FROM_NODE_ID>",
+        "to": "<TO_NODE_ID>",
+        "predicate": "<PREDICATE>",
+        "directed": true,
+        "max_depth": 4,
+        "max_paths": 5
+      }
+    },
+    {
+      "template_id": "tpl-evidence-subgraph",
+      "intent": "Extract a k-hop evidence subgraph around key research entities.",
+      "query": {
+        "query_id": "q-subgraph",
+        "question": "Return the 2-hop evidence subgraph centered on <NODE_ID>.",
+        "type": "subgraph",
+        "nodes": ["<NODE_ID>"],
+        "max_depth": 2
+      }
+    },
+    {
+      "template_id": "tpl-conflicts-uncertainties",
+      "intent": "Audit all recorded cross-paper conflicts, homonym collisions, and unresolved/unreported boundaries.",
+      "query": {
+        "query_id": "q-audit",
+        "question": "Which cross-paper conflicts, homonym collisions, or unresolved items exist in the graph?",
+        "type": "conflicts_and_uncertainties"
+      }
+    },
+    {
+      "template_id": "tpl-negative-boundary",
+      "intent": "Explicitly test an unsupported or unmentioned relation to verify non-hallucination.",
+      "query": {
+        "query_id": "q-boundary",
+        "question": "Is a direct contradiction or causal claim reported between <SUBJECT_ID> and <OBJECT_ID>?",
+        "type": "relation",
+        "subject": "<SUBJECT_ID>",
+        "object": "<OBJECT_ID>",
+        "predicate": "contradicts"
+      }
+    }
+  ]
+}

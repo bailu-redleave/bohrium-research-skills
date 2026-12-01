@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Validate graph structure, provenance, quotations, alignment and query traces."""
+"""Validate graph structure, provenance, quotations, grounding, alignment, and query traces."""
 
 import argparse
 import hashlib
 import json
+import re
 import sys
 import unicodedata
 from collections import Counter
 from pathlib import Path
+
+sys.dont_write_bytecode = True
 
 REQUIRED_ROOT = (
     "schema_version",
@@ -22,15 +25,51 @@ REQUIRED_ROOT = (
     "change_log",
 )
 NODE_TYPES = {
-    "Researcher", "Paper", "Material", "Method", "Task", "Metric", "Result",
-    "Sample", "Dataset", "Condition", "Concept", "Other",
+    "Researcher",
+    "Paper",
+    "Material",
+    "Method",
+    "Task",
+    "Metric",
+    "Result",
+    "Sample",
+    "Dataset",
+    "Condition",
+    "Concept",
+    "Other",
 }
 PREDICATES = {
-    "uses", "investigates", "evaluates", "measures", "reports", "compares_with",
-    "outperforms", "supports", "contradicts", "has_result", "has_value",
-    "has_condition", "applied_to", "part_of", "authored_by", "causes",
-    "increases", "decreases", "other",
+    "uses",
+    "investigates",
+    "evaluates",
+    "measures",
+    "reports",
+    "compares_with",
+    "outperforms",
+    "supports",
+    "contradicts",
+    "has_result",
+    "has_value",
+    "has_condition",
+    "applied_to",
+    "part_of",
+    "authored_by",
+    "causes",
+    "increases",
+    "decreases",
+    "other",
 }
+VALID_CLAIM_TYPES = ("author_result", "author_interpretation", "author_hypothesis", "cited_report")
+VALID_STRENGTHS = ("direct", "secondary", "tentative")
+
+CITATION_CUE_RE = re.compile(
+    r"(?:\bet\s+al\.|\[\s*\d+(?:\s*[-–,]\s*\d+)*\s*\]|\b(?:previously reported|prior work|earlier studies|literature reports?|according to|Ref\.)\b)",
+    re.IGNORECASE,
+)
+SPECULATION_CUE_RE = re.compile(
+    r"\b(?:hypothesiz\w*|speculat\w*|future work|remains?\s+unclear)\b",
+    re.IGNORECASE,
+)
 
 
 def load_json(path):
@@ -50,6 +89,12 @@ def norm(value):
     return " ".join(unicodedata.normalize("NFC", str(value)).split())
 
 
+def norm_alnum(value):
+    text = unicodedata.normalize("NFKC", str(value)).casefold()
+    text = re.sub(r"[^\w\u4e00-\u9fff]+", " ", text)
+    return " ".join(text.split())
+
+
 def canonical_doi(value):
     if not value:
         return None
@@ -62,9 +107,29 @@ def canonical_doi(value):
 
 def evidence_key(item):
     return (
-        item.get("source_id"), item.get("paragraph_id"), norm(item.get("quote", "")),
+        item.get("source_id"),
+        item.get("paragraph_id"),
+        norm(item.get("quote", "")),
         item.get("strength"),
     )
+
+
+def _node_grounded_in_quotes(node):
+    quotes_norm = " ".join(norm_alnum(ev.get("quote", "")) for ev in (node.get("evidence") or []) if isinstance(ev, dict))
+    if not quotes_norm:
+        return False
+    quotes_compact = quotes_norm.replace(" ", "")
+    labels = [node.get("canonical_name", "")] + list(node.get("aliases") or []) + list(node.get("surface_forms") or [])
+    for label in labels:
+        nl = norm_alnum(label)
+        if not nl:
+            continue
+        if nl in quotes_norm or (len(nl.replace(" ", "")) >= 3 and nl.replace(" ", "") in quotes_compact):
+            return True
+        tokens = [t for t in nl.split() if len(t) >= 3]
+        if tokens and sum(1 for t in tokens if t in quotes_norm) / len(tokens) >= 0.5:
+            return True
+    return False
 
 
 def validate(graph, index, query_results, query_plan, expected_case, allow_incomplete, candidates=None):
@@ -98,9 +163,13 @@ def validate(graph, index, query_results, query_plan, expected_case, allow_incom
     uncertainties = graph.get("uncertainties") or []
     change_log = graph.get("change_log") or []
     for label, value in (
-        ("sources", sources), ("nodes", nodes), ("edges", edges),
-        ("alignments", alignments), ("conflicts", conflicts),
-        ("uncertainties", uncertainties), ("change_log", change_log),
+        ("sources", sources),
+        ("nodes", nodes),
+        ("edges", edges),
+        ("alignments", alignments),
+        ("conflicts", conflicts),
+        ("uncertainties", uncertainties),
+        ("change_log", change_log),
     ):
         if not isinstance(value, list):
             error("type", f"{label} must be an array")
@@ -123,19 +192,23 @@ def validate(graph, index, query_results, query_plan, expected_case, allow_incom
             error("source_metadata", f"Source {source_id} requires title and material_path")
     doi_groups = Counter(
         canonical_doi(source.get("doi"))
-        for source in sources if isinstance(source, dict) and canonical_doi(source.get("doi"))
+        for source in sources
+        if isinstance(source, dict) and canonical_doi(source.get("doi"))
     )
     for doi, count in doi_groups.items():
         if count > 1:
             error("duplicate_doi", f"DOI {doi} occurs under multiple source records")
 
     paragraph_map = {}
+    paragraphs_by_source = {}
     index_sources = {}
     for source in index.get("sources", []):
         index_sources[source.get("source_id")] = source
     for paragraph in index.get("paragraphs", []):
         pair = (paragraph.get("source_id"), paragraph.get("paragraph_id"))
         paragraph_map.setdefault(pair, []).append(paragraph)
+        paragraphs_by_source.setdefault(paragraph.get("source_id"), []).append(paragraph)
+
     for source_id in sorted(set(index_sources) - set(source_map)):
         message = f"Indexed source {source_id} is absent from graph.sources"
         if allow_incomplete:
@@ -184,6 +257,8 @@ def validate(graph, index, query_results, query_plan, expected_case, allow_incom
             error("node_name", f"{label} lacks canonical_name")
         if node.get("scope") not in ("concept", "study_instance"):
             error("node_scope", f"{label} scope must be concept or study_instance")
+        elif node.get("type") in ("Sample", "Result") and node.get("scope") == "concept":
+            warning("instance_type_as_concept", f"{label} ({node.get('type')}) uses scope=concept; verify whether study_instance is required")
         for field in ("aliases", "source_ids", "attributes", "evidence"):
             if not isinstance(node.get(field), list):
                 error("node_field", f"{label}.{field} must be an array")
@@ -218,13 +293,15 @@ def validate(graph, index, query_results, query_plan, expected_case, allow_incom
             error("conditions", f"{label} must state conditions or explicitly say not reported")
         claim_type = edge.get("claim_type")
         strength = edge.get("evidence_strength")
-        if claim_type not in ("author_result", "author_interpretation", "cited_report"):
+        if claim_type not in VALID_CLAIM_TYPES:
             error("claim_type", f"{label} has invalid claim_type")
-        if strength not in ("direct", "secondary"):
+        if strength not in VALID_STRENGTHS:
             error("evidence_strength", f"{label} has invalid evidence_strength")
         if claim_type == "cited_report" and strength != "secondary":
             error("cited_report", f"{label} is a cited report and must use secondary evidence")
-        if claim_type != "cited_report" and strength == "secondary":
+        if claim_type == "author_hypothesis" and strength != "tentative":
+            error("hypothesis_strength", f"{label} is an author_hypothesis and must use tentative evidence")
+        if claim_type not in ("cited_report", "author_hypothesis") and strength == "secondary":
             warning("secondary_claim", f"{label} uses secondary evidence; verify claim_type")
         if not edge.get("evidence"):
             error("edge_evidence", f"{label} has no evidence")
@@ -234,7 +311,7 @@ def validate(graph, index, query_results, query_plan, expected_case, allow_incom
     def check_evidence(owner, items, declared_sources, minimum=1):
         if not isinstance(items, list) or len(items) < minimum:
             error("evidence_count", f"{owner} requires at least {minimum} evidence record(s)")
-            return
+            return set()
         seen = set()
         evidence_sources = set()
         for position, item in enumerate(items):
@@ -249,7 +326,7 @@ def validate(graph, index, query_results, query_plan, expected_case, allow_incom
             if not source_id or not paragraph_id or not isinstance(quote, str) or not norm(quote):
                 error("evidence_fields", f"{location} requires source_id, paragraph_id and quote")
                 continue
-            if strength not in ("direct", "secondary"):
+            if strength not in VALID_STRENGTHS:
                 error("evidence_strength", f"{location} has invalid strength")
             if source_id not in source_map:
                 error("evidence_source", f"{location} uses unknown source {source_id}")
@@ -260,11 +337,23 @@ def validate(graph, index, query_results, query_plan, expected_case, allow_incom
             if key in seen:
                 warning("duplicate_evidence", f"{location} duplicates an earlier evidence record")
             seen.add(key)
-            candidates = paragraph_map.get((source_id, paragraph_id), [])
-            if not candidates:
-                error("evidence_paragraph", f"{location} cannot resolve {source_id}/{paragraph_id}")
-            elif not any(norm(quote) in norm(candidate.get("text", "")) for candidate in candidates):
-                error("evidence_quote", f"{location} quote is not a contiguous substring of the indexed paragraph")
+            cand_paras = paragraph_map.get((source_id, paragraph_id), [])
+            if not cand_paras:
+                alt = [
+                    p["paragraph_id"]
+                    for p in paragraphs_by_source.get(source_id, [])
+                    if norm(quote) in norm(p.get("text", ""))
+                ]
+                hint = f" (exact quote found in {alt[:2]})" if alt else ""
+                error("evidence_paragraph", f"{location} cannot resolve {source_id}/{paragraph_id}{hint}")
+            elif not any(norm(quote) in norm(candidate.get("text", "")) for candidate in cand_paras):
+                alt = [
+                    p["paragraph_id"]
+                    for p in paragraphs_by_source.get(source_id, [])
+                    if norm(quote) in norm(p.get("text", ""))
+                ]
+                hint = f"; exact match exists in paragraph {alt[:2]}" if alt else ""
+                error("evidence_quote", f"{location} quote is not a contiguous substring of {source_id}/{paragraph_id}{hint}")
             if "..." in quote or "…" in quote:
                 warning("ellipsis_quote", f"{location} contains ellipsis; quote one exact contiguous passage")
         return evidence_sources
@@ -274,12 +363,15 @@ def validate(graph, index, query_results, query_plan, expected_case, allow_incom
             declared = node.get("source_ids") or []
             if len(declared) != len(set(declared)):
                 error("node_sources", f"node:{node.get('node_id')} source_ids must be unique")
-            sources_found = check_evidence(
-                f"node:{node.get('node_id')}", node.get("evidence"), declared
-            ) or set()
+            sources_found = check_evidence(f"node:{node.get('node_id')}", node.get("evidence"), declared) or set()
             missing_sources = set(declared) - sources_found
             if missing_sources:
                 error("node_source_coverage", f"node:{node.get('node_id')} lacks paragraph evidence for {sorted(missing_sources)}")
+            if node.get("evidence") and not _node_grounded_in_quotes(node):
+                warning(
+                    "entity_not_grounded_in_quote",
+                    f"node:{node.get('node_id')} ({node.get('canonical_name')}) does not appear lexically in its own quotes; verify it is not extrapolated from external knowledge",
+                )
             for attribute in node.get("attributes") or []:
                 if not isinstance(attribute, dict):
                     error("attribute_type", f"node:{node.get('node_id')} attribute must be an object")
@@ -293,6 +385,7 @@ def validate(graph, index, query_results, query_plan, expected_case, allow_incom
                     check_evidence(attribute_label, attribute["evidence"], [attribute.get("source_id")])
                 else:
                     warning("attribute_evidence_missing", f"{attribute_label} has no quote supporting the attribute")
+
     for edge in edges:
         if isinstance(edge, dict):
             declared = edge.get("source_ids") or []
@@ -304,9 +397,7 @@ def validate(graph, index, query_results, query_plan, expected_case, allow_incom
                         error("edge_endpoint_scope", f"edge:{edge.get('edge_id')} {side} is absent from edge sources {sorted(missing)}")
             if len(declared) != len(set(declared)):
                 error("edge_sources", f"edge:{edge.get('edge_id')} source_ids must be unique")
-            sources_found = check_evidence(
-                f"edge:{edge.get('edge_id')}", edge.get("evidence"), declared
-            ) or set()
+            sources_found = check_evidence(f"edge:{edge.get('edge_id')}", edge.get("evidence"), declared) or set()
             missing_sources = set(declared) - sources_found
             if missing_sources:
                 error("edge_source_coverage", f"edge:{edge.get('edge_id')} lacks paragraph evidence for {sorted(missing_sources)}")
@@ -315,12 +406,29 @@ def validate(graph, index, query_results, query_plan, expected_case, allow_incom
                 error("strength_mismatch", f"edge:{edge.get('edge_id')} direct claim has non-direct evidence")
             if edge.get("evidence_strength") == "secondary" and "secondary" not in strengths:
                 error("strength_mismatch", f"edge:{edge.get('edge_id')} lacks secondary evidence")
+            if edge.get("evidence_strength") == "tentative" and "tentative" not in strengths:
+                error("strength_mismatch", f"edge:{edge.get('edge_id')} lacks tentative evidence")
             if len(sources_found) > 1:
                 warning("multi_source_edge", f"edge:{edge.get('edge_id')} combines sources; verify that conditions and scope are identical")
+            if edge.get("claim_type") == "author_result" and edge.get("evidence_strength") == "direct":
+                joined_quotes = " ".join(
+                    item.get("quote", "") for item in (edge.get("evidence") or []) if isinstance(item, dict)
+                )
+                if CITATION_CUE_RE.search(joined_quotes):
+                    warning(
+                        "possible_cited_report_as_direct",
+                        f"edge:{edge.get('edge_id')} quote contains third-party citation cues; verify claim_type is not cited_report",
+                    )
+                if SPECULATION_CUE_RE.search(joined_quotes):
+                    warning(
+                        "possible_speculation_as_direct",
+                        f"edge:{edge.get('edge_id')} quote contains speculative cues; verify claim_type is not author_hypothesis",
+                    )
 
     retired_node_ids = {
         target
-        for change in change_log if isinstance(change, dict) and change.get("operation") == "merged"
+        for change in change_log
+        if isinstance(change, dict) and change.get("operation") == "merged"
         for target in (change.get("target_ids") or [])
     }
     alignment_ids = set()
@@ -355,10 +463,12 @@ def validate(graph, index, query_results, query_plan, expected_case, allow_incom
             error("cross_paper_alignment", f"{label} requires evidence from at least two sources")
         if not norm(alignment.get("rationale", "")):
             error("alignment_rationale", f"{label} lacks rationale")
+
     if candidates is not None:
         expected_pairs = {
             (item.get("primary_node_id"), item.get("secondary_node_id"))
-            for item in (candidates.get("candidates") or []) if isinstance(item, dict)
+            for item in (candidates.get("candidates") or [])
+            if isinstance(item, dict)
         }
         recorded_pairs = set()
         for alignment in alignments:
@@ -384,26 +494,35 @@ def validate(graph, index, query_results, query_plan, expected_case, allow_incom
             error("conflict_kind", f"{label} has invalid kind")
         if conflict.get("resolution") not in ("kept_distinct", "both_retained", "unresolved"):
             error("conflict_resolution", f"{label} has invalid resolution")
-        for node_id in conflict.get("related_node_ids") or []:
-            if node_id not in node_map:
-                error("conflict_node", f"{label} references missing node {node_id}")
-        for edge_id in conflict.get("related_edge_ids") or []:
-            if edge_id not in edge_map:
-                error("conflict_edge", f"{label} references missing edge {edge_id}")
-        conflict_sources = set(conflict.get("source_ids") or [])
+        explicit_conflict_sources = set(conflict.get("source_ids") or [])
+        inferred_sources = set()
         for node_id in conflict.get("related_node_ids") or []:
             if node_id not in node_map:
                 error("conflict_node", f"{label} references missing node {node_id}")
             else:
-                conflict_sources.update(node_map[node_id].get("source_ids") or [])
+                inferred_sources.update(node_map[node_id].get("source_ids") or [])
         for edge_id in conflict.get("related_edge_ids") or []:
             if edge_id not in edge_map:
                 error("conflict_edge", f"{label} references missing edge {edge_id}")
             else:
-                conflict_sources.update(edge_map[edge_id].get("source_ids") or [])
+                inferred_sources.update(edge_map[edge_id].get("source_ids") or [])
         evidence_sources = check_evidence(label, conflict.get("evidence"), None, minimum=1) or set()
-        if len(conflict_sources) >= 2 and not conflict_sources.issubset(evidence_sources):
-            error("conflict_source_coverage", f"{label} lacks evidence for all involved sources: {sorted(conflict_sources)}")
+        if explicit_conflict_sources:
+            if not explicit_conflict_sources.issubset(evidence_sources):
+                error(
+                    "conflict_source_coverage",
+                    f"{label} lacks evidence for all declared conflict sources: {sorted(explicit_conflict_sources)}",
+                )
+        elif len(inferred_sources) == 2 and not inferred_sources.issubset(evidence_sources):
+            error(
+                "conflict_source_coverage",
+                f"{label} lacks evidence for all involved sources: {sorted(inferred_sources)}",
+            )
+        elif len(inferred_sources) > 2 and len(evidence_sources & inferred_sources) < 2:
+            error(
+                "conflict_source_coverage",
+                f"{label} involves a multi-source entity ({sorted(inferred_sources)}) and requires evidence from at least two conflicting sources",
+            )
 
     uncertainty_ids = set()
     for position, item in enumerate(uncertainties):
@@ -416,8 +535,12 @@ def validate(graph, index, query_results, query_plan, expected_case, allow_incom
             error("uncertainty_id", f"Duplicate or missing uncertainty_id: {uid}")
         uncertainty_ids.add(uid)
         if item.get("kind") not in (
-            "not_reported", "unresolved_identity", "unresolved_relation",
-            "parse_failure", "source_conflict", "missing_material",
+            "not_reported",
+            "unresolved_identity",
+            "unresolved_relation",
+            "parse_failure",
+            "source_conflict",
+            "missing_material",
         ):
             error("uncertainty_kind", f"{label} has invalid kind")
         if not norm(item.get("description", "")):
@@ -453,6 +576,7 @@ def validate(graph, index, query_results, query_plan, expected_case, allow_incom
             error("change_details", f"{label} lacks details")
     if len(change_ids) != len(set(change_ids)):
         error("change_id", "change_log contains duplicate change_id values")
+
     for duplicate in index.get("duplicate_conflicts") or []:
         source_id = duplicate.get("source_id")
         paragraph_id = duplicate.get("paragraph_id")
@@ -480,7 +604,7 @@ def validate(graph, index, query_results, query_plan, expected_case, allow_incom
             )
     if len(source_map) > 1 and not change_log:
         warning("change_log", "Multi-source graph has no incremental change records")
-    if not alignments:
+    if len(source_map) > 1 and not alignments:
         warning("alignment_coverage", "No cross-paper candidates were recorded; document why if none exist")
     for source_id in source_map:
         if not any(source_id in (node.get("source_ids") or []) for node in nodes if isinstance(node, dict)):
@@ -517,9 +641,11 @@ def validate(graph, index, query_results, query_plan, expected_case, allow_incom
             if status == "invalid_query":
                 error("query_invalid", f"{label}: {result.get('error')}")
         cross_source = any(
-            result.get("type") == "compare" and result.get("status") == "answered"
+            result.get("type") == "compare"
+            and result.get("status") == "answered"
             and (result.get("comparison") or {}).get("comparison_status") == "cross_source"
-            for result in results if isinstance(result, dict)
+            for result in results
+            if isinstance(result, dict)
         )
         if not cross_source:
             message = "No executed cross-source compare query spans both sources"
@@ -539,14 +665,18 @@ def validate(graph, index, query_results, query_plan, expected_case, allow_incom
             error("query_trace", "Executed query IDs or order differ from query plan")
         else:
             for spec, actual in zip(planned_specs, results):
-                expected = execute_query(spec, node_map, edge_map, alignments)
-                if actual != expected:
-                    error("query_replay", f"Query {spec.get('query_id')} differs from deterministic re-execution")
+                expected_with_ctx = execute_query(spec, node_map, edge_map, alignments, conflicts, uncertainties)
+                if actual != expected_with_ctx:
+                    # Also accept callers that executed query_graph without optional conflicts/uncertainties
+                    expected_base = execute_query(spec, node_map, edge_map, alignments)
+                    if actual != expected_base:
+                        error("query_replay", f"Query {spec.get('query_id')} differs from deterministic re-execution")
         graph_hash = hashlib.sha256(
             json.dumps(graph, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
         ).hexdigest()
         if query_results.get("graph_sha256") != graph_hash:
             error("query_graph_hash", "Query results were not produced from the submitted graph bytes/content")
+
     checks.append(
         {
             "check": "graph_counts",
@@ -595,10 +725,14 @@ def main():
         "mode": "partial" if args.allow_incomplete_corpus else "complete",
         "graph_sha256": hashlib.sha256(
             json.dumps(graph, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
-        ).hexdigest() if isinstance(graph, dict) else None,
+        ).hexdigest()
+        if isinstance(graph, dict)
+        else None,
         "query_results_sha256": hashlib.sha256(
             json.dumps(query_results, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
-        ).hexdigest() if isinstance(query_results, dict) else None,
+        ).hexdigest()
+        if isinstance(query_results, dict)
+        else None,
         "errors": errors,
         "warnings": warnings,
         "checks": checks,

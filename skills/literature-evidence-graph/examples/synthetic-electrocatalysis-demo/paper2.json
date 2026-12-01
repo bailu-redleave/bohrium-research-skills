@@ -1,0 +1,23 @@
+{
+  "source_id": "demo-oer-2",
+  "doi": "10.0000/demo-oer-2",
+  "title": "Synthetic Study 2: Spin-Coated NiFe LDH Thin Films for Alkaline OER",
+  "authors": ["Maria Novak"],
+  "paragraphs": [
+    {
+      "paragraph_id": "oer2-p1",
+      "section": "Methods",
+      "text": "We fabricated NiFe LDH films via spin coating (SC) for OER benchmarking."
+    },
+    {
+      "paragraph_id": "oer2-p2",
+      "section": "Results",
+      "text": "At 60 °C in 1 M KOH, the spin-coated NiFe LDH film reaches an overpotential of 215 mV at 10 mA cm-2 and outperforms RuO2."
+    },
+    {
+      "paragraph_id": "oer2-p3",
+      "section": "Methods",
+      "text": "Reference sample Catalyst-X was also screened without disclosing its exact metal ratio."
+    }
+  ]
+}

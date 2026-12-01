@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
 """One-command case bootstrap for literature-evidence-graph.
 
-Runs material_index.py to build /app/work/material-index.json and writes a non-overwriting
-early partial /app/output/result.json preserving case_id and every declared output_contract field.
+1. Runs material_index.py to discover and index all supplied papers (JSON/XML/MD/TXT/PDF).
+2. Runs analyze_corpus.py to build /app/work/corpus-digest.md and /app/work/extraction-hints.json.
+3. Summarizes output_contract requirements into /app/work/contract-summary.json.
+4. Writes a non-overwriting early partial /app/output/result.json checkpoint preserving
+   case_id and every declared output_contract field.
 """
 
 import argparse
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
 
 
 def _read_json(path):
@@ -51,10 +56,10 @@ def _schema_props(contract):
 
 
 def _placeholder(key, prop):
-    if key == "status":
+    if key in ("status", "run_status"):
         enum = prop.get("enum") if isinstance(prop, dict) else None
         if isinstance(enum, list) and enum:
-            return next((v for v in ("partial", "in_progress", "pending") if v in enum), None)
+            return next((v for v in ("partial", "in_progress", "pending") if v in enum), enum[0])
         return "partial"
     if not isinstance(prop, dict):
         return None
@@ -68,7 +73,11 @@ def _placeholder(key, prop):
         return {}
     if "string" in types:
         enum = prop.get("enum")
-        return None if isinstance(enum, list) and enum else ""
+        return enum[0] if isinstance(enum, list) and enum else ""
+    if "boolean" in types:
+        return False
+    if "integer" in types or "number" in types:
+        return 0
     return None
 
 
@@ -78,47 +87,94 @@ def main(argv=None):
     parser.add_argument("--input", required=True, type=Path)
     parser.add_argument("--work", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument("--material", action="append", type=Path, default=[],
-                        help="Explicit material JSON path for nonstandard filenames; repeat for multiple papers")
+    parser.add_argument(
+        "--material",
+        action="append",
+        type=Path,
+        default=[],
+        help="Explicit material file path for nonstandard filenames; repeat for multiple papers",
+    )
+    parser.add_argument("--skip-analyze", action="store_true", help="Skip corpus-digest.md / extraction-hints.json generation")
     args = parser.parse_args(argv)
 
-    case = _read_json(args.case)
+    case = _read_json(args.case) if args.case.is_file() else {}
     case_id = case.get("case_id", case.get("id")) if isinstance(case, dict) else None
     work_dir = args.work.expanduser().resolve()
     output_dir = args.output.expanduser().resolve()
     work_dir.mkdir(parents=True, exist_ok=True)
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    script_dir = Path(__file__).resolve().parent
     index_path = work_dir / "material-index.json"
-    indexer = Path(__file__).resolve().parent / "material_index.py"
-    command = [sys.executable, "-B", str(indexer), "--input", str(args.input), "--output", str(index_path)]
+    command = [sys.executable, "-B", str(script_dir / "material_index.py"), "--input", str(args.input), "--output", str(index_path)]
     for material in args.material:
         command.extend(["--material", str(material)])
-    proc = subprocess.run(
-        command,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-    )
+    proc = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
 
     index_data = _read_json(index_path) if index_path.is_file() else {}
     sources_summary = []
     paragraphs = index_data.get("paragraphs", [])
     for src in index_data.get("sources", []) if isinstance(index_data.get("sources"), list) else []:
         sid = src.get("source_id")
-        p_cnt = sum(1 for paragraph in paragraphs if paragraph.get("source_id") == sid)
-        sources_summary.append({
-            "source_id": sid,
-            "doi": src.get("doi"),
-            "title": src.get("title"),
-            "paragraph_count": p_cnt,
-        })
+        p_cnt = len({p.get("paragraph_id") for p in paragraphs if p.get("source_id") == sid})
+        sources_summary.append(
+            {
+                "source_id": sid,
+                "format": src.get("format", "json"),
+                "doi": src.get("doi"),
+                "title": src.get("title"),
+                "paragraph_count": p_cnt,
+            }
+        )
+
+    # Run corpus analysis automatically when passages exist
+    hints_path = work_dir / "extraction-hints.json"
+    digest_path = work_dir / "corpus-digest.md"
+    analysis_summary = None
+    if not args.skip_analyze and paragraphs:
+        aproc = subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                str(script_dir / "analyze_corpus.py"),
+                "--index",
+                str(index_path),
+                "--hints-output",
+                str(hints_path),
+                "--digest-output",
+                str(digest_path),
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        if aproc.returncode == 0 and aproc.stdout.strip():
+            try:
+                analysis_summary = json.loads(aproc.stdout)
+            except Exception:
+                analysis_summary = {"status": "completed"}
+
+    # Contract summary for clear agent reference
+    props, req, addl = _schema_props(case.get("output_contract", {})) if isinstance(case, dict) else ({}, [], True)
+    contract_summary = {
+        "case_id": case_id,
+        "has_custom_contract": bool(props),
+        "required_fields": req,
+        "declared_properties": {
+            k: {
+                "type": v.get("type") if isinstance(v, dict) else None,
+                "enum": v.get("enum") if isinstance(v, dict) else None,
+            }
+            for k, v in props.items()
+        },
+        "additional_properties_allowed": addl is not False,
+    }
+    _write_json_atomic(work_dir / "contract-summary.json", contract_summary)
 
     result_path = output_dir / "result.json"
     if result_path.exists():
         checkpoint = "preserved_existing"
     else:
-        props, req, addl = _schema_props(case.get("output_contract", {})) if isinstance(case, dict) else ({}, [], True)
         early = {}
         if case_id is not None:
             early["case_id"] = case_id
@@ -131,7 +187,10 @@ def main(argv=None):
         if addl is not False:
             early.setdefault("status", "partial")
             early.setdefault("sources", index_data.get("sources", []))
-            early.setdefault("uncertainties", ["Early bootstrap checkpoint; per-paper extraction and alignment in progress."])
+            early.setdefault(
+                "uncertainties",
+                ["Early bootstrap checkpoint; per-paper extraction and alignment in progress."],
+            )
         _write_json_atomic(result_path, early)
         checkpoint = "created_partial"
 
@@ -139,7 +198,14 @@ def main(argv=None):
         "case_id": case_id,
         "index_exit_code": proc.returncode,
         "index_path": str(index_path),
+        "digest_path": str(digest_path) if digest_path.is_file() else None,
+        "hints_path": str(hints_path) if hints_path.is_file() else None,
+        "contract_summary_path": str(work_dir / "contract-summary.json"),
         "sources": sources_summary,
+        "missing_materials": index_data.get("missing_materials", []),
+        "parse_failures": index_data.get("parse_failures", []),
+        "duplicate_conflicts_count": len(index_data.get("duplicate_conflicts", [])),
+        "analysis": analysis_summary,
         "warnings": index_data.get("warnings", []),
         "errors": index_data.get("errors", []),
         "result_checkpoint": checkpoint,

@@ -1,21 +1,32 @@
 #!/usr/bin/env python3
-"""Export an evidence graph as GraphML, Markdown, SVG and optionally PNG."""
+"""Export an evidence graph as GraphML, readable Markdown dashboard, SVG, and optional PNG."""
 
 import argparse
+import contextlib
 import html
 import json
 import math
 import random
 import sys
 import textwrap
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
+sys.dont_write_bytecode = True
+
 COLORS = {
-    "Researcher": "#8e44ad", "Paper": "#34495e", "Material": "#16a085",
-    "Method": "#2471a3", "Task": "#d68910", "Metric": "#b03a2e",
-    "Result": "#c0392b", "Sample": "#117864", "Dataset": "#7d3c98",
-    "Condition": "#af601a", "Concept": "#5d6d7e", "Other": "#7f8c8d",
+    "Researcher": "#8e44ad",
+    "Paper": "#34495e",
+    "Material": "#16a085",
+    "Method": "#2471a3",
+    "Task": "#d68910",
+    "Metric": "#b03a2e",
+    "Result": "#c0392b",
+    "Sample": "#117864",
+    "Dataset": "#7d3c98",
+    "Condition": "#af601a",
+    "Concept": "#5d6d7e",
+    "Other": "#7f8c8d",
 }
 
 
@@ -30,7 +41,7 @@ def dump_json(path, payload):
         handle.write("\n")
 
 
-def layout(graph, width=1600, height=1000):
+def layout(graph, width=1600, height=1040):
     nodes = sorted(graph.get("nodes", []), key=lambda item: item["node_id"])
     edges = sorted(graph.get("edges", []), key=lambda item: item["edge_id"])
     count = len(nodes)
@@ -38,7 +49,7 @@ def layout(graph, width=1600, height=1000):
     isolated_ids = {node["node_id"] for node in nodes} - connected_ids
     if not count:
         return {}, [], width, height
-    height = max(height, 180 * math.ceil(count / 8), 650)
+    height = max(height, 185 * math.ceil(count / 8), 720)
     rng = random.Random(20260301)
     positions = {}
     radius = min(width, height) * 0.32
@@ -87,7 +98,6 @@ def layout(graph, width=1600, height=1000):
         for node_id, delta in displacement.items():
             if node_id in isolated_ids:
                 continue
-            # Weak central gravity keeps disconnected non-isolated components together.
             delta[0] += (width / 2 - positions[node_id][0]) * 0.02
             delta[1] += (height / 2 - positions[node_id][1]) * 0.02
             length = max(math.hypot(delta[0], delta[1]), 0.1)
@@ -98,21 +108,21 @@ def layout(graph, width=1600, height=1000):
     max_x = max(positions[node_id][0] for node_id in layout_ids)
     min_y = min(positions[node_id][1] for node_id in layout_ids)
     max_y = max(positions[node_id][1] for node_id in layout_ids)
-    scale = min((width - 220) / max(max_x - min_x, 1), (height - 320) / max(max_y - min_y, 1), 2.0)
+    scale = min((width - 240) / max(max_x - min_x, 1), (height - 360) / max(max_y - min_y, 1), 2.0)
     left = (width - (max_x - min_x) * scale) / 2
     for node_id in layout_ids:
         positions[node_id][0] = left + (positions[node_id][0] - min_x) * scale
-        positions[node_id][1] = 90 + (positions[node_id][1] - min_y) * scale
+        positions[node_id][1] = 115 + (positions[node_id][1] - min_y) * scale
     if isolated_ids:
         ordered_isolated = sorted(isolated_ids)
-        base_y = max((positions[node_id][1] for node_id in layout_ids), default=80) + 150
+        base_y = max((positions[node_id][1] for node_id in layout_ids), default=115) + 150
         columns = min(len(ordered_isolated), 6)
         rows = math.ceil(len(ordered_isolated) / columns)
         for index, node_id in enumerate(ordered_isolated):
             row, column = divmod(index, columns)
             row_count = min(columns, len(ordered_isolated) - row * columns)
             positions[node_id] = [width * (column + 1) / (row_count + 1), base_y + row * 140]
-        height = max(height, base_y + (rows - 1) * 140 + 100)
+        height = max(height, base_y + (rows - 1) * 140 + 110)
     return positions, edges, width, height
 
 
@@ -148,9 +158,12 @@ def graphml(graph):
         f'  <graph id={xml_attr(graph.get("case_id", "case"))} edgedefault="directed">',
     ]
     for key, graph_key in (
-        ("graph_topic", "topic"), ("graph_sources", "sources"),
-        ("graph_alignments", "alignments"), ("graph_conflicts", "conflicts"),
-        ("graph_uncertainties", "uncertainties"), ("graph_changes", "change_log"),
+        ("graph_topic", "topic"),
+        ("graph_sources", "sources"),
+        ("graph_alignments", "alignments"),
+        ("graph_conflicts", "conflicts"),
+        ("graph_uncertainties", "uncertainties"),
+        ("graph_changes", "change_log"),
     ):
         value = graph.get(graph_key, [])
         text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
@@ -188,49 +201,112 @@ def graphml(graph):
 
 
 def md_cell(value):
+    if isinstance(value, list):
+        return ", ".join(str(v) for v in value).replace("|", "\\|").replace("\n", " ")
     return str(value).replace("|", "\\|").replace("\n", " ")
 
 
 def evidence_cell(items):
     return "<br>".join(
-        f"{md_cell(item['source_id'])}/{md_cell(item['paragraph_id'])}: “{md_cell(item['quote'])}”" for item in items
+        f"`{md_cell(item['source_id'])}/{md_cell(item['paragraph_id'])}` ({item.get('strength', '')}): “{md_cell(item['quote'])}”"
+        for item in items
     )
 
 
+def attributes_cell(items):
+    if not items:
+        return "—"
+    parts = []
+    for attr in items:
+        unit = f" {attr['unit']}" if attr.get("unit") else ""
+        parts.append(f"{attr['name']}={attr['value']}{unit} [{attr['source_id']}; {attr['conditions']}]")
+    return "<br>".join(md_cell(p) for p in parts)
+
+
 def markdown(graph):
+    nodes = graph.get("nodes", [])
+    edges = graph.get("edges", [])
+    type_counts = Counter(n.get("type") for n in nodes)
+    claim_counts = Counter(e.get("claim_type") for e in edges)
+    merged_count = sum(1 for n in nodes if len(n.get("source_ids", [])) >= 2)
+
     lines = [
-        f"# Literature evidence graph: {graph['case_id']}", "",
-        f"Topic: {graph['topic']}", "",
-        "## Sources", "",
-        "| source_id | DOI | Title | Authors | Material | Paragraphs |", "|---|---|---|---|---|---:|",
+        f"# Literature Evidence Graph: {graph['case_id']}",
+        "",
+        f"**Topic**: {graph['topic']}",
+        "",
+        "## Overview",
+        "",
+        f"- **Sources**: {len(graph.get('sources', []))} | **Nodes**: {len(nodes)} ({merged_count} cross-paper aligned) | **Edges**: {len(edges)}",
+        f"- **Alignments**: {len(graph.get('alignments', []))} | **Conflicts**: {len(graph.get('conflicts', []))} | **Uncertainties**: {len(graph.get('uncertainties', []))} | **Change Records**: {len(graph.get('change_log', []))}",
+        f"- **Entity Types**: {', '.join(f'{k}: {v}' for k, v in sorted(type_counts.items())) or 'none'}",
+        f"- **Claim Types**: {', '.join(f'{k}: {v}' for k, v in sorted(claim_counts.items())) or 'none'}",
+        "",
+        "## Sources",
+        "",
+        "| source_id | DOI | Title | Authors | Format | Material | Paragraphs |",
+        "|---|---|---|---|---|---|---:|",
     ]
     for source in graph.get("sources", []):
         lines.append(
-            f"| {md_cell(source['source_id'])} | {md_cell(source.get('doi') or 'not supplied')} | "
+            f"| `{md_cell(source['source_id'])}` | {md_cell(source.get('doi') or 'not supplied')} | "
             f"{md_cell(source.get('title'))} | {md_cell('; '.join(source.get('authors', [])))} | "
-            f"{md_cell(source.get('material_path'))} | {source.get('paragraph_count', '')} |"
+            f"{md_cell(source.get('format') or 'json')} | {md_cell(source.get('material_path'))} | {source.get('paragraph_count', '')} |"
         )
-    lines.extend(["", "## Nodes", "", "| ID | Type | Scope | Canonical name | Aliases | Attributes | Sources | Evidence |", "|---|---|---|---|---|---|---|---|"])
-    for node in graph.get("nodes", []):
+
+    if 0 < len(nodes) <= 45 and edges:
+        lines.extend(["", "## Graph Diagram", "", "```mermaid", "flowchart LR"])
+        for node in nodes:
+            safe_id = "".join(ch if ch.isalnum() else "_" for ch in node["node_id"])
+            lbl = node["canonical_name"].replace('"', "'")
+            src_tag = f" [{len(node.get('source_ids', []))} src]" if len(node.get("source_ids", [])) >= 2 else ""
+            lines.append(f'  {safe_id}["{lbl} ({node["type"]}){src_tag}"]')
+        for edge in edges:
+            s_id = "".join(ch if ch.isalnum() else "_" for ch in edge["subject"])
+            o_id = "".join(ch if ch.isalnum() else "_" for ch in edge["object"])
+            pred = edge.get("predicate_label") if edge.get("predicate") == "other" else edge["predicate"]
+            srcs = ",".join(edge.get("source_ids", []))
+            arrow = "-.->" if edge.get("evidence_strength") in ("secondary", "tentative") else "-->"
+            lines.append(f'  {s_id} {arrow}|"{pred} [{srcs}]"| {o_id}')
+        lines.extend(["```"])
+
+    lines.extend(
+        [
+            "",
+            "## Nodes",
+            "",
+            "| ID | Type | Scope | Canonical Name | Aliases | Attributes | Sources | Evidence |",
+            "|---|---|---|---|---|---|---|---|",
+        ]
+    )
+    for node in nodes:
         lines.append(
-            f"| {md_cell(node['node_id'])} | {node['type']} | {node['scope']} | {md_cell(node['canonical_name'])} | "
-            f"{md_cell('; '.join(node.get('aliases', [])))} | {md_cell(json.dumps(node.get('attributes', []), ensure_ascii=False))} | "
+            f"| `{md_cell(node['node_id'])}` | {node['type']} | {node['scope']} | **{md_cell(node['canonical_name'])}** | "
+            f"{md_cell('; '.join(node.get('aliases', []))) or '—'} | {attributes_cell(node.get('attributes', []))} | "
             f"{md_cell(', '.join(node.get('source_ids', [])))} | {evidence_cell(node.get('evidence', []))} |"
         )
-    lines.extend(["", "## Relations", "", "| ID | Subject | Predicate | Object | Conditions | Claim | Sources | Evidence |", "|---|---|---|---|---|---|---|---|"])
-    node_map = {item["node_id"]: item for item in graph.get("nodes", [])}
-    for edge in graph.get("edges", []):
+    lines.extend(
+        [
+            "",
+            "## Relations",
+            "",
+            "| ID | Subject | Predicate | Object | Conditions | Claim / Strength | Sources | Evidence |",
+            "|---|---|---|---|---|---|---|---|",
+        ]
+    )
+    node_map = {item["node_id"]: item for item in nodes}
+    for edge in edges:
         predicate = edge.get("predicate_label") if edge.get("predicate") == "other" else edge["predicate"]
         lines.append(
-            f"| {md_cell(edge['edge_id'])} | {md_cell(node_map[edge['subject']]['canonical_name'])} | {md_cell(predicate)} | "
+            f"| `{md_cell(edge['edge_id'])}` | {md_cell(node_map[edge['subject']]['canonical_name'])} | `{md_cell(predicate)}` | "
             f"{md_cell(node_map[edge['object']]['canonical_name'])} | {md_cell(edge['conditions'])} | "
-            f"{edge['claim_type']}/{edge['evidence_strength']} | {md_cell(', '.join(edge.get('source_ids', [])))} | {evidence_cell(edge.get('evidence', []))} |"
+            f"`{edge['claim_type']}` / `{edge['evidence_strength']}` | {md_cell(', '.join(edge.get('source_ids', [])))} | {evidence_cell(edge.get('evidence', []))} |"
         )
     for title, key, fields in (
-        ("Alignment decisions", "alignments", ("alignment_id", "decision", "member_node_ids", "rationale", "evidence")),
+        ("Alignment Decisions", "alignments", ("alignment_id", "decision", "member_node_ids", "rationale", "evidence")),
         ("Conflicts", "conflicts", ("conflict_id", "kind", "description", "resolution", "evidence")),
         ("Uncertainties", "uncertainties", ("uncertainty_id", "kind", "description", "provenance", "evidence")),
-        ("Incremental changes", "change_log", ("change_id", "operation", "target_ids", "details")),
+        ("Incremental Change Log", "change_log", ("change_id", "operation", "target_ids", "details")),
     ):
         lines.extend(["", f"## {title}", ""])
         if not graph.get(key):
@@ -244,7 +320,9 @@ def markdown(graph):
                 if field == "evidence":
                     cells.append(evidence_cell(item.get("evidence", [])) or "No paragraph evidence; see description")
                 elif field == "provenance":
-                    cells.append(md_cell(f"sources={item.get('source_ids', [])}; paragraphs={item.get('paragraph_ids', [])}"))
+                    cells.append(
+                        md_cell(f"sources={', '.join(item.get('source_ids', []))}; paragraphs={', '.join(item.get('paragraph_ids', []))}")
+                    )
                 else:
                     cells.append(md_cell(item.get(field, "")))
             lines.append("| " + " | ".join(cells) + " |")
@@ -252,68 +330,133 @@ def markdown(graph):
     return "\n".join(lines)
 
 
+def _edge_style(edge):
+    pred = edge.get("predicate")
+    strength = edge.get("evidence_strength")
+    color = "#5d6d7e"
+    if pred == "contradicts":
+        color = "#c0392b"
+    elif pred in ("outperforms", "supports"):
+        color = "#1e8449"
+    elif strength == "secondary":
+        color = "#7d3c98"
+    elif strength == "tentative":
+        color = "#b9770e"
+    dash = ""
+    if strength == "secondary":
+        dash = ' stroke-dasharray="7,4"'
+    elif strength == "tentative":
+        dash = ' stroke-dasharray="3,4"'
+    return color, dash
+
+
 def svg(graph, positions, edges, width, height):
+    present_types = sorted({n.get("type", "Other") for n in graph.get("nodes", [])})
     lines = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
         '<rect width="100%" height="100%" fill="#ffffff"/>',
-        f'<text x="30" y="36" font-family="Arial, sans-serif" font-size="22" font-weight="bold">Evidence graph: {html.escape(graph["case_id"])}</text>',
+        f'<text x="30" y="34" font-family="Arial, sans-serif" font-size="22" font-weight="bold" fill="#1c2833">Evidence Graph: {html.escape(graph["case_id"])}</text>',
+        f'<text x="30" y="54" font-family="Arial, sans-serif" font-size="12" fill="#566573">Topic: {html.escape(str(graph.get("topic", ""))[:110])} | Sources: {len(graph.get("sources", []))} | Nodes: {len(graph.get("nodes", []))} | Edges: {len(edges)}</text>',
     ]
+    # Compact legend strip at top
+    lx_cur = 30
+    for ntype in present_types[:10]:
+        col = COLORS.get(ntype, COLORS["Other"])
+        lines.append(f'<circle cx="{lx_cur + 6}" cy="74" r="6" fill="{col}"/>')
+        lines.append(f'<text x="{lx_cur + 16}" y="78" font-family="Arial, sans-serif" font-size="11" fill="#2c3e50">{html.escape(ntype)}</text>')
+        lx_cur += 16 + len(ntype) * 7 + 16
+    lines.append(
+        f'<text x="{width - 30}" y="78" text-anchor="end" font-family="Arial, sans-serif" font-size="11" fill="#566573">'
+        'Gold ring = cross-paper merged | Purple = cited | Amber = tentative | Red = contradicts | Green = outperforms/supports</text>'
+    )
+
     parallel = defaultdict(list)
     for edge in edges:
         parallel[tuple(sorted((edge["subject"], edge["object"])))].append(edge["edge_id"])
-    edge_lanes = {edge_id: (index, len(group)) for group in parallel.values()
-                  for index, edge_id in enumerate(group)}
+    edge_lanes = {
+        edge_id: (index, len(group))
+        for group in parallel.values()
+        for index, edge_id in enumerate(group)
+    }
     for edge in edges:
         if edge["subject"] not in positions or edge["object"] not in positions:
             continue
         x1, y1 = positions[edge["subject"]]
         x2, y2 = positions[edge["object"]]
         distance = max(math.hypot(x2 - x1, y2 - y1), 1)
-        sx, sy = x1 + (x2 - x1) / distance * 42, y1 + (y2 - y1) / distance * 42
-        tx, ty = x2 - (x2 - x1) / distance * 48, y2 - (y2 - y1) / distance * 48
+        sx, sy = x1 + (x2 - x1) / distance * 44, y1 + (y2 - y1) / distance * 44
+        tx, ty = x2 - (x2 - x1) / distance * 50, y2 - (y2 - y1) / distance * 50
         label = edge.get("predicate_label") if edge.get("predicate") == "other" else edge["predicate"]
         pair = tuple(sorted((edge["subject"], edge["object"])))
         lane, lane_count = edge_lanes[edge["edge_id"]]
         if lane_count > 1:
             sources = ", ".join(edge.get("source_ids", []))
             label = f"{label} [{sources or edge['edge_id']}]"
-        spread = (lane - (lane_count - 1) / 2) * 44
+        if edge.get("evidence_strength") == "secondary":
+            label = f"{label} (cited)"
+        elif edge.get("evidence_strength") == "tentative":
+            label = f"{label} (tentative)"
+        spread = (lane - (lane_count - 1) / 2) * 64
         if edge["subject"] != pair[0]:
             spread = -spread
         cx = (sx + tx) / 2 - (y2 - y1) * spread / distance
         cy = (sy + ty) / 2 + (x2 - x1) * spread / distance
         curve = f"M {sx:.1f} {sy:.1f} Q {cx:.1f} {cy:.1f} {tx:.1f} {ty:.1f}"
-        lx, ly = (sx + 2 * cx + tx) / 4, (sy + 2 * cy + ty) / 4
+        # Stagger label position along quadratic Bezier when multiple parallel lanes exist
+        t_pos = 0.5 if lane_count == 1 else (0.36 + 0.28 * (lane / max(lane_count - 1, 1)))
+        one_minus = 1.0 - t_pos
+        lx = one_minus * one_minus * sx + 2 * one_minus * t_pos * cx + t_pos * t_pos * tx
+        ly = one_minus * one_minus * sy + 2 * one_minus * t_pos * cy + t_pos * t_pos * ty
         if edge["subject"] == edge["object"]:
             radius = 40 + lane * 17
             sx, sy, tx, ty = x1 - 20, y1 - 32, x1 + 30, y1 - 36
             cx, cy = x1 + radius, y1 - 35 - radius
-            curve = f"M {sx:.1f} {sy:.1f} C {x1-radius:.1f} {cy:.1f} {cx:.1f} {cy:.1f} {tx:.1f} {ty:.1f}"
-            lx, ly = x1, y1 - 35 - radius * .75
+            curve = f"M {sx:.1f} {sy:.1f} C {x1 - radius:.1f} {cy:.1f} {cx:.1f} {cy:.1f} {tx:.1f} {ty:.1f}"
+            lx, ly = x1, y1 - 35 - radius * 0.75
         length = max(math.hypot(tx - cx, ty - cy), 1)
         dx, dy = (tx - cx) / length, (ty - cy) / length
-        arrow = f"{tx:.1f},{ty:.1f} {tx-8*dx-4*dy:.1f},{ty-8*dy+4*dx:.1f} {tx-8*dx+4*dy:.1f},{ty-8*dy-4*dx:.1f}"
+        arrow = f"{tx:.1f},{ty:.1f} {tx - 8 * dx - 4 * dy:.1f},{ty - 8 * dy + 4 * dx:.1f} {tx - 8 * dx + 4 * dy:.1f},{ty - 8 * dy - 4 * dx:.1f}"
+        stroke_col, dash_attr = _edge_style(edge)
         tooltip = edge["edge_id"] + " | " + ", ".join(edge.get("source_ids", [])) + " | " + edge.get("conditions", "")
-        lines.append(f'<path d="{curve}" fill="none" stroke="#95a5a6" stroke-width="1.4"><title>{html.escape(tooltip)}</title></path>')
-        lines.append(f'<polygon points="{arrow}" fill="#7f8c8d"/>')
-        lines.append(f'<text x="{lx:.1f}" y="{ly-4:.1f}" text-anchor="middle" font-family="Arial, sans-serif" font-size="10" fill="#616a6b">{html.escape(label)}</text>')
+        lines.append(
+            f'<path d="{curve}" fill="none" stroke="{stroke_col}" stroke-width="1.8"{dash_attr}><title>{html.escape(tooltip)}</title></path>'
+        )
+        lines.append(f'<polygon points="{arrow}" fill="{stroke_col}"/>')
+        box_w = max(len(label) * 6.0 + 10, 36)
+        lines.append(
+            f'<rect x="{lx - box_w / 2:.1f}" y="{ly - 14:.1f}" width="{box_w:.1f}" height="14" rx="3" fill="#ffffff" fill-opacity="0.9"/>'
+        )
+        lines.append(
+            f'<text x="{lx:.1f}" y="{ly - 4:.1f}" text-anchor="middle" font-family="Arial, sans-serif" font-size="10" fill="{stroke_col}">{html.escape(label)}</text>'
+        )
+
     for node in sorted(graph.get("nodes", []), key=lambda item: item["node_id"]):
         node_id = node["node_id"]
         x, y = positions[node_id]
         color = COLORS.get(node["type"], COLORS["Other"])
-        tooltip = f"{node_id}; sources: {', '.join(node.get('source_ids', []))}; evidence records: {len(node.get('evidence', []))}"
-        lines.append(f'<g><title>{html.escape(tooltip)}</title><circle cx="{x:.1f}" cy="{y:.1f}" r="38" fill="{color}" fill-opacity="0.92" stroke="#ffffff" stroke-width="2"/>')
-        label_lines = textwrap.wrap(node["canonical_name"], width=18)[:3]
+        src_count = len(node.get("source_ids", []))
+        tooltip = f"{node_id}; type: {node['type']}; scope: {node['scope']}; sources: {', '.join(node.get('source_ids', []))}; evidence: {len(node.get('evidence', []))}"
+        lines.append(f"<g><title>{html.escape(tooltip)}</title>")
+        if src_count >= 2:
+            lines.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="43" fill="none" stroke="#f39c12" stroke-width="3"/>')
+        lines.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="38" fill="{color}" fill-opacity="0.93" stroke="#ffffff" stroke-width="2"/>')
+        label_lines = textwrap.wrap(node["canonical_name"], width=16)[:3]
         for index, label in enumerate(label_lines):
             offset = (index - (len(label_lines) - 1) / 2) * 12
-            lines.append(f'<text x="{x:.1f}" y="{y+offset+3:.1f}" text-anchor="middle" font-family="Arial, sans-serif" font-size="10" fill="#ffffff">{html.escape(label)}</text>')
-        lines.append(f'<text x="{x:.1f}" y="{y+53:.1f}" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" fill="#2c3e50">{html.escape(node_id)}</text></g>')
+            lines.append(
+                f'<text x="{x:.1f}" y="{y + offset + 3:.1f}" text-anchor="middle" font-family="Arial, sans-serif" font-size="10" fill="#ffffff">{html.escape(label)}</text>'
+            )
+        id_tag = f"{node_id} [{src_count}src]" if src_count >= 2 else node_id
+        lines.append(
+            f'<text x="{x:.1f}" y="{y + 55:.1f}" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" fill="#2c3e50">{html.escape(id_tag)}</text></g>'
+        )
     lines.append("</svg>")
     return "\n".join(lines) + "\n"
 
 
 def render_png(path, graph, positions, edges, width, height):
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.patches import FancyArrowPatch
@@ -322,28 +465,83 @@ def render_png(path, graph, positions, edges, width, height):
     ax.set_xlim(0, width)
     ax.set_ylim(height, 0)
     ax.axis("off")
+
+    parallel = defaultdict(list)
+    for edge in edges:
+        parallel[tuple(sorted((edge["subject"], edge["object"])))].append(edge["edge_id"])
+    edge_lanes = {
+        edge_id: (index, len(group))
+        for group in parallel.values()
+        for index, edge_id in enumerate(group)
+    }
+
     for edge in edges:
         if edge["subject"] not in positions or edge["object"] not in positions:
             continue
         start = positions[edge["subject"]]
         end = positions[edge["object"]]
-        arrow = FancyArrowPatch(start, end, arrowstyle="-|>", mutation_scale=12, shrinkA=38, shrinkB=40, linewidth=1.0, color="#95a5a6")
+        lane, lane_count = edge_lanes[edge["edge_id"]]
+        rad = (lane - (lane_count - 1) / 2) * 0.18 if lane_count > 1 else 0.0
+        stroke_col, _ = _edge_style(edge)
+        ls = "--" if edge.get("evidence_strength") == "secondary" else ":" if edge.get("evidence_strength") == "tentative" else "-"
+        arrow = FancyArrowPatch(
+            start,
+            end,
+            arrowstyle="-|>",
+            mutation_scale=12,
+            shrinkA=38,
+            shrinkB=42,
+            linewidth=1.2,
+            linestyle=ls,
+            color=stroke_col,
+            connectionstyle=f"arc3,rad={rad}",
+        )
         ax.add_patch(arrow)
         predicate = edge.get("predicate_label") if edge.get("predicate") == "other" else edge["predicate"]
-        ax.text((start[0] + end[0]) / 2, (start[1] + end[1]) / 2, predicate, fontsize=5, color="#616a6b", ha="center")
+        if lane_count > 1:
+            predicate = f"{predicate} [{','.join(edge.get('source_ids', []))}]"
+        mx = (start[0] + end[0]) / 2 + rad * (end[1] - start[1]) * 0.35
+        my = (start[1] + end[1]) / 2 - rad * (end[0] - start[0]) * 0.35
+        ax.text(mx, my, predicate, fontsize=5.5, color=stroke_col, ha="center")
+
     for node in graph.get("nodes", []):
         x, y = positions[node["node_id"]]
-        ax.scatter([x], [y], s=3600, c=[COLORS.get(node["type"], COLORS["Other"])], edgecolors="white", linewidths=1.5, zorder=3)
-        ax.text(x, y, "\n".join(textwrap.wrap(node["canonical_name"], 18)[:3]), color="white", fontsize=6, ha="center", va="center", zorder=4)
-        ax.text(x, y + 54, node["node_id"], color="#2c3e50", fontsize=5, ha="center", zorder=4)
-    ax.set_title(f"Evidence graph: {graph['case_id']}", fontsize=14, loc="left")
+        src_count = len(node.get("source_ids", []))
+        if src_count >= 2:
+            ax.scatter([x], [y], s=4400, facecolors="none", edgecolors="#f39c12", linewidths=2.2, zorder=2)
+        ax.scatter(
+            [x],
+            [y],
+            s=3600,
+            c=[COLORS.get(node["type"], COLORS["Other"])],
+            edgecolors="white",
+            linewidths=1.5,
+            zorder=3,
+        )
+        ax.text(
+            x,
+            y,
+            "\n".join(textwrap.wrap(node["canonical_name"], 16)[:3]),
+            color="white",
+            fontsize=6,
+            ha="center",
+            va="center",
+            zorder=4,
+        )
+        tag = f"{node['node_id']} [{src_count}src]" if src_count >= 2 else node["node_id"]
+        ax.text(x, y + 54, tag, color="#2c3e50", fontsize=5.5, ha="center", zorder=4)
+    ax.set_title(f"Evidence Graph: {graph['case_id']} (Gold ring = cross-paper merged)", fontsize=13, loc="left")
     fig.savefig(path, bbox_inches="tight", facecolor="white")
     plt.close(fig)
 
 
 def render_preview(path, svg_content, graph, positions, edges, width, height):
     try:
-        import pymupdf
+        with contextlib.redirect_stdout(sys.stderr):
+            try:
+                import pymupdf
+            except ImportError:
+                import fitz as pymupdf
         with pymupdf.open(stream=svg_content.encode("utf-8"), filetype="svg") as document:
             document[0].get_pixmap(alpha=False).save(str(path))
         return "pymupdf_svg"
@@ -390,8 +588,17 @@ def main():
         if args.require_png:
             print(json.dumps({"status": "failed", "error": warning}, ensure_ascii=False), file=sys.stderr)
             return 2
-    print(json.dumps({"status": "success", "artifacts": {key: str(value.resolve()) for key, value in paths.items()},
-                      "preview_renderer": renderer, "warning": warning}, ensure_ascii=False))
+    print(
+        json.dumps(
+            {
+                "status": "success",
+                "artifacts": {key: str(value.resolve()) for key, value in paths.items()},
+                "preview_renderer": renderer,
+                "warning": warning,
+            },
+            ensure_ascii=False,
+        )
+    )
     return 0
 
 

@@ -1,0 +1,31 @@
+{
+  "case_id": "synthetic-demo-oer-3paper",
+  "title": "Synthetic 3-Paper Electrocatalysis Incremental Knowledge Graph Demo",
+  "output_contract": {
+    "type": "object",
+    "required": [
+      "case_id",
+      "status",
+      "answer",
+      "sources",
+      "graph",
+      "queries",
+      "uncertainties",
+      "change_records",
+      "artifacts",
+      "validation"
+    ],
+    "properties": {
+      "case_id": {"type": "string"},
+      "status": {"type": "string", "enum": ["success", "partial", "unable_to_judge", "failed"]},
+      "answer": {"type": "string"},
+      "sources": {"type": "array"},
+      "graph": {"type": "object"},
+      "queries": {"type": "array"},
+      "uncertainties": {"type": "array"},
+      "change_records": {"type": "array"},
+      "artifacts": {"type": "array"},
+      "validation": {"type": "object"}
+    }
+  }
+}

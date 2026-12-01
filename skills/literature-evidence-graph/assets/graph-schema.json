@@ -2,6 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.invalid/literature-evidence-graph.schema.json",
   "title": "Literature evidence graph exchange format",
+  "description": "Schema v1.0 (backward-compatible) for provenance-bound multi-paper scientific knowledge graphs.",
   "type": "object",
   "required": [
     "schema_version",
@@ -62,6 +63,10 @@
         "material_path": {"type": "string", "minLength": 1},
         "sha256": {"type": ["string", "null"]},
         "license": {"type": ["string", "null"]},
+        "format": {
+          "type": ["string", "null"],
+          "enum": ["json", "jats_xml", "markdown", "text", "pdf", "other", null]
+        },
         "paragraph_count": {"type": "integer", "minimum": 0}
       },
       "additionalProperties": true
@@ -73,8 +78,26 @@
         "source_id": {"type": "string", "minLength": 1},
         "paragraph_id": {"type": "string", "minLength": 1},
         "section": {"type": ["string", "null"]},
+        "locator_type": {
+          "type": ["string", "null"],
+          "enum": [
+            "jats_paragraph",
+            "abstract",
+            "table",
+            "figure",
+            "equation",
+            "pdf_page",
+            "section_paragraph",
+            "xml_paragraph",
+            "other",
+            null
+          ]
+        },
+        "page": {"type": ["integer", "string", "null"]},
+        "table_or_figure": {"type": ["string", "null"]},
+        "verbatim_mention": {"type": ["string", "null"]},
         "quote": {"type": "string", "minLength": 1},
-        "strength": {"enum": ["direct", "secondary"]}
+        "strength": {"enum": ["direct", "secondary", "tentative"]}
       },
       "additionalProperties": true
     },
@@ -124,6 +147,12 @@
         "canonical_name": {"type": "string", "minLength": 1},
         "scope": {"enum": ["concept", "study_instance"]},
         "aliases": {"type": "array", "items": {"type": "string"}},
+        "surface_forms": {"type": "array", "items": {"type": "string"}},
+        "attribution": {
+          "type": ["string", "null"],
+          "enum": ["author_self_report", "cited_third_party", "mixed", null]
+        },
+        "definition_note": {"type": ["string", "null"]},
         "source_ids": {
           "type": "array",
           "minItems": 1,
@@ -184,10 +213,11 @@
         "predicate_label": {"type": "string"},
         "object": {"type": "string", "minLength": 1},
         "conditions": {"type": "string", "minLength": 1},
+        "metric_context": {"type": ["string", "null"]},
         "claim_type": {
-          "enum": ["author_result", "author_interpretation", "cited_report"]
+          "enum": ["author_result", "author_interpretation", "author_hypothesis", "cited_report"]
         },
-        "evidence_strength": {"enum": ["direct", "secondary"]},
+        "evidence_strength": {"enum": ["direct", "secondary", "tentative"]},
         "source_ids": {
           "type": "array",
           "minItems": 1,
@@ -228,6 +258,8 @@
           "uniqueItems": true,
           "items": {"type": "string", "minLength": 1}
         },
+        "match_signals": {"type": "array", "items": {"type": "string"}},
+        "homonym_risk": {"type": "boolean"},
         "rationale": {"type": "string", "minLength": 1},
         "evidence": {
           "type": "array",

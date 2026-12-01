@@ -1,0 +1,18 @@
+{
+  "source_id": "demo-oer-3",
+  "doi": "10.0000/demo-oer-3",
+  "title": "Synthetic Study 3: Re-evaluation of NiFe-LDH Durability in 1 M KOH",
+  "authors": ["Kenji Sato"],
+  "paragraphs": [
+    {
+      "paragraph_id": "oer3-p1",
+      "section": "Results",
+      "text": "In contrast to earlier reports, commercial NiFe-LDH shows a higher overpotential of 285 mV at 10 mA cm-2 in 1 M KOH at 25 °C due to carbonate poisoning."
+    },
+    {
+      "paragraph_id": "oer3-p2",
+      "section": "Results",
+      "text": "An auxiliary specimen named Catalyst-X was tested for OER, though no compositional formula was supplied."
+    }
+  ]
+}

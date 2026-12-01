@@ -23,10 +23,14 @@ def load_module(name):
 
 
 material_index = load_module("material_index")
+analyze_corpus = load_module("analyze_corpus")
+prepare_fragment = load_module("prepare_fragment")
 merge_graphs = load_module("merge_graphs")
+audit_graph = load_module("audit_graph")
 query_graph = load_module("query_graph")
 suggest_alignments = load_module("suggest_alignments")
 validate_graph = load_module("validate_graph")
+assemble_result = load_module("assemble_result")
 validate_result = load_module("validate_result")
 export_graph = load_module("export_graph")
 
@@ -69,17 +73,6 @@ def edge(edge_id, subject, predicate, obj, source, evidence, conditions="Synthet
 
 
 class WorkflowTest(unittest.TestCase):
-    def test_path_predicate_filters_before_selecting_shortest_evidence(self):
-        graph = self.merged()
-        record = graph["edges"][0]
-        same = self.run_graph_query(graph, type="path", **{"from": record["subject"], "to": record["object"]},
-                                    predicate=record["predicate"], directed=True)
-        self.assertEqual(same["status"], "answered")
-        other = self.run_graph_query(graph, type="path", **{"from": record["subject"], "to": record["object"]},
-                                     predicate="absent_relation", directed=True)
-        self.assertEqual(other["status"], "not_reported_in_supplied_corpus")
-        self.assertEqual(other["evidence"], [])
-
     def setUp(self):
         external_root = os.environ.get("LEG_TEST_ROOT")
         if external_root:
@@ -255,6 +248,8 @@ class WorkflowTest(unittest.TestCase):
                 {item["node_id"]: item for item in graph["nodes"]},
                 {item["edge_id"]: item for item in graph["edges"]},
                 graph["alignments"],
+                graph.get("conflicts", []),
+                graph.get("uncertainties", []),
             )
             for spec in self.plan["queries"]
         ]
@@ -837,7 +832,456 @@ class WorkflowTest(unittest.TestCase):
         self.assertGreaterEqual(len(summary["sources"]), 1)
         self.assertGreater(sum(source["paragraph_count"] for source in summary["sources"]), 0)
         self.assertTrue((work_dir / "material-index.json").is_file())
+        self.assertTrue((work_dir / "corpus-digest.md").is_file())
+        self.assertTrue((work_dir / "extraction-hints.json").is_file())
+        self.assertTrue((work_dir / "contract-summary.json").is_file())
         self.assertTrue((out_dir / "result.json").is_file())
+
+    def test_path_predicate_filters_before_selecting_shortest_evidence(self):
+        graph = self.merged()
+        record = graph["edges"][0]
+        same = self.run_graph_query(
+            graph, type="path", **{"from": record["subject"], "to": record["object"]},
+            predicate=record["predicate"], directed=True
+        )
+        self.assertEqual(same["status"], "answered")
+        other = self.run_graph_query(
+            graph, type="path", **{"from": record["subject"], "to": record["object"]},
+            predicate="absent_relation", directed=True
+        )
+        self.assertEqual(other["status"], "not_reported_in_supplied_corpus")
+        self.assertEqual(other["evidence"], [])
+
+    def test_path_rejects_non_boolean_directed(self):
+        graph = self.merged()
+        res = self.run_graph_query(graph, type="path", **{"from": "p-alpha", "to": "p-beta"}, directed="false")
+        self.assertEqual("invalid_query", res["status"])
+
+    def test_analyze_corpus_detects_abbreviations_homonyms_and_signals(self):
+        sub_dir = self.root / "homonym_case"
+        self.write_json(
+            sub_dir / "primary-material.json",
+            {
+                "source_id": "p1",
+                "doi": "10.0000/h1",
+                "title": "Study 1",
+                "paragraphs": [
+                    {
+                        "paragraph_id": "p1-1",
+                        "section": "Results",
+                        "text": "Single crystal (SC) films outperform baselines with 240 mV overpotential; Gomez et al. [3] previously reported 290 mV.",
+                    }
+                ],
+            },
+        )
+        self.write_json(
+            sub_dir / "secondary-material.json",
+            {
+                "source_id": "p2",
+                "doi": "10.0000/h2",
+                "title": "Study 2",
+                "paragraphs": [
+                    {
+                        "paragraph_id": "p2-1",
+                        "section": "Discussion",
+                        "text": "Spin coating (SC) films may increase durability, which we hypothesize is due to grain alignment.",
+                    }
+                ],
+            },
+        )
+        idx = material_index.build_index(sub_dir, None)
+        hints = analyze_corpus.analyze_index(idx)
+        self.assertEqual(1, len(hints["homonym_alerts"]))
+        self.assertEqual("SC", hints["homonym_alerts"][0]["abbreviation"])
+        self.assertTrue(hints["quantitative_cues"])
+        self.assertTrue(hints["comparative_cues"])
+        self.assertTrue(hints["attribution_cues"])
+        digest = analyze_corpus.render_digest_markdown(idx, hints)
+        self.assertIn("HOMONYM COLLISION ALERT", digest)
+        self.assertIn("[NUM]", digest)
+        self.assertIn("[CITE]", digest)
+        self.assertIn("[HEDGE]", digest)
+
+    def test_material_index_tables_figures_abstract_and_supplementary_xml(self):
+        sub_dir = self.root / "rich_case"
+        self.write_json(
+            sub_dir / "corpus-manifest.json",
+            {
+                "papers": [
+                    {"source_id": "rich-a", "doi": "10.0000/rich-a", "title": "Rich Paper A"},
+                    {"source_id": "rich-b", "doi": "10.0000/rich-b", "title": "Rich Paper B"},
+                ]
+            },
+        )
+        self.write_json(
+            sub_dir / "primary-material.json",
+            {
+                "source_id": "rich-a",
+                "doi": "10.0000/rich-a",
+                "title": "Rich Paper A",
+                "abstract": "Abstract mentions Catalyst-A achieving 95% yield.",
+                "paragraphs": [{"paragraph_id": "a1", "section": "Methods", "text": "Catalyst-A was tested."}],
+                "tables": [
+                    {"table_id": "T1", "caption": "Summary metrics", "headers": ["Model", "F1"], "rows": [["M1", "0.92"]]}
+                ],
+                "figures": [{"figure_id": "F1", "caption": "XRD pattern of Catalyst-A."}],
+            },
+        )
+        self.write_json(
+            sub_dir / "secondary-material.json",
+            {
+                "source_id": "rich-b",
+                "doi": "10.0000/rich-b",
+                "title": "Rich Paper B",
+                "paragraphs": [{"paragraph_id": "b1", "section": "Results", "text": "Catalyst-B achieved 88% yield."}],
+            },
+        )
+        (sub_dir / "secondary-publisher.xml").write_text(
+            '<article><front><article-meta><article-id pub-id-type="doi">10.0000/rich-b</article-id>'
+            '<article-title>Rich Paper B</article-title></article-meta></front>'
+            '<body><sec><title>Results</title><p id="b1">Catalyst-B achieved 88 percent yield.</p>'
+            '<table-wrap id="xml-t1"><caption><p>XML Table 1</p></caption></table-wrap></sec></body></article>',
+            encoding="utf-8",
+        )
+        idx = material_index.build_index(sub_dir, None)
+        self.assertEqual([], idx["errors"])
+        self.assertEqual(["rich-a", "rich-b"], [s["source_id"] for s in idx["sources"]])
+        self.assertEqual([], idx["duplicate_conflicts"])
+        self.assertEqual(1, len(idx["supplementary_xml"]))
+        pids = {(p["source_id"], p["paragraph_id"]) for p in idx["paragraphs"]}
+        self.assertIn(("rich-a", "abstract"), pids)
+        self.assertIn(("rich-a", "T1"), pids)
+        self.assertIn(("rich-a", "F1"), pids)
+        self.assertIn(("rich-b", "xml-t1"), pids)
+
+    def test_material_index_standalone_jats_xml_and_markdown(self):
+        sub_dir = self.root / "xml_md_case"
+        sub_dir.mkdir(parents=True, exist_ok=True)
+        (sub_dir / "article1.xml").write_text(
+            '<article><front><article-meta><article-id pub-id-type="doi">10.0000/xml1</article-id>'
+            '<article-title>XML Article</article-title></article-meta></front>'
+            '<body><sec><title>Methods</title><p id="xp1">Method Zeta evaluates spectra.</p></sec></body></article>',
+            encoding="utf-8",
+        )
+        papers_dir = sub_dir / "papers"
+        papers_dir.mkdir(parents=True, exist_ok=True)
+        (papers_dir / "article2.md").write_text(
+            "# Markdown Study\n\n## Results\n\nMethod Zeta improves accuracy to 91%.\n",
+            encoding="utf-8",
+        )
+        idx = material_index.build_index(sub_dir, None)
+        self.assertEqual([], idx["errors"])
+        self.assertEqual(2, len(idx["sources"]))
+        fmts = {s["format"] for s in idx["sources"]}
+        self.assertEqual({"jats_xml", "markdown"}, fmts)
+
+    def test_material_index_missing_manifest_file_and_corrupt_pdf_graceful_degradation(self):
+        sub_dir = self.root / "degraded_case"
+        self.write_json(
+            sub_dir / "corpus-manifest.json",
+            {
+                "papers": [
+                    {"source_id": "ok-a", "doi": "10.0000/ok-a", "title": "Valid A", "material_path": "primary-material.json"},
+                    {"source_id": "missing-b", "doi": "10.0000/miss-b", "title": "Missing B", "material_path": "absent.json"},
+                ]
+            },
+        )
+        self.write_json(
+            sub_dir / "primary-material.json",
+            {
+                "source_id": "ok-a",
+                "doi": "10.0000/ok-a",
+                "title": "Valid A",
+                "paragraphs": [{"paragraph_id": "p1", "section": "Methods", "text": "Only valid source A is readable."}],
+            },
+        )
+        (sub_dir / "broken.pdf").write_bytes(b"NOT A REAL PDF FILE")
+        idx = material_index.build_index(sub_dir, None)
+        self.assertEqual([], idx["errors"])
+        self.assertEqual(["ok-a"], [s["source_id"] for s in idx["sources"]])
+        self.assertEqual(1, len(idx["missing_materials"]))
+        self.assertEqual("missing-b", idx["missing_materials"][0]["source_id"])
+        self.assertEqual(1, len(idx["parse_failures"]))
+        self.assertEqual("pdf", idx["parse_failures"][0]["format"])
+
+    def test_prepare_fragment_hydrates_metadata_and_snaps_unicode_punctuation(self):
+        sub_dir = self.root / "prep_case"
+        self.write_json(
+            sub_dir / "primary-material.json",
+            {
+                "source_id": "doc-1",
+                "doi": "10.0000/doc-1",
+                "title": "Unicode Punctuation Study",
+                "authors": ["Alice Wu"],
+                "paragraphs": [
+                    {
+                        "paragraph_id": "d1-p1",
+                        "section": "Results",
+                        "text": "The catalyst achieved 240 mV at 10 mA cm\u22122 with a \u201clow\u201d Tafel slope.",
+                    }
+                ],
+            },
+        )
+        idx = material_index.build_index(sub_dir, None)
+        draft = {
+            "case_id": "prep-demo",
+            "topic": "Unicode quote snapping",
+            "nodes": [
+                {
+                    "node_id": "n1",
+                    "type": "Material",
+                    "canonical_name": "catalyst",
+                    "scope": "concept",
+                    "evidence": [
+                        {
+                            "source_id": "doc-1",
+                            "paragraph_id": "d1-p1",
+                            "quote": 'The catalyst achieved 240 mV at 10 mA cm-2 with a "low" Tafel slope.',
+                        }
+                    ],
+                }
+            ],
+            "edges": [],
+        }
+        frag, report = prepare_fragment.prepare_fragment(draft, idx, source_ids=["doc-1"])
+        self.assertEqual("success", report["status"])
+        self.assertEqual(1, len(report["snapped_quotes"]))
+        self.assertEqual(idx["sources"][0]["sha256"], frag["sources"][0]["sha256"])
+        errors, _, _ = validate_graph.validate(frag, idx, None, None, "prep-demo", True)
+        self.assertEqual([], errors, msg=json.dumps(errors, ensure_ascii=False))
+
+    def test_suggest_alignments_multi_signal_and_homonym_alerts(self):
+        p = copy.deepcopy(self.primary)
+        s = copy.deepcopy(self.secondary)
+        a1 = ev("demo-a", "a-p1", "Alpha is a method for classifying spectra.")
+        b1 = ev("demo-b", "b-p1", "The Alpha method classifies spectra")
+        p["nodes"].extend([
+            node("p-co2", "Material", "CO_{2}", "concept", "demo-a", a1),
+            node("p-res", "Method", "ResNet-50", "concept", "demo-a", a1),
+            node("p-auth", "Researcher", "J. Zhang", "study_instance", "demo-a", a1),
+            node("p-sc", "Sample", "SC", "study_instance", "demo-a", a1),
+        ])
+        s["nodes"].extend([
+            node("s-co2", "Material", "CO₂", "concept", "demo-b", b1),
+            node("s-res", "Method", "ResNet50", "concept", "demo-b", b1),
+            node("s-auth", "Researcher", "Jian Zhang", "study_instance", "demo-b", b1),
+            node("s-sc", "Method", "SC", "concept", "demo-b", b1),
+        ])
+        hints = {
+            "abbreviations": [],
+            "homonym_alerts": [
+                {"abbreviation": "SC", "expansions_by_source": {"demo-a": ["single crystal"], "demo-b": ["spin coating"]}}
+            ],
+        }
+        cand = suggest_alignments.suggest(p, s, hints=hints)
+        pairs = {(c["primary_node_id"], c["secondary_node_id"]): c for c in cand["candidates"]}
+        self.assertIn(("p-co2", "s-co2"), pairs)
+        self.assertIn(("p-res", "s-res"), pairs)
+        self.assertIn(("p-auth", "s-auth"), pairs)
+        self.assertTrue(pairs[("p-auth", "s-auth")]["homonym_risk"])
+        self.assertIn(("p-sc", "s-sc"), pairs)
+        self.assertTrue(pairs[("p-sc", "s-sc")]["homonym_risk"])
+        self.assertTrue(any("corpus_homonym_collision_detected" in r for r in pairs[("p-sc", "s-sc")]["match_reasons"]))
+        tpl = suggest_alignments.build_decisions_template(cand)
+        self.assertTrue(all(d["decision"] == "REVIEW_REQUIRED" for d in tpl["decisions"]))
+        self.assertTrue(all(len(d["evidence"]) == 2 for d in tpl["decisions"]))
+
+    def test_merge_rejects_unreviewed_placeholder_decision(self):
+        unreviewed = {
+            "decisions": [
+                {
+                    "primary_node_id": "p-alpha",
+                    "secondary_node_id": "s-alpha",
+                    "decision": "REVIEW_REQUIRED",
+                    "rationale": "",
+                    "evidence": [
+                        ev("demo-a", "a-p1", "Alpha is a method for classifying spectra."),
+                        ev("demo-b", "b-p1", "The Alpha method classifies spectra"),
+                    ],
+                }
+            ]
+        }
+        with self.assertRaisesRegex(ValueError, "REVIEW_REQUIRED"):
+            merge_graphs.merge_graphs(self.primary, self.secondary, unreviewed)
+
+    def test_three_paper_incremental_merge_preserves_all_existing_ids(self):
+        g12 = self.merged()
+        third_source = {
+            "source_id": "demo-c",
+            "doi": "10.0000/synthetic-c",
+            "title": "Synthetic paper C",
+            "authors": ["Example Author C"],
+            "material_path": str(self.input_dir / "third.json"),
+            "sha256": None,
+            "paragraph_count": 1,
+        }
+        c1 = ev("demo-c", "c-p1", "Alpha also analyzes infrared spectra.")
+        third = self.empty_graph(third_source)
+        third["nodes"] = [
+            node("t-alpha", "Method", "Alpha", "concept", "demo-c", c1),
+            node("t-ir", "Task", "Infrared spectra", "concept", "demo-c", c1),
+        ]
+        third["edges"] = [edge("t-e1", "t-alpha", "applied_to", "t-ir", "demo-c", c1)]
+        dec3 = {
+            "decisions": [
+                {
+                    "primary_node_id": "p-alpha",
+                    "secondary_node_id": "t-alpha",
+                    "decision": "merged",
+                    "rationale": "Same Alpha method across third paper.",
+                    "evidence": [ev("demo-a", "a-p1", "Alpha is a method for classifying spectra."), c1],
+                }
+            ]
+        }
+        g123 = merge_graphs.merge_graphs(g12, third, dec3)
+        self.assertEqual(3, len(g123["sources"]))
+        self.assertEqual(2, len(g123["metadata"]["incremental_updates"]))
+        self.assertEqual(0, g123["metadata"]["incremental_update"]["primary_node_ids_renumbered"])
+        alpha = next(n for n in g123["nodes"] if n["node_id"] == "p-alpha")
+        self.assertEqual(["demo-a", "demo-b", "demo-c"], alpha["source_ids"])
+
+    def test_audit_graph_detects_opposing_predicates_numeric_discrepancies_and_hallucinations(self):
+        graph = self.merged()
+        # Add opposing predicates between p-alpha and p-task across demo-a and demo-b
+        graph["edges"].append(
+            edge("e-inc", "p-alpha", "increases", "p-task", "demo-a", ev("demo-a", "a-p1", "Alpha is a method for classifying spectra."))
+        )
+        graph["edges"].append(
+            edge("e-dec", "p-alpha", "decreases", "p-task", "demo-b", ev("demo-b", "b-p1", "The Alpha method classifies spectra"))
+        )
+        # Add cross-paper attribute discrepancy on p-alpha
+        graph["nodes"][0]["attributes"] = [
+            {"name": "score", "value": 92, "unit": "%", "source_id": "demo-a", "conditions": "T=25C", "evidence": [ev("demo-a", "a-p1", "Alpha is a method for classifying spectra.")]},
+            {"name": "score", "value": 78, "unit": "%", "source_id": "demo-b", "conditions": "T=25C", "evidence": [ev("demo-b", "b-p1", "The Alpha method classifies spectra")]},
+        ]
+        # Add hallucinated ungrounded node
+        graph["nodes"].append(
+            node("p-halluc", "Method", "Quantum Transformer", "concept", "demo-a", ev("demo-a", "a-p1", "Alpha is a method for classifying spectra."))
+        )
+        report = audit_graph.audit_graph(graph)
+        self.assertGreaterEqual(report["summary"]["opposing_relation_alerts"], 1)
+        self.assertGreaterEqual(report["summary"]["attribute_discrepancies"], 1)
+        self.assertGreaterEqual(report["summary"]["ungrounded_nodes"], 1)
+        self.assertIn("p-halluc", {n["node_id"] for n in report["ungrounded_nodes"]})
+
+    def test_validate_graph_checks_hypothesis_strength_grounding_and_citation_warnings(self):
+        graph = copy.deepcopy(self.primary)
+        # Bad hypothesis strength
+        bad_hyp = edge("p-hyp", "p-alpha", "causes", "p-task", "demo-a", ev("demo-a", "a-p1", "Alpha is a method for classifying spectra."))
+        bad_hyp["claim_type"] = "author_hypothesis"
+        bad_hyp["evidence_strength"] = "direct"
+        graph["edges"].append(bad_hyp)
+        # Ungrounded node
+        graph["nodes"].append(
+            node("p-extra", "Concept", "Unmentioned Phenomenon", "concept", "demo-a", ev("demo-a", "a-p1", "Alpha is a method for classifying spectra."))
+        )
+        errors, warnings, _ = validate_graph.validate(graph, self.index, None, None, "synthetic-demo", True)
+        self.assertIn("hypothesis_strength", {e["code"] for e in errors})
+        self.assertIn("entity_not_grounded_in_quote", {w["code"] for w in warnings})
+
+    def test_query_subgraph_and_conflicts_and_uncertainties_types(self):
+        graph = self.merged()
+        nodes = {n["node_id"]: n for n in graph["nodes"]}
+        edges = {e["edge_id"]: e for e in graph["edges"]}
+        sg = query_graph.execute_query(
+            {"query_id": "qsg", "type": "subgraph", "node": "p-alpha", "max_depth": 1},
+            nodes, edges, graph["alignments"], graph["conflicts"], graph["uncertainties"],
+        )
+        self.assertEqual("answered", sg["status"])
+        self.assertGreaterEqual(sg["subgraph"]["edge_count"], 3)
+        self.assertTrue(sg["answer_summary"])
+        cu = query_graph.execute_query(
+            {"query_id": "qcu", "type": "conflicts_and_uncertainties"},
+            nodes, edges, graph["alignments"], graph["conflicts"], graph["uncertainties"],
+        )
+        self.assertEqual("answered", cu["status"])
+        self.assertTrue(any(m["record_type"] == "conflict" for m in cu["matches"]))
+
+    def test_assemble_result_respects_custom_contract_and_additional_properties_false(self):
+        graph = self.merged()
+        payload = self.executed_queries(graph)
+        out_dir = self.root / "asm_out"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        self.write_json(out_dir / "knowledge-graph.json", graph)
+        self.write_json(out_dir / "query-results.json", payload)
+        validation = {
+            "valid": True,
+            "mode": "complete",
+            "graph_sha256": query_graph.graph_hash(graph),
+            "query_results_sha256": query_graph.graph_hash(payload),
+        }
+        self.write_json(out_dir / "validation.json", validation)
+        case = {
+            "case_id": "synthetic-demo",
+            "output_contract": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["case_id", "run_status", "summary", "knowledge_graph", "query_results", "artifacts"],
+                "properties": {
+                    "case_id": {"type": "string"},
+                    "run_status": {"type": "string", "enum": ["success", "partial"]},
+                    "summary": {"type": "string"},
+                    "knowledge_graph": {"type": "object"},
+                    "query_results": {"type": "array"},
+                    "artifacts": {"type": "array"},
+                },
+            },
+        }
+        assembled = assemble_result.assemble_result(
+            case, graph, payload, validation, out_dir, draft={"summary": "Custom synthesized answer."}
+        )
+        self.assertEqual(
+            {"case_id", "run_status", "summary", "knowledge_graph", "query_results", "artifacts"},
+            set(assembled.keys()),
+        )
+        errors, _, _ = validate_result.validate_result(case, assembled, graph, payload, validation, out_dir)
+        self.assertEqual([], errors, msg=json.dumps(errors, ensure_ascii=False))
+
+    def test_validate_result_allows_single_source_success_and_blocks_success_on_missing_material(self):
+        single = copy.deepcopy(self.primary)
+        plan3 = {
+            "queries": [
+                {"query_id": "q1", "type": "find_entity", "name": "Alpha"},
+                {"query_id": "q2", "type": "neighbors", "node": "p-alpha"},
+                {"query_id": "q3", "type": "relation", "predicate": "uses"},
+            ]
+        }
+        nodes = {n["node_id"]: n for n in single["nodes"]}
+        edges = {e["edge_id"]: e for e in single["edges"]}
+        qres = [query_graph.execute_query(s, nodes, edges, []) for s in plan3["queries"]]
+        payload = {"case_id": single["case_id"], "graph_sha256": query_graph.graph_hash(single), "query_count": 3, "queries": qres, "invalid_query_count": 0}
+        validation = {"valid": True, "graph_sha256": query_graph.graph_hash(single), "query_results_sha256": query_graph.graph_hash(payload)}
+        case = {"case_id": "synthetic-demo"}
+        result = assemble_result.assemble_result(case, single, payload, validation, self.root)
+        errors, _, _ = validate_result.validate_result(case, result, single, payload, validation, self.root)
+        self.assertEqual([], errors, msg=json.dumps(errors, ensure_ascii=False))
+        # Now add missing_material uncertainty and verify success is rejected
+        single["uncertainties"].append(
+            {"uncertainty_id": "u-miss", "kind": "missing_material", "description": "Second paper absent", "source_ids": [], "paragraph_ids": [], "related_node_ids": [], "related_edge_ids": [], "evidence": []}
+        )
+        payload["graph_sha256"] = query_graph.graph_hash(single)
+        validation["graph_sha256"] = query_graph.graph_hash(single)
+        validation["query_results_sha256"] = query_graph.graph_hash(payload)
+        result["graph"] = single
+        result["status"] = "success"
+        errors, _, _ = validate_result.validate_result(case, result, single, payload, validation, self.root)
+        self.assertIn("success_despite_material_failure", {e["code"] for e in errors})
+
+    def test_export_svg_contains_legend_and_cross_paper_gold_ring(self):
+        graph = self.merged()
+        positions, edges, width, height = export_graph.layout(graph)
+        svg_text = export_graph.svg(graph, positions, edges, width, height)
+        self.assertIn("Gold ring = cross-paper merged", svg_text)
+        self.assertIn('stroke="#f39c12"', svg_text)
+        md_text = export_graph.markdown(graph)
+        self.assertIn("```mermaid", md_text)
+        self.assertIn("## Overview", md_text)
+
+    def test_synthetic_3paper_demo_script_runs_cleanly(self):
+        demo_script = SKILL_ROOT / "examples" / "synthetic-electrocatalysis-demo" / "run_demo.py"
+        proc = subprocess.run([sys.executable, "-B", str(demo_script)], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(0, proc.returncode, msg=proc.stdout + proc.stderr)
+        self.assertIn("completed successfully", proc.stdout)
 
 
 if __name__ == "__main__":

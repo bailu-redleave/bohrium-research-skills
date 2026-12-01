@@ -1,0 +1,36 @@
+{
+  "source_id": "demo-oer-1",
+  "doi": "10.0000/demo-oer-1",
+  "title": "Synthetic Study 1: NiFe-LDH Single Crystals for Oxygen Evolution Reaction",
+  "authors": ["Lin Wei", "Alex Chen"],
+  "abstract": "We synthesize NiFe-LDH single crystal (SC) electrocatalysts for the oxygen evolution reaction (OER) and achieve an overpotential of 240 mV at 10 mA cm-2 in 1 M KOH at 25 °C.",
+  "paragraphs": [
+    {
+      "paragraph_id": "oer1-p1",
+      "section": "Introduction",
+      "text": "Previous work by Gomez et al. [5] reported that RuO2 exhibits an overpotential of 290 mV for OER in 1 M KOH."
+    },
+    {
+      "paragraph_id": "oer1-p2",
+      "section": "Results",
+      "text": "NiFe-LDH single crystal (SC) outperforms RuO2 in oxygen evolution reaction (OER), lowering the overpotential to 240 mV at 10 mA cm-2 in 1 M KOH at 25 °C."
+    },
+    {
+      "paragraph_id": "oer1-p3",
+      "section": "Discussion",
+      "text": "We hypothesize that iron edge sites may increase OER turnover frequency under alkaline operation."
+    }
+  ],
+  "tables": [
+    {
+      "table_id": "oer1-t1",
+      "section": "Results",
+      "caption": "Table 1. Synthetic alkaline OER metrics at 25 °C in 1 M KOH.",
+      "headers": ["Catalyst", "Overpotential (mV)", "Tafel slope (mV dec-1)"],
+      "rows": [
+        ["NiFe-LDH SC", "240", "38"],
+        ["RuO2", "290", "62"]
+      ]
+    }
+  ]
+}

@@ -7,6 +7,8 @@ import json
 import sys
 from pathlib import Path
 
+sys.dont_write_bytecode = True
+
 DEFAULT_FIELDS = {
     "case_id": {"type": "string"},
     "status": {"type": "string"},
@@ -75,21 +77,30 @@ def contract_fields(contract):
     if isinstance(contract.get("fields"), list):
         return contract_fields(contract["fields"])
     if isinstance(contract.get("fields"), dict):
-        return {
-            name: normalize_field_spec(spec) for name, spec in contract["fields"].items()
-        }
+        return {name: normalize_field_spec(spec) for name, spec in contract["fields"].items()}
     if isinstance(contract.get("types"), dict):
         fields = {name: normalize_field_spec(spec) for name, spec in contract["types"].items()}
         for name in (contract.get("required") or contract.get("required_fields") or []):
             fields.setdefault(name, {})
         return fields
     fields = {
-        name: normalize_field_spec(spec) for name, spec in contract.items()
+        name: normalize_field_spec(spec)
+        for name, spec in contract.items()
         if name not in CONTRACT_METADATA
     }
     for name in (contract.get("required") or contract.get("required_fields") or []):
         fields.setdefault(name, {})
     return fields
+
+
+def _contract_meta(contract):
+    if not isinstance(contract, dict):
+        return None, True
+    if isinstance(contract.get("schema"), dict):
+        return _contract_meta(contract["schema"])
+    req = contract.get("required") or contract.get("required_fields")
+    addl = contract.get("additionalProperties", True)
+    return (set(req) if isinstance(req, list) else None), (addl is not False)
 
 
 def type_matches(value, expected):
@@ -152,14 +163,20 @@ def validate_result(case, result, graph, query_payload, graph_validation, output
     def warning(code, message):
         warnings.append({"code": code, "message": message})
 
+    raw_contract = case.get("output_contract") if isinstance(case, dict) else None
+    explicit_required, addl_allowed = _contract_meta(raw_contract)
     try:
-        fields = contract_fields(case.get("output_contract"))
+        fields = contract_fields(raw_contract)
     except Exception as exc:
         fields = {}
         error("contract_parse", str(exc))
+
     for name, spec in fields.items():
         if name not in result:
-            error("contract_field", f"Missing original output_contract field: {name}")
+            if explicit_required is not None and name not in explicit_required:
+                warning("contract_optional_field", f"Optional output_contract field absent: {name}")
+            else:
+                error("contract_field", f"Missing original output_contract field: {name}")
             continue
         value = result[name]
         expected_type = spec.get("type")
@@ -169,10 +186,18 @@ def validate_result(case, result, graph, query_payload, graph_validation, output
             error("contract_enum", f"Field {name} value {value!r} is outside {spec['enum']}")
         if "required" in spec and spec["required"] and value is None:
             error("contract_required", f"Field {name} cannot be null")
-    expected_case = case.get("case_id", case.get("id"))
-    if expected_case is not None and (type(result.get("case_id")) is not type(expected_case) or result.get("case_id") != expected_case):
-        error("case_id", f"result.case_id must equal {expected_case!r}")
-    if graph.get("case_id") != result.get("case_id"):
+
+    if not addl_allowed:
+        allowed_keys = set(fields.keys()) | {"case_id"}
+        extra_keys = sorted(set(result.keys()) - allowed_keys)
+        if extra_keys:
+            error("contract_additional_properties", f"Undeclared keys present despite additionalProperties=false: {extra_keys}")
+
+    expected_case = case.get("case_id", case.get("id")) if isinstance(case, dict) else None
+    if expected_case is not None and ("case_id" in result or addl_allowed):
+        if type(result.get("case_id")) is not type(expected_case) or result.get("case_id") != expected_case:
+            error("case_id", f"result.case_id must equal {expected_case!r}")
+    if "case_id" in result and graph.get("case_id") != result.get("case_id") and str(graph.get("case_id")) != str(result.get("case_id")):
         error("graph_case_id", "Embedded/file graph case_id differs from result.case_id")
 
     fingerprint = graph_hash(graph)
@@ -220,7 +245,7 @@ def validate_result(case, result, graph, query_payload, graph_validation, output
             resolved = candidate.resolve()
             resolved.relative_to(output_dir)
         except Exception:
-            error("artifact_scope", f"Artifact is outside /app/output: {raw_path}")
+            error("artifact_scope", f"Artifact is outside output_dir: {raw_path}")
             continue
         if not resolved.is_file():
             error("artifact_missing", f"Declared artifact does not exist: {raw_path}")
@@ -230,23 +255,27 @@ def validate_result(case, result, graph, query_payload, graph_validation, output
         warning("artifact_list", "No artifacts were declared in result.json")
 
     status = result.get("status", result.get("run_status"))
+    source_count = len(graph.get("sources") or [])
     if status == "success":
         if not actual_queries or not graph.get("nodes"):
             error("success_completeness", "Success requires a nonempty graph and executed queries")
-        if not any(
-            item.get("type") == "compare" and item.get("status") == "answered"
+        if source_count > 1 and not any(
+            item.get("type") == "compare"
+            and item.get("status") == "answered"
             and (item.get("comparison") or {}).get("comparison_status") == "cross_source"
             for item in actual_queries
         ):
-            error("success_cross_source", "Success requires an executed cross-source compare query")
+            error("success_cross_source", "Success on a multi-source graph requires an executed cross-source compare query")
+        if any(u.get("kind") in ("missing_material", "parse_failure") for u in graph.get("uncertainties", [])):
+            error("success_despite_material_failure", "Status cannot be 'success' when missing_material or parse_failure uncertainties exist; use 'partial'")
     elif status in ("partial", "failed", "unable_to_judge"):
         uncertainty = result.get("uncertainties") or result.get("limitations") or result.get("error")
         if not uncertainty:
             error("partial_explanation", f"Status {status} requires uncertainties, limitations or error details")
     elif status is not None and "status" in fields:
-        # The enum check above handles contracts with explicit allowed values.
         if "enum" not in fields["status"]:
             warning("status_value", f"Unrecognized status {status!r}; verify the task contract")
+
     checks.append(
         {
             "contract_fields": len(fields),
@@ -270,7 +299,7 @@ def main():
     parser.add_argument("--output", default="/app/output/result-validation.json")
     args = parser.parse_args()
     inputs = (args.case, args.result, args.graph, args.query_results, args.graph_validation)
-    if Path(args.output).resolve() in {Path(path).resolve() for path in inputs}:
+    if Path(args.output).resolve() in {Path(path).resolve() for path in inputs if path}:
         parser.error("--output must be distinct from result, graph and validation inputs")
     graph = None
     try:
