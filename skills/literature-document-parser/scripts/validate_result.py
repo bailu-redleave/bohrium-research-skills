@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Initialize early result.json checkpoints and validate parsed PDF deliveries.
 
-Standard library only. Supports:
+Standard library only (optional PyMuPDF page-count peek during init). Supports:
   - init: inventory PDFs in --input with SHA-256 and write a non-overwriting early partial result.json.
   - check: validate strict JSON, case_id, original output_contract fields (--harness-contract),
-           artifact path containment/existence, and physical PDF page bounds against document.json.
+           artifact path containment/existence, multi-PDF source SHA-256, physical PDF page bounds,
+           and cited block_id / line_id / table_id anchor existence.
 """
 
 from __future__ import annotations
@@ -14,16 +15,25 @@ import hashlib
 import json
 import math
 import os
-from pathlib import Path
 import sys
+sys.dont_write_bytecode = True
+from pathlib import Path
 from typing import Any
-
 
 PATH_KEYS = {
     "path", "file", "file_path", "artifact_path", "document_path",
     "output_path", "report_path", "parsed_path", "markdown_path", "main_artifact", "preview",
 }
 PAGE_KEYS = {"pdf_page", "page", "page_number"}
+PAGE_LIST_KEYS = {"pages", "pdf_pages", "page_numbers"}
+BLOCK_ID_KEYS = {"block_id"}
+BLOCK_ID_LIST_KEYS = {"block_ids"}
+LINE_ID_KEYS = {"line_id", "source_line_id"}
+LINE_ID_LIST_KEYS = {"line_ids", "source_line_ids"}
+TABLE_ID_KEYS = {"table_id"}
+TABLE_ID_LIST_KEYS = {"table_ids"}
+FORMULA_ID_KEYS = {"formula_id"}
+FORMULA_ID_LIST_KEYS = {"formula_ids"}
 
 
 def sha256_file(path: Path) -> str:
@@ -59,7 +69,7 @@ def read_strict_json(path: Path) -> Any:
 def write_json_atomic(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
     os.replace(str(tmp), str(path))
 
 
@@ -97,10 +107,17 @@ def extract_schema(contract: Any) -> dict[str, Any]:
 
 
 def placeholder_for_prop(key: str, prop: Any) -> Any:
+    """Choose a safe non-success initial placeholder respecting declared types and enums."""
     if key == "status":
         enum = prop.get("enum") if isinstance(prop, dict) else None
         if isinstance(enum, list) and enum:
-            return next((v for v in ("partial", "in_progress", "pending") if v in enum), None)
+            for cand in ("partial", "in_progress", "pending", "incomplete", "unreadable", "failed", "blocked", "error"):
+                if cand in enum:
+                    return cand
+            non_success = [v for v in enum if str(v).lower() not in ("success", "completed", "ok", "passed", "done")]
+            if non_success:
+                return non_success[0]
+            return enum[0]
         return "partial"
     if not isinstance(prop, dict):
         return None
@@ -113,10 +130,30 @@ def placeholder_for_prop(key: str, prop: Any) -> Any:
     if "object" in types:
         return {}
     if "string" in types:
-        if isinstance(prop.get("enum"), list) and prop["enum"]:
-            return None
+        enum = prop.get("enum")
+        if isinstance(enum, list) and enum:
+            non_success = [v for v in enum if str(v).lower() not in ("success", "completed", "ok", "passed")]
+            return non_success[0] if non_success else enum[0]
         return ""
+    if "boolean" in types:
+        return False
+    if "integer" in types or "number" in types:
+        return 0
     return None
+
+
+def _peek_pdf_pages(pdf_path: Path) -> int | None:
+    try:
+        import contextlib
+        with contextlib.redirect_stdout(sys.stderr):
+            try:
+                import pymupdf  # type: ignore
+            except ImportError:
+                import fitz as pymupdf  # type: ignore
+            with pymupdf.open(str(pdf_path)) as d:
+                return int(d.page_count)
+    except Exception:
+        return None
 
 
 def cmd_init(args: argparse.Namespace) -> int:
@@ -132,12 +169,16 @@ def cmd_init(args: argparse.Namespace) -> int:
     if input_dir.is_dir():
         for p in sorted(input_dir.rglob("*")):
             if p.suffix.lower() == ".pdf" and p.is_file() and not p.is_symlink():
-                pdfs.append({
+                rec: dict[str, Any] = {
                     "path": str(p),
                     "relative_path": p.relative_to(input_dir).as_posix(),
                     "size_bytes": p.stat().st_size,
                     "sha256": sha256_file(p),
-                })
+                }
+                pc = _peek_pdf_pages(p)
+                if pc is not None:
+                    rec["page_count"] = pc
+                pdfs.append(rec)
 
     schema = extract_schema(case.get("output_contract"))
     result: dict[str, Any] = {}
@@ -148,11 +189,11 @@ def cmd_init(args: argparse.Namespace) -> int:
             result[key] = placeholder_for_prop(key, prop)
     for req in schema.get("required", []):
         if req not in result:
-            result[req] = "partial" if req == "status" else None
+            result[req] = placeholder_for_prop(req, schema.get("properties", {}).get(req))
     if schema.get("additionalProperties") is not False:
         result.setdefault("status", "partial")
         result.setdefault("sources", [{"file_name": Path(x["path"]).name, "sha256": x["sha256"]} for x in pdfs])
-        result.setdefault("uncertainty", ["Initial checkpoint created before PDF parsing and visual review."])
+        result.setdefault("uncertainty", [{"item": "initial_checkpoint", "reason": "PDF parsing not yet completed", "pages": [], "effect": "Pending full extraction"}])
 
     result_path = output_dir / "result.json"
     if result_path.exists():
@@ -166,14 +207,105 @@ def cmd_init(args: argparse.Namespace) -> int:
         "pdf_count": len(pdfs),
         "pdfs": pdfs,
         "contract_fields": list(schema.get("properties", {}).keys()),
+        "additional_properties_allowed": schema.get("additionalProperties", True) is not False,
         "result_checkpoint": checkpoint,
     }
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0
 
 
-def walk_check(value: Any, output_dir: Path, valid_pages: set[int] | None, errors: list[str], checked_paths: list[str], checked_pages: list[int], prefix: str = "$") -> None:
+def _load_document_index(doc_paths: list[Path]) -> dict[str, Any]:
+    valid_pages: set[int] = set()
+    valid_blocks: set[str] = set()
+    valid_lines: set[str] = set()
+    valid_tables: set[str] = set()
+    valid_formulas: set[str] = set()
+    doc_hashes: dict[str, str] = {}
+    pages_by_doc: dict[str, set[int]] = {}
+
+    for dp in doc_paths:
+        doc = read_strict_json(dp)
+        if not isinstance(doc, dict) or not isinstance(doc.get("pages"), list) or not doc["pages"]:
+            raise ValueError(f"--document {dp} must contain a nonempty parsed page list")
+        pages = [p.get("page") for p in doc["pages"] if isinstance(p, dict)]
+        if len(pages) != len(doc["pages"]) or any(type(p) is not int or p < 1 for p in pages) or len(set(pages)) != len(pages):
+            raise ValueError(f"parsed page IDs in {dp} must be distinct positive integers")
+        src = doc.get("source") or {}
+        sha = src.get("sha256")
+        fname = src.get("file_name") or dp.parent.name
+        if isinstance(sha, str):
+            doc_hashes[fname] = sha
+            pages_by_doc[sha] = set(pages)
+        pages_by_doc[fname] = set(pages)
+        valid_pages.update(pages)
+        for tid in doc.get("tables") or []:
+            if isinstance(tid, str):
+                valid_tables.add(tid)
+        for p in doc["pages"]:
+            for blk_list_key in ("blocks", "original_text_blocks_preserved"):
+                for blk in p.get(blk_list_key) or []:
+                    if isinstance(blk, dict) and isinstance(blk.get("id"), str):
+                        valid_blocks.add(blk["id"])
+                        for ln in blk.get("lines") or []:
+                            if isinstance(ln, dict) and isinstance(ln.get("id"), str):
+                                valid_lines.add(ln["id"])
+        # Also read sibling tables.json if present for logical table IDs
+        sib_tables = dp.parent / "tables.json"
+        if sib_tables.exists():
+            try:
+                tlist = read_strict_json(sib_tables)
+                if isinstance(tlist, list):
+                    for t in tlist:
+                        if isinstance(t, dict) and isinstance(t.get("id"), str):
+                            valid_tables.add(t["id"])
+            except Exception:
+                pass
+        for lt in doc.get("logical_tables") or []:
+            if isinstance(lt, dict) and isinstance(lt.get("logical_id"), str):
+                valid_tables.add(lt["logical_id"])
+        sib_formulas = dp.parent / "formulas.json"
+        if sib_formulas.exists():
+            try:
+                flist = read_strict_json(sib_formulas)
+                if isinstance(flist, list):
+                    for fm in flist:
+                        if isinstance(fm, dict) and isinstance(fm.get("id"), str):
+                            valid_formulas.add(fm["id"])
+            except Exception:
+                pass
+
+    return {
+        "valid_pages": valid_pages,
+        "valid_blocks": valid_blocks,
+        "valid_lines": valid_lines,
+        "valid_tables": valid_tables,
+        "valid_formulas": valid_formulas,
+        "doc_hashes": doc_hashes,
+        "pages_by_doc": pages_by_doc,
+    }
+
+
+def walk_check(
+    value: Any,
+    output_dir: Path,
+    index: dict[str, Any] | None,
+    errors: list[str],
+    warnings: list[str],
+    checked_paths: list[str],
+    checked_pages: list[int],
+    checked_anchors: list[str],
+    prefix: str = "$",
+) -> None:
     if isinstance(value, dict):
+        # If this dict specifies a source pdf or sha256, scope page checks to that specific document!
+        scoped_pages = index["valid_pages"] if index else None
+        if index:
+            for sk in ("sha256", "source_sha256", "pdf", "file_name", "source_file"):
+                sv = value.get(sk)
+                if isinstance(sv, str) and sv in index["pages_by_doc"]:
+                    scoped_pages = index["pages_by_doc"][sv]
+                    break
+
         for k, v in value.items():
             loc = f"{prefix}.{k}"
             if k in PATH_KEYS and isinstance(v, str) and v.strip():
@@ -195,13 +327,63 @@ def walk_check(value: Any, output_dir: Path, valid_pages: set[int] | None, error
                 checked_pages.append(v)
                 if v < 1:
                     errors.append(f"{loc}: PDF physical page must be >= 1, got {v}")
-                elif valid_pages is not None and v not in valid_pages:
-                    errors.append(f"{loc}: PDF page {v} is outside parsed document pages {sorted(valid_pages)[:10]}")
+                elif scoped_pages is not None and v not in scoped_pages:
+                    errors.append(f"{loc}: PDF page {v} is outside parsed document pages {sorted(scoped_pages)[:10]}")
+            elif k in PAGE_LIST_KEYS and isinstance(v, list):
+                for idx_p, p_item in enumerate(v):
+                    if type(p_item) is not int:
+                        errors.append(f"{loc}[{idx_p}]: PDF physical page must be an integer")
+                        continue
+                    checked_pages.append(p_item)
+                    if p_item < 1:
+                        errors.append(f"{loc}[{idx_p}]: PDF physical page must be >= 1, got {p_item}")
+                    elif scoped_pages is not None and p_item not in scoped_pages:
+                        errors.append(f"{loc}[{idx_p}]: PDF page {p_item} is outside parsed document pages {sorted(scoped_pages)[:10]}")
+            elif index and k in BLOCK_ID_KEYS and isinstance(v, str) and v.strip() and index["valid_blocks"]:
+                checked_anchors.append(v.strip())
+                if v.strip() not in index["valid_blocks"]:
+                    warnings.append(f"{loc}: cited block_id '{v}' was not found in parsed document.json")
+            elif index and k in LINE_ID_KEYS and isinstance(v, str) and v.strip() and index["valid_lines"]:
+                checked_anchors.append(v.strip())
+                if v.strip() not in index["valid_lines"]:
+                    warnings.append(f"{loc}: cited line_id '{v}' was not found in parsed document.json")
+            elif index and k in TABLE_ID_KEYS and isinstance(v, str) and v.strip() and index["valid_tables"]:
+                checked_anchors.append(v.strip())
+                if v.strip() not in index["valid_tables"]:
+                    warnings.append(f"{loc}: cited table_id '{v}' was not found in parsed tables")
+            elif index and k in FORMULA_ID_KEYS and isinstance(v, str) and v.strip() and index.get("valid_formulas"):
+                checked_anchors.append(v.strip())
+                if v.strip() not in index["valid_formulas"]:
+                    warnings.append(f"{loc}: cited formula_id '{v}' was not found in parsed formulas")
+            elif index and k in BLOCK_ID_LIST_KEYS and isinstance(v, list) and index["valid_blocks"]:
+                for idx_a, aid in enumerate(v):
+                    if isinstance(aid, str) and aid.strip():
+                        checked_anchors.append(aid.strip())
+                        if aid.strip() not in index["valid_blocks"]:
+                            warnings.append(f"{loc}[{idx_a}]: cited block_id '{aid}' was not found in parsed document.json")
+            elif index and k in LINE_ID_LIST_KEYS and isinstance(v, list) and index["valid_lines"]:
+                for idx_a, aid in enumerate(v):
+                    if isinstance(aid, str) and aid.strip():
+                        checked_anchors.append(aid.strip())
+                        if aid.strip() not in index["valid_lines"]:
+                            warnings.append(f"{loc}[{idx_a}]: cited line_id '{aid}' was not found in parsed document.json")
+            elif index and k in TABLE_ID_LIST_KEYS and isinstance(v, list) and index["valid_tables"]:
+                for idx_a, aid in enumerate(v):
+                    if isinstance(aid, str) and aid.strip():
+                        checked_anchors.append(aid.strip())
+                        if aid.strip() not in index["valid_tables"]:
+                            warnings.append(f"{loc}[{idx_a}]: cited table_id '{aid}' was not found in parsed tables")
+            elif index and k in FORMULA_ID_LIST_KEYS and isinstance(v, list) and index.get("valid_formulas"):
+                for idx_a, aid in enumerate(v):
+                    if isinstance(aid, str) and aid.strip():
+                        checked_anchors.append(aid.strip())
+                        if aid.strip() not in index["valid_formulas"]:
+                            warnings.append(f"{loc}[{idx_a}]: cited formula_id '{aid}' was not found in parsed formulas")
             else:
-                walk_check(v, output_dir, valid_pages, errors, checked_paths, checked_pages, loc)
+                walk_check(v, output_dir, index, errors, warnings, checked_paths, checked_pages, checked_anchors, loc)
     elif isinstance(value, list):
         for idx, item in enumerate(value):
-            walk_check(item, output_dir, valid_pages, errors, checked_paths, checked_pages, f"{prefix}[{idx}]")
+            walk_check(item, output_dir, index, errors, warnings, checked_paths, checked_pages, checked_anchors, f"{prefix}[{idx}]")
 
 
 def cmd_check(args: argparse.Namespace) -> int:
@@ -233,42 +415,85 @@ def cmd_check(args: argparse.Namespace) -> int:
         if extra:
             errors.append(f"Unexpected fields forbidden by closed contract: {extra}")
 
-    valid_pages: set[int] | None = None
-    if args.document:
-        doc = read_strict_json(args.document)
-        if not isinstance(doc, dict) or not isinstance(doc.get("pages"), list) or not doc["pages"]:
-            raise ValueError("--document must contain a nonempty parsed page list")
-        pages = [p.get("page") for p in doc["pages"] if isinstance(p, dict)]
-        if len(pages) != len(doc["pages"]) or any(type(p) is not int or p < 1 for p in pages) or len(set(pages)) != len(pages):
-            raise ValueError("parsed page IDs must be distinct positive integers")
-        valid_pages = set(pages)
-        if args.source_pdf and doc.get("source", {}).get("sha256") != sha256_file(args.source_pdf):
-            errors.append("source PDF SHA-256 differs from the parsed document index")
+    # Validate declared top-level enum and JSON type constraints from output_contract
+    type_checks = {
+        "string": lambda x: isinstance(x, str),
+        "integer": lambda x: type(x) is int,
+        "number": lambda x: type(x) in (int, float),
+        "boolean": lambda x: type(x) is bool,
+        "array": lambda x: isinstance(x, list),
+        "object": lambda x: isinstance(x, dict),
+        "null": lambda x: x is None,
+    }
+    for prop_name, prop_def in schema.get("properties", {}).items():
+        if prop_name not in result or not isinstance(prop_def, dict):
+            continue
+        val = result[prop_name]
+        decl_type = prop_def.get("type")
+        allowed_types = decl_type if isinstance(decl_type, list) else ([decl_type] if isinstance(decl_type, str) else [])
+        if allowed_types:
+            known_types = [t for t in allowed_types if t in type_checks]
+            if known_types and not any(type_checks[t](val) for t in known_types):
+                errors.append(f"Field '{prop_name}' has invalid type {type(val).__name__}; expected {known_types}")
+        decl_enum = prop_def.get("enum")
+        if isinstance(decl_enum, list) and decl_enum:
+            if val is None and "null" in allowed_types:
+                pass
+            elif val not in decl_enum:
+                errors.append(f"Field '{prop_name}' value {val!r} is not in allowed enum {decl_enum}")
+
+    # Collect document.json path(s)
+    doc_paths: list[Path] = list(args.document or [])
+    if args.parsed_dir:
+        pdir = args.parsed_dir.expanduser().resolve()
+        if (pdir / "document.json").is_file():
+            doc_paths.append(pdir / "document.json")
+        else:
+            doc_paths.extend(sorted(pdir.rglob("document.json")))
+    doc_paths = list(dict.fromkeys(p.expanduser().resolve() for p in doc_paths))
+
+    index: dict[str, Any] | None = None
+    if doc_paths:
+        index = _load_document_index(doc_paths)
+        if args.source_pdf:
+            actual_pdf_hashes = {p.name: sha256_file(p) for p in args.source_pdf}
+            if len(args.source_pdf) == len(doc_paths) == 1:
+                doc_single = read_strict_json(doc_paths[0])
+                if doc_single.get("source", {}).get("sha256") != sha256_file(args.source_pdf[0]):
+                    errors.append("source PDF SHA-256 differs from the parsed document index")
+            else:
+                indexed_shas = set(index["doc_hashes"].values())
+                for pname, psha in actual_pdf_hashes.items():
+                    if psha not in indexed_shas:
+                        errors.append(f"source PDF '{pname}' SHA-256 differs from all provided parsed document indexes")
     elif args.source_pdf:
-        raise ValueError("--source-pdf needs --document")
+        raise ValueError("--source-pdf needs --document or --parsed-dir")
 
     checked_paths: list[str] = []
     checked_pages: list[int] = []
-    walk_check(result, output_dir, valid_pages, errors, checked_paths, checked_pages)
+    checked_anchors: list[str] = []
+    walk_check(result, output_dir, index, errors, warnings, checked_paths, checked_pages, checked_anchors)
 
-    if not checked_pages and valid_pages is not None:
+    if not checked_pages and index is not None:
         warnings.append("No integer pdf_page/page fields found in result.json; verify evidence page anchors manually.")
 
     report = {
-        "schema_version": "1.0",
+        "schema_version": "2.0",
         "valid": len(errors) == 0,
         "status": "passed" if not errors else "failed",
         "case_id": actual_id,
         "required_fields": required,
         "missing_fields": missing,
+        "checked_document_count": len(doc_paths),
         "checked_artifact_count": len(checked_paths),
         "checked_page_count": len(checked_pages),
+        "checked_anchor_count": len(checked_anchors),
         "errors": errors,
         "warnings": warnings,
     }
     if args.report:
         report_path = args.report.expanduser().resolve()
-        inputs = {p.resolve() for p in (args.case, args.result, args.document, args.source_pdf) if p is not None}
+        inputs = {p.resolve() for p in [args.case, args.result, *doc_paths, *(args.source_pdf or [])] if p is not None}
         if report_path in inputs:
             raise ValueError("--report must not overwrite an input")
         write_json_atomic(report_path, report)
@@ -286,12 +511,13 @@ def main(argv: list[str] | None = None) -> int:
     p_init.add_argument("--output", required=True, type=Path)
     p_init.set_defaults(func=cmd_init)
 
-    p_check = sub.add_parser("check", help="Validate result.json contract, artifacts, and PDF page bounds")
+    p_check = sub.add_parser("check", help="Validate result.json contract, artifacts, PDF page bounds, and cited anchors")
     p_check.add_argument("--case", required=True, type=Path)
     p_check.add_argument("--result", required=True, type=Path)
     p_check.add_argument("--output-dir", required=True, type=Path)
-    p_check.add_argument("--document", type=Path, help="Optional parsed document.json to verify physical page bounds")
-    p_check.add_argument("--source-pdf", type=Path, help="Verify document.json belongs to this original PDF")
+    p_check.add_argument("--document", action="append", type=Path, help="Parsed document.json path(s) (repeatable for multi-PDF)")
+    p_check.add_argument("--parsed-dir", type=Path, help="Directory containing one or more parsed/*/document.json files")
+    p_check.add_argument("--source-pdf", action="append", type=Path, help="Verify document.json belongs to this original PDF (repeatable)")
     p_check.add_argument("--report", type=Path, help="Optional path to save JSON validation report")
     p_check.add_argument("--harness-contract", action="store_true", help="Require every declared top-level contract field")
     p_check.set_defaults(func=cmd_check)
@@ -305,4 +531,4 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

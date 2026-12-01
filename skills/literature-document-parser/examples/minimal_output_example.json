@@ -1,0 +1,62 @@
+{
+  "case_id": "synthetic-minimal-demo",
+  "status": "success",
+  "example_notice": "Illustrative synthetic output showing schema and anchor granularity only; replace all values from real PDF runs.",
+  "answer": {
+    "title": "<Extracted verbatim paper title>",
+    "table_1_best_row": {
+      "model": "<Row label from tables.json>",
+      "top1_accuracy": "<Cell value from row r, col c>"
+    },
+    "equation_1": {
+      "equation_number": "1",
+      "raw_text": "<Verbatim text from formulas.json>",
+      "latex_candidate": "<Reconstructed LaTeX candidate>"
+    }
+  },
+  "sources": [
+    {
+      "pdf": "demo.pdf",
+      "sha256": "<64-hex SHA-256 of demo.pdf>",
+      "page": 1,
+      "block_id": "p0001_b003",
+      "line_id": "p0001_b003_l01",
+      "bbox": [110.0, 65.875, 435.905, 86.485],
+      "quote": "<Verbatim quote from document.json>",
+      "source_type": "pdf_text_layer",
+      "verification": "verified_text"
+    },
+    {
+      "pdf": "demo.pdf",
+      "sha256": "<64-hex SHA-256 of demo.pdf>",
+      "page": 2,
+      "table_id": "p0002_t01",
+      "row": 5,
+      "column": 2,
+      "source_line_ids": ["p0002_b007_l01"],
+      "quote": "<Verbatim cell value>",
+      "source_type": "pdf_text_layer",
+      "verification": "visually_verified"
+    }
+  ],
+  "uncertainty": [
+    {
+      "item": "training_random_seed",
+      "reason": "unreported",
+      "pages": [],
+      "effect": "The source PDF does not report the random seed; left null rather than inferred."
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "parsed/document.json",
+      "kind": "structured_extraction",
+      "sha256": "<64-hex SHA-256 of parsed/document.json>"
+    },
+    {
+      "path": "parsed/tables.md",
+      "kind": "extracted_tables_markdown",
+      "sha256": "<64-hex SHA-256 of parsed/tables.md>"
+    }
+  ]
+}

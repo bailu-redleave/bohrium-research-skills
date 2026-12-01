@@ -1,0 +1,17 @@
+{
+  "case_id": "synthetic-minimal-demo",
+  "note": "Synthetic example input illustrating contract shape only; NOT an official benchmark case.",
+  "task_summary": "Extract paper title, Table 1 metrics, and Equation (1) with verbatim page and block anchors.",
+  "output_contract": {
+    "type": "object",
+    "properties": {
+      "case_id": { "type": "string" },
+      "status": { "type": "string", "enum": ["success", "partial", "unreadable", "refused"] },
+      "answer": { "type": "object" },
+      "sources": { "type": "array" },
+      "uncertainty": { "type": "array" },
+      "artifacts": { "type": "array" }
+    },
+    "required": ["case_id", "status", "answer", "sources", "uncertainty"]
+  }
+}
