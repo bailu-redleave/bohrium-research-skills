@@ -1,0 +1,16 @@
+{
+  "schema_version": "2.0",
+  "case_id": "<exact case_id from case.json>",
+  "source_mapping": [
+    {
+      "item_id": "FACT-001",
+      "kind": "number | equation | table_cell | citation | claim | metadata",
+      "value_or_summary": "<exact scientific value, formula summary, or citation key>",
+      "source_location": "<input_file>:<line_or_page_or_table>",
+      "target_location": "<delivered_tex_file>:<line_or_label>",
+      "status": "verified | adapted_with_note | conflict_flagged | missing_in_source",
+      "note": "<optional conversion or verification note>"
+    }
+  ],
+  "conflicts_or_gaps": []
+}

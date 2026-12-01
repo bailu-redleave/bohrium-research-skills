@@ -1,0 +1,40 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{cleveref}
+\usepackage{hyperref}
+
+\title{Sparse-Grid Solver Evaluation (Synthetic Example)}
+\author{Example Author}
+
+\begin{document}
+\maketitle
+
+\section{Method and Results}
+As introduced by \cite{chen2024fastt}, the solver minimizes the residual:
+\begin{align}
+  r(x) &= \left( A x - b \label{eq:res} \\
+\end{align}
+
+Table~\ref{tab:perf} summarizes the benchmark accuracy (94.2\% vs.\ baseline 88.5\%) and mean latency of 12.3\,ms.
+
+\begin{table}[htbp]
+  \centering
+  \label{tab:perf}
+  \caption{Synthetic benchmark performance.}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{l|r|r}
+    \toprule
+    Method & Accuracy (\%) & Latency (ms) \\
+    \midrule
+    Baseline & 88.5 & 21.4 \\
+    SGS & 94.2 & 12.3 & extra_cell \\
+    \bottomrule
+  \end{tabular}%
+  }
+\end{table}
+
+\bibliographystyle{plain}
+\bibliography{refs}
+\end{document}

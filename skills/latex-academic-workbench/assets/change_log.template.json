@@ -1,0 +1,21 @@
+{
+  "schema_version": "2.0",
+  "case_id": "<exact case_id from case.json>",
+  "changes": [
+    {
+      "change_id": "CHG-001",
+      "file": "source/main.tex",
+      "line": 42,
+      "category": "package_conflict | math_delimiter | table_alignment | label_before_caption | bibliography | template_metadata | wording_or_translation",
+      "before": "<original snippet or behavior>",
+      "after": "<updated snippet or behavior>",
+      "reason": "<root cause or task requirement evidenced by audit/build log or source material>",
+      "evidence": "build/build-report.json or audit-report.json"
+    }
+  ],
+  "boundaries": {
+    "source_gaps": [],
+    "human_confirmation_needed": [],
+    "runtime_limitations": []
+  }
+}

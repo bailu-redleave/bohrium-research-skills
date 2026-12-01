@@ -1,0 +1,74 @@
+{
+  "_illustrative_notice": "SCHEMATIC ILLUSTRATIVE OUTPUT ONLY — NOT A FORMAL COMPETITION CASE RESULT. Real deliveries must use the exact keys defined in /input/case.json output_contract and omit this notice key.",
+  "case_id": "illustrative-minimal-001",
+  "status": "completed",
+  "main_artifact": {
+    "path": "source/main.tex"
+  },
+  "compiled_pdf": {
+    "path": "build/main.pdf"
+  },
+  "source_mapping": [
+    {
+      "item": "94.7%",
+      "source": "source_notes.md:4",
+      "target": "source/main.tex:20",
+      "status": "verified"
+    },
+    {
+      "item": "12.3 ms",
+      "source": "source_notes.md:5",
+      "target": "source/main.tex:20",
+      "status": "verified"
+    },
+    {
+      "item": "1.45e-4",
+      "source": "source_notes.md:6",
+      "target": "source/main.tex:21",
+      "status": "verified"
+    }
+  ],
+  "changes": [
+    {
+      "file": "source/main.tex",
+      "line": 5,
+      "category": "package_load_order",
+      "reason": "Moved \\usepackage{cleveref} after \\usepackage{hyperref}"
+    },
+    {
+      "file": "source/main.tex",
+      "line": 17,
+      "category": "math_delimiter",
+      "reason": "Closed unmatched \\left( with \\right) and removed trailing \\\\ in align"
+    },
+    {
+      "file": "source/main.tex",
+      "line": 24,
+      "category": "label_before_caption",
+      "reason": "Moved \\label{tab:perf} after \\caption{...}"
+    },
+    {
+      "file": "source/main.tex",
+      "line": 31,
+      "category": "table_alignment",
+      "reason": "Removed extra cell, vertical rules, and \\resizebox wrapper; restored 94.7% from source_notes.md:4"
+    },
+    {
+      "file": "source/refs.bib",
+      "line": 3,
+      "category": "bibliography",
+      "reason": "Fixed citation typo chen2024fastt -> chen2024fast, escaped '&', and removed duplicate key"
+    }
+  ],
+  "evidence": [
+    "build/build-report.json",
+    "delivery-verification.json"
+  ],
+  "uncertainties": {
+    "source_gaps": [
+      "Baseline latency 21.4 ms in draft table was not backed by source_notes.md; flagged for author confirmation."
+    ],
+    "human_confirmation_needed": [],
+    "runtime_limitations": []
+  }
+}
