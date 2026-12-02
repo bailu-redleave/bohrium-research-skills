@@ -43,6 +43,18 @@ def _additional_properties_allowed(contract):
     return contract.get("additionalProperties", True) is not False
 
 
+def _artifact_type(rel_path):
+    suffix = Path(rel_path).suffix.lower()
+    return {
+        ".json": "json",
+        ".graphml": "graphml",
+        ".md": "markdown",
+        ".svg": "svg",
+        ".png": "png",
+        ".csv": "csv",
+    }.get(suffix, suffix.lstrip(".") or "file")
+
+
 def discover_artifacts(output_dir, exclude_names=None):
     exclude = set(exclude_names or ())
     output_dir = Path(output_dir).resolve()
@@ -173,6 +185,8 @@ def assemble_result(case, graph, query_payload, graph_validation, output_dir, dr
         "evidence_list": all_evidence,
         "queries": copy.deepcopy(query_payload.get("queries", [])),
         "query_results": copy.deepcopy(query_payload.get("queries", [])),
+        "query_answers": copy.deepcopy(query_payload.get("queries", [])),
+        "answers": copy.deepcopy(query_payload.get("queries", [])),
         "uncertainties": uncertainties,
         "limitations": uncertainties,
         "change_records": copy.deepcopy(graph.get("change_log", [])),
@@ -197,9 +211,14 @@ def assemble_result(case, graph, query_payload, graph_validation, output_dir, dr
         if name in ("queries", "query_results") and expected_type == "object":
             result[name] = copy.deepcopy(query_payload)
             continue
-        if name in ("artifacts", "outputs") and expected_type == "object":
-            result[name] = {"files": artifacts}
-            continue
+        if name in ("artifacts", "outputs"):
+            if expected_type == "object":
+                result[name] = {"files": artifacts}
+                continue
+            items_spec = spec.get("items") if isinstance(spec, dict) else None
+            if isinstance(items_spec, dict) and items_spec.get("type") == "object":
+                result[name] = [{"path": rel, "type": _artifact_type(rel)} for rel in artifacts]
+                continue
         if name in canonical_values:
             result[name] = canonical_values[name]
         elif name in draft:

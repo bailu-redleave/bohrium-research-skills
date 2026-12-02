@@ -1,0 +1,47 @@
+{
+  "note": "SYNTHETIC REUSABLE QUESTION SET — NOT AN OFFICIAL BENCHMARK CASE. Demonstrates how scientific questions map to query_graph.py plans.",
+  "case_id": "synthetic-demo-oer-3paper",
+  "questions": [
+    {
+      "query_id": "q1",
+      "category": "directional_author_result",
+      "question": "Which electrocatalysts outperform RuO2 as author-reported experimental results (excluding cited literature)?",
+      "type": "relation",
+      "predicate": "outperforms",
+      "object": "p1-ruo2",
+      "claim_type": "author_result"
+    },
+    {
+      "query_id": "q2",
+      "category": "cross_paper_comparison",
+      "question": "Compare all three papers' experimental statements, metrics, and conditions on NiFe-LDH without averaging values.",
+      "type": "compare",
+      "node": "p1-nife"
+    },
+    {
+      "query_id": "q3",
+      "category": "predicate_filtered_path",
+      "question": "Is there a directed 'increases' path from iron edge sites to OER, and what is its evidence strength?",
+      "type": "path",
+      "from": "p1-iron-sites",
+      "to": "p1-oer",
+      "predicate": "increases",
+      "directed": true
+    },
+    {
+      "query_id": "q4",
+      "category": "conflict_and_homonym_audit",
+      "question": "Which homonym collisions, numeric discrepancies, and unresolved specimen identities exist across the 3 papers?",
+      "type": "conflicts_and_uncertainties"
+    },
+    {
+      "query_id": "q5",
+      "category": "negative_boundary",
+      "question": "Is a direct 'contradicts' relation reported between NiFe-LDH and RuO2?",
+      "type": "relation",
+      "subject": "p1-nife",
+      "object": "p1-ruo2",
+      "predicate": "contradicts"
+    }
+  ]
+}

@@ -33,6 +33,7 @@ validate_graph = load_module("validate_graph")
 assemble_result = load_module("assemble_result")
 validate_result = load_module("validate_result")
 export_graph = load_module("export_graph")
+kg_engine = load_module("kg_engine")
 
 
 def ev(source, paragraph, quote, section="Methods"):
@@ -1456,6 +1457,221 @@ class WorkflowTest(unittest.TestCase):
         self.assertGreater(width, 1600)
         svg_text = export_graph.svg(big, positions, edges, width, height)
         ET.fromstring(svg_text)
+
+    def test_kg_engine_init_and_build_end_to_end_with_auto_relocate(self):
+        work = self.root / "eng_work"
+        out = self.root / "eng_out"
+        case_path = self.root / "eng_case.json"
+        self.write_json(case_path, {"case_id": "synthetic-demo"})
+        proc_init = subprocess.run(
+            [sys.executable, "-B", str(SCRIPTS / "kg_engine.py"), "init",
+             "--case", str(case_path), "--input", str(self.input_dir), "--work", str(work), "--output", str(out)],
+            capture_output=True, text=True, encoding="utf-8",
+        )
+        self.assertEqual(0, proc_init.returncode, msg=proc_init.stdout + proc_init.stderr)
+        init_json = json.loads(proc_init.stdout)
+        self.assertEqual("multi_paper_build", init_json["case_mode"])
+        self.assertTrue((work / "case-brief.md").is_file())
+        self.assertTrue((work / "pre-extracted-seeds.json").is_file())
+
+        # Intentionally mis-cite paragraph_id 'a-p2' for a quote that uniquely lives in 'a-p1' -> auto-relocates!
+        spec = {
+            "case_id": "synthetic-demo",
+            "topic": "Unified engine auto-relocate test",
+            "sources": {
+                "demo-a": {
+                    "nodes": [
+                        {"id": "p-alpha", "type": "Method", "name": "Alpha", "scope": "concept", "ev": [{"p": "a-p2", "q": "Alpha is a method for classifying spectra."}]},
+                        {"id": "p-beta", "type": "Method", "name": "Beta transform", "scope": "concept", "ev": [{"p": "a-p1", "q": "Alpha uses the Beta transform."}]},
+                    ],
+                    "edges": [
+                        {"id": "p-e1", "s": "p-alpha", "p": "uses", "o": "p-beta", "cond": "Synthetic A", "claim": "author_result", "ev": [{"p": "a-p1", "q": "Alpha uses the Beta transform."}]}
+                    ],
+                },
+                "demo-b": {
+                    "nodes": [
+                        {"id": "s-alpha", "type": "Method", "name": "Alpha method", "scope": "concept", "aliases": ["Alpha"], "ev": [{"p": "b-p1", "q": "The Alpha method classifies spectra"}]},
+                        {"id": "s-sample", "type": "Sample", "name": "Gamma sample", "scope": "study_instance", "ev": [{"p": "b-p2", "q": "The Gamma sample was synthesized only in synthetic paper B."}]},
+                    ],
+                    "edges": [
+                        {"id": "s-e1", "s": "s-alpha", "p": "applied_to", "o": "s-sample", "cond": "Synthetic B", "claim": "author_result", "ev": [{"p": "b-p1", "q": "The Alpha method classifies spectra"}]}
+                    ],
+                },
+            },
+            "alignments": [
+                {"primary": "p-alpha", "secondary": "s-alpha", "decision": "merged", "rationale": "Same Alpha classification method."}
+            ],
+            "queries": [
+                {"query_id": "q1", "question": "What does Alpha use?", "type": "relation", "subject": "p-alpha", "predicate": "uses"},
+                {"query_id": "q2", "question": "Compare Alpha across sources.", "type": "compare", "node": "p-alpha"},
+                {"query_id": "q3", "question": "Any contradicts?", "type": "relation", "predicate": "contradicts"},
+            ],
+            "answer": "Alpha uses Beta transform (demo-a/a-p1) and is applied to Gamma sample (demo-b/b-p1).",
+        }
+        spec_path = work / "kg-spec.json"
+        self.write_json(spec_path, spec)
+        proc_build = subprocess.run(
+            [sys.executable, "-B", str(SCRIPTS / "kg_engine.py"), "build",
+             "--spec", str(spec_path), "--case", str(case_path), "--index", str(work / "material-index.json"),
+             "--work", str(work), "--output", str(out)],
+            capture_output=True, text=True, encoding="utf-8",
+        )
+        self.assertEqual(0, proc_build.returncode, msg=proc_build.stdout + proc_build.stderr)
+        report = json.loads(proc_build.stdout)
+        self.assertTrue(report["valid"])
+        self.assertEqual("success", report["result_status"])
+
+    def test_kg_engine_build_catches_undecided_alignment_candidates(self):
+        work = self.root / "undec_work"
+        out = self.root / "undec_out"
+        case_path = self.root / "undec_case.json"
+        self.write_json(case_path, {"case_id": "synthetic-demo"})
+        subprocess.run(
+            [sys.executable, "-B", str(SCRIPTS / "kg_engine.py"), "init",
+             "--case", str(case_path), "--input", str(self.input_dir), "--work", str(work), "--output", str(out)],
+            check=True, capture_output=True, text=True, encoding="utf-8",
+        )
+        spec = {
+            "case_id": "synthetic-demo",
+            "topic": "Undecided candidate check",
+            "sources": {
+                "demo-a": {"nodes": [{"id": "p-alpha", "type": "Method", "name": "Alpha", "scope": "concept", "ev": [{"p": "a-p1", "q": "Alpha is a method for classifying spectra."}]}], "edges": []},
+                "demo-b": {"nodes": [{"id": "s-alpha", "type": "Method", "name": "Alpha", "scope": "concept", "ev": [{"p": "b-p1", "q": "The Alpha method classifies spectra"}]}], "edges": []},
+            },
+            "alignments": [],
+            "queries": [],
+        }
+        self.write_json(work / "kg-spec.json", spec)
+        proc = subprocess.run(
+            [sys.executable, "-B", str(SCRIPTS / "kg_engine.py"), "build",
+             "--spec", str(work / "kg-spec.json"), "--case", str(case_path), "--index", str(work / "material-index.json"),
+             "--work", str(work), "--output", str(out)],
+            capture_output=True, text=True, encoding="utf-8",
+        )
+        self.assertEqual(1, proc.returncode)
+        rep = json.loads(proc.stdout)
+        self.assertEqual("needs_alignment_review", rep["status"])
+        self.assertEqual(1, len(rep["undecided_candidates"]))
+
+    def test_kg_engine_incremental_update_on_existing_base_graph(self):
+        inc_in = self.root / "inc_in"
+        work = self.root / "inc_work"
+        out = self.root / "inc_out"
+        self.write_json(inc_in / "case.json", {"case_id": "synthetic-demo"})
+        self.write_json(inc_in / "corpus-manifest.json", self.manifest)
+        self.write_json(inc_in / "primary-material.json", self.primary_material)
+        self.write_json(inc_in / "secondary-material.json", self.secondary_material)
+        base_graph_path = inc_in / "existing-graph.json"
+        self.write_json(base_graph_path, self.primary)
+
+        proc_init = subprocess.run(
+            [sys.executable, "-B", str(SCRIPTS / "kg_engine.py"), "init",
+             "--case", str(inc_in / "case.json"), "--input", str(inc_in), "--work", str(work), "--output", str(out)],
+            capture_output=True, text=True, encoding="utf-8",
+        )
+        self.assertEqual(0, proc_init.returncode, msg=proc_init.stdout + proc_init.stderr)
+        init_json = json.loads(proc_init.stdout)
+        self.assertEqual("incremental_update", init_json["case_mode"])
+        self.assertEqual(1, len(init_json["existing_graphs"]))
+
+        spec = {
+            "case_id": "synthetic-demo",
+            "topic": "Incremental update onto existing graph",
+            "sources": {
+                "demo-b": {
+                    "nodes": [
+                        {"id": "s-alpha", "type": "Method", "name": "Alpha method", "scope": "concept", "aliases": ["Alpha"], "ev": [{"p": "b-p1", "q": "The Alpha method classifies spectra"}]},
+                        {"id": "s-task", "type": "Task", "name": "Classifying spectra", "scope": "concept", "ev": [{"p": "b-p1", "q": "The Alpha method classifies spectra"}]},
+                        {"id": "s-sample", "type": "Sample", "name": "Gamma sample", "scope": "study_instance", "ev": [{"p": "b-p2", "q": "The Gamma sample was synthesized only in synthetic paper B."}]},
+                    ],
+                    "edges": [
+                        {"id": "s-e1", "s": "s-alpha", "p": "applied_to", "o": "s-task", "cond": "Synthetic B", "claim": "author_result", "ev": [{"p": "b-p1", "q": "The Alpha method classifies spectra"}]}
+                    ],
+                }
+            },
+            "alignments": [
+                {"primary": "p-alpha", "secondary": "s-alpha", "decision": "merged", "rationale": "Same Alpha method."},
+                {"primary": "p-task", "secondary": "s-task", "decision": "merged", "rationale": "Same classification task."},
+                {"primary": "p-sample", "secondary": "s-sample", "decision": "kept_distinct", "rationale": "Distinct specimens synthesized in separate papers."},
+            ],
+            "queries": [
+                {"query_id": "q1", "question": "Compare Alpha across sources.", "type": "compare", "node": "p-alpha"},
+                {"query_id": "q2", "question": "What does Alpha use?", "type": "relation", "subject": "p-alpha", "predicate": "uses"},
+                {"query_id": "q3", "question": "Check conflicts and boundaries.", "type": "conflicts_and_uncertainties"},
+            ],
+            "answer": "Incrementally added demo-b onto existing demo-a graph with zero ID renumbering.",
+        }
+        self.write_json(work / "kg-spec.json", spec)
+        proc_build = subprocess.run(
+            [sys.executable, "-B", str(SCRIPTS / "kg_engine.py"), "build",
+             "--spec", str(work / "kg-spec.json"), "--base-graph", str(base_graph_path),
+             "--case", str(inc_in / "case.json"), "--index", str(work / "material-index.json"),
+             "--work", str(work), "--output", str(out)],
+            capture_output=True, text=True, encoding="utf-8",
+        )
+        self.assertEqual(0, proc_build.returncode, msg=proc_build.stdout + proc_build.stderr)
+        rep = json.loads(proc_build.stdout)
+        self.assertTrue(rep["valid"])
+        merged = json.loads((out / "knowledge-graph.json").read_text(encoding="utf-8"))
+        self.assertEqual(0, merged["metadata"]["incremental_update"]["primary_node_ids_renumbered"])
+        self.assertEqual(2, len(merged["sources"]))
+
+    def test_kg_engine_degraded_missing_and_corrupt_pdf_produces_valid_partial(self):
+        deg_in = self.root / "deg_eng_in"
+        work = self.root / "deg_eng_work"
+        out = self.root / "deg_eng_out"
+        self.write_json(deg_in / "case.json", {"case_id": "deg-case"})
+        self.write_json(
+            deg_in / "corpus-manifest.json",
+            {"papers": [{"source_id": "ok-a", "doi": "10.0000/oka", "title": "Valid A", "material_path": "primary-material.json"},
+                        {"source_id": "miss-b", "doi": "10.0000/missb", "title": "Missing B", "material_path": "absent.json"}]},
+        )
+        self.write_json(
+            deg_in / "primary-material.json",
+            {"source_id": "ok-a", "doi": "10.0000/oka", "title": "Valid A",
+             "paragraphs": [{"paragraph_id": "p1", "section": "Methods", "text": "Alpha uses Beta transform."}]},
+        )
+        (deg_in / "broken.pdf").write_bytes(b"BAD_PDF")
+        subprocess.run(
+            [sys.executable, "-B", str(SCRIPTS / "kg_engine.py"), "init",
+             "--case", str(deg_in / "case.json"), "--input", str(deg_in), "--work", str(work), "--output", str(out)],
+            check=True, capture_output=True, text=True, encoding="utf-8",
+        )
+        spec = {
+            "case_id": "deg-case",
+            "topic": "Partial degraded corpus",
+            "sources": {
+                "ok-a": {
+                    "nodes": [
+                        {"id": "p-a", "type": "Method", "name": "Alpha", "scope": "concept", "ev": [{"p": "p1", "q": "Alpha uses Beta transform."}]},
+                        {"id": "p-b", "type": "Method", "name": "Beta transform", "scope": "concept", "ev": [{"p": "p1", "q": "Alpha uses Beta transform."}]},
+                    ],
+                    "edges": [
+                        {"id": "p-e1", "s": "p-a", "p": "uses", "o": "p-b", "cond": "所供正文未报告", "claim": "author_result", "ev": [{"p": "p1", "q": "Alpha uses Beta transform."}]}
+                    ],
+                }
+            },
+            "answer": "Partial graph built from ok-a; miss-b is missing and broken.pdf failed parsing.",
+        }
+        self.write_json(work / "kg-spec.json", spec)
+        proc = subprocess.run(
+            [sys.executable, "-B", str(SCRIPTS / "kg_engine.py"), "build",
+             "--spec", str(work / "kg-spec.json"), "--case", str(deg_in / "case.json"),
+             "--index", str(work / "material-index.json"), "--work", str(work), "--output", str(out)],
+            capture_output=True, text=True, encoding="utf-8",
+        )
+        self.assertEqual(0, proc.returncode, msg=proc.stdout + proc.stderr)
+        rep = json.loads(proc.stdout)
+        self.assertTrue(rep["valid"])
+        self.assertEqual("partial", rep["result_status"])
+        self.assertEqual(3, rep["counts"]["queries"])  # auto-augmented to >=3!
+
+    def test_builtin_ablation_benchmark_passes_all_scenarios(self):
+        bench = SKILL_ROOT / "benchmarks" / "run_ablation.py"
+        proc = subprocess.run([sys.executable, "-B", str(bench)], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(0, proc.returncode, msg=proc.stdout + proc.stderr)
+        data = json.loads(proc.stdout)
+        self.assertEqual(data["total"], data["passed"])
 
 
 if __name__ == "__main__":

@@ -995,10 +995,15 @@ def build_index(input_dir, explicit_materials, include_extra_formats=True):
             continue
         try:
             meta, pdf_records = parse_pdf(path, sid)
+            pdf_doi = canonical_doi(meta.get("doi"))
+            if pdf_doi and pdf_doi in already_indexed_dois and not explicit_materials:
+                continue
             for rec in pdf_records:
                 indexed_source_formats[rec["source_id"]] = "pdf"
             paragraphs.extend(pdf_records)
             already_indexed_sources.add(sid)
+            if pdf_doi:
+                already_indexed_dois.add(pdf_doi)
             document_metadata.append(
                 {
                     "material_path": str(path),

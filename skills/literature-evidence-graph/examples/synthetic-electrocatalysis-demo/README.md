@@ -1,6 +1,13 @@
 # 合成示例：三篇电催化文献增量知识图谱构建（仅接口演示）
 
-> **声明**：本目录全部文献数据（DOI `10.0000/demo-oer-*`）均为人工构造的合成示例，仅用于展示 `literature-evidence-graph` v2.0.0 的完整接口、三篇增量更新、同名缩写冲突检测、引用/推测区分与确定性查询验证流程，**并非官方正式测试案例或预制答案**。
+> **声明**：本目录全部文献数据（DOI `10.0000/demo-oer-*`）均为人工构造的合成示例，仅用于展示 `literature-evidence-graph` v3.0.0 的 **2 命令统一引擎（`kg_engine.py init → build`）**、三篇增量更新、同名缩写冲突检测、引用/推测区分与确定性查询验证流程，**并非官方正式测试案例或预制答案**。
+
+## 包含文件
+
+- `case.json` / `corpus-manifest.json` / `paper1.json` / `paper2.json` / `paper3.json`：合成 3 篇电催化材料。
+- `sample-questions.json`：5 类可复用科研问答模板示例。
+- `EXAMPLE_REPORT.md`：明确标明为合成示意输出的可读图谱与查询证据样例。
+- `run_demo.py`：一键离线运行 `kg_engine.py init → build → verify`。
 
 ## 涵盖场景
 
