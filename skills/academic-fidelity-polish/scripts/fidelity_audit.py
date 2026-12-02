@@ -1,133 +1,37 @@
 #!/usr/bin/env python3
-"""Deterministic provenance and invariant audit for academic language polishing.
+"""Stage 3: Deterministic fidelity, epistemic-tier, terminology, style & contract auditor.
 
-Uses only the Python standard library. A passing audit is not a proof of semantic
-identity; it is a reproducible complement to sentence-by-sentence human review.
+Pure Python 3.9+ stdlib. A passing audit is a reproducible complement to—never a
+substitute for—sentence-by-sentence semantic readback.
 """
 
 from __future__ import annotations
 
 import argparse
+import difflib
 import hashlib
 import json
 import re
 import sys
-import unicodedata
+sys.dont_write_bytecode = True
 from collections import Counter
 from pathlib import Path
 from typing import Any, Iterable
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+SKILL_ROOT = SCRIPT_DIR.parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
 
-NUMBER_BODY = r"(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?"
-NUMBER_PREFIX = r"(?<![A-Za-z0-9_.])(?:[-+±−]\s*)?"
-NUMBER_RE = re.compile(NUMBER_PREFIX + NUMBER_BODY)
-BOUND_RE = re.compile(r"(<=|>=|!=|≤|≥|≠|<|>)\s*([-+−]?\s*" + NUMBER_BODY + r")")
-BOUND_SYMBOL = {"<=": "≤", ">=": "≥", "!=": "≠"}
-
-UNITS = [
-    "mol%", "wt%", "vol%", "at%", "ppm", "ppb", "ppt",
-    "mmol", "μmol", "µmol", "umol", "nmol", "pmol", "mol",
-    "kHz", "MHz", "GHz", "Hz", "keV", "MeV", "GeV", "eV",
-    "kPa", "MPa", "GPa", "mbar", "bar", "atm", "Pa",
-    "kcal", "kJ", "cal", "J", "kW", "W", "mV", "V", "mA", "A",
-    "mg", "μg", "µg", "ug", "ng", "pg", "kg", "g",
-    "mL", "μL", "µL", "uL", "nL", "L",
-    "mM", "μM", "µM", "uM", "nM", "pM", "M",
-    "km", "cm", "mm", "μm", "µm", "um", "nm", "pm", "m",
-    "min", "ms", "μs", "µs", "us", "ns", "ps", "h", "s", "K",
-    "rpm", "℃", "°C", "°F", "%", "‰",
-    "小时", "分钟", "秒", "天", "周", "月", "年", "倍", "个", "只", "例", "名",
-]
-UNIT_PATTERN = "(?:" + "|".join(re.escape(unit) for unit in UNITS) + ")"
-MEASUREMENT_RE = re.compile(
-    NUMBER_PREFIX + NUMBER_BODY + r"\s*" + UNIT_PATTERN + r"(?![A-Za-z])"
+from invariants_core import (
+    classify_epistemic_shifts,
+    compute_invariants,
+    normalize_newlines,
+    scan_manuscript_consistency,
+    scan_unit_diagnostics,
+    term_present,
 )
 
-MATH_RES = [
-    re.compile(r"\$\$.*?\$\$", re.DOTALL),
-    re.compile(r"(?<!\$)\$(?!\$)(?:\\.|[^$])*?(?<!\$)\$(?!\$)", re.DOTALL),
-    re.compile(r"\\\(.*?\\\)", re.DOTALL),
-    re.compile(r"\\\[.*?\\\]", re.DOTALL),
-    re.compile(
-        r"\\begin\{(equation\*?|align\*?|gather\*?|multline\*?|eqnarray\*?)\}.*?"
-        r"\\end\{\1\}",
-        re.DOTALL,
-    ),
-]
-
-LATEX_CITE_RE = re.compile(
-    r"\\(?P<command>(?:cite\w*|parencite|textcite|autocite|footcite|nocite)\*?)"
-    r"(?P<options>(?:\s*\[[^\]]*\]){0,2})\s*\{(?P<keys>[^{}]+)\}"
-)
-BOHR_CITE_RE = re.compile(r"\[\[cite:([^\]|]+)(?:\|[^\]]*)?\]\]")
-NUMERIC_CITE_RE = re.compile(
-    r"\[\s*\d+(?:\s*[-–—,，;；]\s*\d+)*\s*\]"
-)
-
-LATEX_REF_RE = re.compile(
-    r"\\(?:ref|eqref|autoref|cref|Cref|label)\s*\{([^{}]+)\}"
-)
-BOHR_REF_RE = re.compile(r"\[\[ref:([^\]|]+)(?:\|[^\]]*)?\]\]")
-TEXT_REF_RE = re.compile(
-    r"(?:\b(?:Fig(?:ure)?s?|Tables?|Tabs?|Eq(?:uation)?s?)\.?|图|表|式)"
-    r"\s*\(?[A-Za-z]?\d+(?:[.–—-]\d+)*(?:\([A-Za-z]\)|[A-Za-z](?![A-Za-z0-9]))?\)?",
-    re.IGNORECASE,
-)
-
-# Longer expressions are listed first and overlaps are removed during scanning.
-QUALIFIER_RES = [
-    ("hedge_preliminary_ch", re.compile(r"初步表明")),
-    ("show_ch", re.compile(r"表明|显示")),
-    ("confirm_ch", re.compile(r"证实|验证")),
-    ("prove_ch", re.compile(r"证明")),
-    ("suggest_ch", re.compile(r"提示")),
-    ("possibility_ch", re.compile(r"可能")),
-    ("prospect_ch", re.compile(r"有望")),
-    ("conjecture_ch", re.compile(r"推测|假设")),
-    ("approximation_ch", re.compile(r"大约|约|近")),
-    ("lower_bound_ch", re.compile(r"至少|不少于")),
-    ("upper_bound_ch", re.compile(r"至多|不超过")),
-    ("exceed_ch", re.compile(r"超过|大于")),
-    ("restriction_ch", re.compile(r"仅|只|主要|部分")),
-    ("suggest_en", re.compile(r"\bsuggest(?:s|ed|ing)?\b", re.IGNORECASE)),
-    ("indicate_en", re.compile(r"\bindicat(?:e|es|ed|ing)\b", re.IGNORECASE)),
-    ("demonstrate_en", re.compile(r"\bdemonstrat(?:e|es|ed|ing)\b", re.IGNORECASE)),
-    ("confirm_en", re.compile(r"\bconfirm(?:s|ed|ing)?\b", re.IGNORECASE)),
-    ("prove_en", re.compile(r"\bprov(?:e|es|ed|en|ing)\b", re.IGNORECASE)),
-    ("establish_en", re.compile(r"\bestablish(?:es|ed|ing)?\b", re.IGNORECASE)),
-    ("may_en", re.compile(r"\bmay\b", re.IGNORECASE)),
-    ("might_en", re.compile(r"\bmight\b", re.IGNORECASE)),
-    ("could_en", re.compile(r"\bcould\b", re.IGNORECASE)),
-    ("potential_en", re.compile(r"\bpotential(?:ly)?\b", re.IGNORECASE)),
-    ("likely_en", re.compile(r"\b(?:likely|probably)\b", re.IGNORECASE)),
-    ("preliminary_en", re.compile(r"\bpreliminary\b", re.IGNORECASE)),
-    ("approximation_en", re.compile(r"\b(?:approximately|about|around|nearly)\b", re.IGNORECASE)),
-    ("lower_bound_en", re.compile(r"\b(?:at least|no less than)\b", re.IGNORECASE)),
-    ("upper_bound_en", re.compile(r"\b(?:at most|no more than)\b", re.IGNORECASE)),
-    ("restriction_en", re.compile(r"\b(?:only|solely|mainly|primarily|partially)\b", re.IGNORECASE)),
-]
-
-NEGATION_RES = [
-    ("not_observed_ch", re.compile(r"未观察到|未发现|未检测到")),
-    ("not_able_ch", re.compile(r"未能|不能|无法")),
-    ("negation_ch", re.compile(r"没有|并无|并非|不再|不支持|不显著|无显著|无明显")),
-    ("no_en", re.compile(r"\b(?:no|not|none|neither|nor|without)\b", re.IGNORECASE)),
-    ("fail_en", re.compile(r"\bfail(?:s|ed)?\s+to\b", re.IGNORECASE)),
-    ("not_detected_en", re.compile(r"\bnot\s+(?:observed|detected|found)\b", re.IGNORECASE)),
-]
-
-CLAIM_RELATION_RES = [
-    ("association_en", re.compile(r"\b(?:associat(?:e|es|ed|ion)|correlat(?:e|es|ed|ion))\b", re.I)),
-    ("causal_en", re.compile(r"\b(?:caus(?:e|es|ed|ing)|led to|lead(?:s|ing)? to|result(?:s|ed|ing)? in)\b", re.I)),
-    ("increase_en", re.compile(r"\b(?:increas(?:e|es|ed|ing)|ris(?:e|es|ing)|rose|higher|greater)\b", re.I)),
-    ("decrease_en", re.compile(r"\b(?:decreas(?:e|es|ed|ing)|reduc(?:e|es|ed|ing|tion)|lower|less)\b", re.I)),
-    ("non_significant_en", re.compile(r"\b(?:not\s+statistically\s+significant|no\s+(?:statistically\s+)?significant\s+difference)\b", re.I)),
-    ("association_ch", re.compile(r"相关|关联")),
-    ("causal_ch", re.compile(r"导致|引起|造成")),
-    ("increase_ch", re.compile(r"升高|增加|高于|大于|上升")),
-    ("decrease_ch", re.compile(r"降低|减少|低于|小于|下降")),
-    ("non_significant_ch", re.compile(r"无显著差异|差异不显著|未达统计学显著")),
-]
 
 ALLOWED_CATEGORIES = {
     "grammar", "syntax", "spelling", "collocation", "punctuation",
@@ -138,95 +42,7 @@ REQUIRED_EDIT_FIELDS = {
     "id", "source_ref", "source", "polished", "action", "categories",
     "reason", "uncertainty",
 }
-TOOL_VERSION = "1.2.0"
-
-
-def normalize_newlines(text: str) -> str:
-    return text.replace("\r\n", "\n").replace("\r", "\n")
-
-
-def compact_token(token: str) -> str:
-    token = unicodedata.normalize("NFC", normalize_newlines(token))
-    token = token.replace("−", "-")
-    return re.sub(r"\s+", " ", token.strip())
-
-
-def compact_measurement(token: str) -> str:
-    return compact_token(token).replace(" ", "")
-
-
-def counter_for(pattern: re.Pattern[str], text: str, normalizer=compact_token) -> Counter[str]:
-    return Counter(normalizer(match.group(0)) for match in pattern.finditer(text))
-
-
-def nonoverlapping_math(text: str) -> list[str]:
-    matches = []
-    for pattern in MATH_RES:
-        matches.extend((match.start(), match.end(), match.group(0)) for match in pattern.finditer(text))
-    matches.sort(key=lambda item: (item[0], -(item[1] - item[0])))
-    selected = []
-    occupied_until = -1
-    for start, end, value in matches:
-        if start >= occupied_until:
-            selected.append(normalize_newlines(value))
-            occupied_until = end
-    return selected
-
-
-def labeled_events(text: str, kind: str) -> list[str]:
-    events: list[tuple[int, str]] = []
-    if kind == "citations":
-        for match in LATEX_CITE_RE.finditer(text):
-            keys = ",".join(key.strip() for key in match["keys"].split(","))
-            options = re.sub(r"\]\s+\[", "][", compact_token(match["options"]))
-            events.append((match.start(), "latex:" + match["command"] + options + ":" + keys))
-        for match in BOHR_CITE_RE.finditer(text):
-            events.append((match.start(), "bohr:" + match.group(1).strip()))
-        for match in NUMERIC_CITE_RE.finditer(text):
-            value = re.sub(r"\s+", "", match.group(0)).replace("–", "-").replace("—", "-")
-            value = value.replace("，", ",").replace("；", ";")
-            events.append((match.start(), "numeric:" + value))
-    elif kind == "crossrefs":
-        for match in LATEX_REF_RE.finditer(text):
-            events.append((match.start(), "latex:" + match.group(1).strip()))
-        for match in BOHR_REF_RE.finditer(text):
-            events.append((match.start(), "bohr:" + match.group(1).strip()))
-        for match in TEXT_REF_RE.finditer(text):
-            events.append((match.start(), "text:" + compact_token(match.group(0))))
-    else:
-        raise ValueError(kind)
-    events.sort(key=lambda item: item[0])
-    return [value for _, value in events]
-
-
-def qualifier_counts(text: str, patterns: list[tuple[str, re.Pattern[str]]]) -> Counter[str]:
-    matches = []
-    for priority, (name, pattern) in enumerate(patterns):
-        matches.extend((match.start(), match.end(), priority, name) for match in pattern.finditer(text))
-    # Prefer longer expressions, then the declared order, and discard overlaps.
-    matches.sort(key=lambda item: (item[0], -(item[1] - item[0]), item[2]))
-    selected: list[str] = []
-    occupied_until = -1
-    for start, end, _, name in matches:
-        if start >= occupied_until:
-            selected.append(name)
-            occupied_until = end
-    return Counter(selected)
-
-
-def invariants(text: str) -> dict[str, Any]:
-    return {
-        "numbers": counter_for(NUMBER_RE, text),
-        "numeric_bounds": Counter(BOUND_SYMBOL.get(op, op) + compact_measurement(value)
-                                  for op, value in BOUND_RE.findall(text)),
-        "measurements": counter_for(MEASUREMENT_RE, text, compact_measurement),
-        "math": nonoverlapping_math(text),
-        "citations": labeled_events(text, "citations"),
-        "crossrefs": labeled_events(text, "crossrefs"),
-        "qualifiers": qualifier_counts(text, QUALIFIER_RES),
-        "negations": qualifier_counts(text, NEGATION_RES),
-        "claim_relations": qualifier_counts(text, CLAIM_RELATION_RES),
-    }
+TOOL_VERSION = "2.0.0"
 
 
 def serializable(value: Any) -> Any:
@@ -239,7 +55,11 @@ def serializable(value: Any) -> Any:
     return value
 
 
-def counter_diff(before: Counter[str], after: Counter[str]) -> list[dict[str, Any]]:
+def counter_diff(before: Counter[str], after: Counter[str], presence_only: bool = False) -> list[dict[str, Any]]:
+    if presence_only:
+        b = Counter({k: 1 for k, v in before.items() if v > 0})
+        a = Counter({k: 1 for k, v in after.items() if v > 0})
+        before, after = b, a
     return [
         {"token": token, "source": before.get(token, 0), "target": after.get(token, 0)}
         for token in sorted(set(before) | set(after))
@@ -255,10 +75,6 @@ def read_utf8(path: Path) -> str:
     return normalize_newlines(text)
 
 
-def load_json(path: Path) -> Any:
-    return strict_json(read_utf8(path))
-
-
 def strict_json(text: str) -> Any:
     def unique_pairs(items):
         value = {}
@@ -272,6 +88,10 @@ def strict_json(text: str) -> Any:
         raise ValueError(f"non-finite JSON constant: {value}")
 
     return json.loads(text, object_pairs_hook=unique_pairs, parse_constant=reject_constant)
+
+
+def load_json(path: Path) -> Any:
+    return strict_json(read_utf8(path))
 
 
 def load_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -381,14 +201,32 @@ def nonwhitespace_coverage(text: str, spans: Iterable[tuple[int, int]]) -> dict[
     }
 
 
+def _compare_numbers(before: dict[str, Any], after: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Return (hard_diffs, formatting_only_comma_diffs). Any digit/sig-fig/sign change is a hard diff."""
+    hard = counter_diff(before["numbers_norm"], after["numbers_norm"])
+    exact = counter_diff(before["numbers"], after["numbers"])
+    fmt_only = exact if (not hard and exact) else []
+    return hard, fmt_only
+
+
+def _compare_protected_blocks(before_pb: dict[str, list[str]], after_pb: dict[str, list[str]]) -> dict[str, Any]:
+    diffs: dict[str, Any] = {}
+    for key in ("code_blocks", "inline_code", "urls", "dois", "bohr_media"):
+        if before_pb[key] != after_pb[key]:
+            diffs[key] = {"source": before_pb[key], "target": after_pb[key]}
+    return diffs
+
+
 def validate_edit_records(
     records: list[dict[str, Any]],
     source: str,
     target: str,
     require_full_coverage: bool,
+    cross_lingual: bool,
+    strict_crossref_surface: bool,
     errors: list[dict[str, Any]],
     warnings: list[dict[str, Any]],
-) -> dict[str, Any]:
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     seen_ids = set()
     clean_records = []
     for record in records:
@@ -451,25 +289,46 @@ def validate_edit_records(
     for record in clean_records:
         if record["source"] == record["polished"]:
             continue
-        before = invariants(record["source"])
-        after = invariants(record["polished"])
+        before = compute_invariants(record["source"], cross_lingual=cross_lingual)
+        after = compute_invariants(record["polished"], cross_lingual=cross_lingual)
         issue: dict[str, Any] = {"id": record["id"], "differences": {}}
-        for key in ("numbers", "measurements", "numeric_bounds"):
-            difference = counter_diff(before[key], after[key])
-            if difference:
-                issue["differences"][key] = difference
+
+        num_hard, _ = _compare_numbers(before, after)
+        if num_hard:
+            issue["differences"]["numbers"] = num_hard
+        for key in ("measurements", "numeric_bounds", "sci_tokens"):
+            diff = counter_diff(before[key], after[key])
+            if diff:
+                issue["differences"][key] = diff
         for key in ("math", "citations", "crossrefs"):
             if before[key] != after[key]:
                 issue["differences"][key] = {"source": before[key], "target": after[key]}
+        if strict_crossref_surface and before["crossrefs_surface"] != after["crossrefs_surface"]:
+            issue["differences"]["crossrefs_surface"] = {
+                "source": before["crossrefs_surface"],
+                "target": after["crossrefs_surface"],
+            }
+        pb_diffs = _compare_protected_blocks(before["protected_blocks"], after["protected_blocks"])
+        if pb_diffs:
+            issue["differences"]["protected_blocks"] = pb_diffs
+
         if issue["differences"]:
             local_issues.append(issue)
-        differences = {}
-        for key in ("qualifiers", "negations", "claim_relations"):
-            difference = counter_diff(before[key], after[key])
-            if difference:
-                differences[key] = difference
+
+        differences: dict[str, Any] = {}
+        for key in ("epistemic_tiers", "negations", "claim_relations", "scope_bounds"):
+            diff = counter_diff(before[key], after[key], presence_only=cross_lingual)
+            if diff:
+                differences[key] = diff
         if differences:
-            local_warnings.append({"id": record["id"], "source_ref": record["source_ref"], "differences": differences})
+            shifts = classify_epistemic_shifts(before, after)
+            local_warnings.append({
+                "id": record["id"],
+                "source_ref": record["source_ref"],
+                "shift_labels": shifts,
+                "differences": differences,
+            })
+
     if local_issues:
         errors.append({
             "check": "edit_invariants",
@@ -478,21 +337,29 @@ def validate_edit_records(
             "truncated": len(local_issues) > 100,
         })
     if local_warnings:
-        warnings.append({"check": "edit_claim_scope", "message": "Review changes in qualifiers, negation or claim relations per edit.",
-                         "details": local_warnings[:100], "truncated": len(local_warnings) > 100})
+        warnings.append({
+            "check": "edit_claim_scope",
+            "message": "Review changes in epistemic strength, negation, causality or scope per edit.",
+            "details": local_warnings[:100],
+            "truncated": len(local_warnings) > 100,
+        })
 
-    return {
+    summary = {
         "record_count": len(records),
         "valid_record_count": len(clean_records),
+        "edited_record_count": sum(1 for r in clean_records if r["action"] == "edit"),
+        "kept_record_count": sum(1 for r in clean_records if r["action"] == "keep"),
+        "uncertainty_record_count": sum(1 for r in clean_records if r["uncertainty"].strip()),
         "source_coverage": source_coverage,
         "target_coverage": target_coverage,
         "local_issue_count": len(local_issues),
         "local_claim_warning_count": len(local_warnings),
     }
+    return summary, clean_records
 
 
 def assemble_target(source: str, records: list[dict[str, Any]]) -> str:
-    """Build the editable text in original order, preserving inter-unit whitespace."""
+    """Build editable text in original order, preserving inter-unit whitespace."""
     if not source.strip() or not records:
         raise ValueError("assembly requires nonempty source and at least one edit record")
     cursor = 0
@@ -518,18 +385,68 @@ def assemble_target(source: str, records: list[dict[str, Any]]) -> str:
     return "".join(pieces)
 
 
-def term_present(text: str, term: str) -> bool:
-    """Match ASCII terms at token boundaries and other scripts literally."""
-    if re.match(r"^[A-Za-z0-9]", term) or re.search(r"[A-Za-z0-9]$", term):
-        pattern = re.compile(
-            r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])"
+def _abbreviation_defined_at_first_use(text: str, full_form: str, abbreviation: str, canonical_zh: str = "") -> tuple[str, list[int]]:
+    """Verify first standalone use of abbreviation is properly defined (English or Chinese-English)."""
+    abbr_re = re.compile(r"(?<![A-Za-z0-9])" + re.escape(abbreviation) + r"(?:s)?(?![A-Za-z0-9])")
+    first = abbr_re.search(text)
+    if not first:
+        return "abbreviation_absent", []
+
+    # Build flexible academic definition patterns:
+    # 1. Full Form (ABBR) / full form (ABBR) / Full Forms (ABBRs) (case-insensitive on first letter)
+    ff_esc = re.escape(full_form)
+    patterns = [
+        # English: Full Form (ABBR) or Full Forms (ABBRs) or Full Form（ABBR）
+        re.compile(
+            ff_esc + r"(?:s)?\s*(?:\(\s*(" + re.escape(abbreviation) + r"s?)\s*\)|（\s*(" + re.escape(abbreviation) + r"s?)\s*）)",
+            re.IGNORECASE,
+        ),
+        # Chinese-English: 中文全称（English Full Form, ABBR） or (English Full Form, ABBR)
+        re.compile(
+            r"(?:\(|（)\s*" + ff_esc + r"(?:s)?\s*[,，;；]\s*(" + re.escape(abbreviation) + r"s?)\s*(?:\)|）)",
+            re.IGNORECASE,
+        ),
+    ]
+    if canonical_zh:
+        zh_esc = re.escape(canonical_zh)
+        patterns.append(
+            re.compile(
+                zh_esc + r"\s*(?:\(|（)\s*(?:" + ff_esc + r"\s*[,，]\s*)?(" + re.escape(abbreviation) + r"s?)\s*(?:\)|）)",
+                re.IGNORECASE,
+            )
         )
-        return bool(pattern.search(text))
-    return term in text
+
+    for pat in patterns:
+        for match in pat.finditer(text):
+            for grp_idx in range(1, pat.groups + 1):
+                if match.group(grp_idx) is not None and first.start() == match.start(grp_idx):
+                    return "pass", [first.start()]
+    return "fail", [first.start()]
 
 
-def audit_termbase(path: Path, target: str, errors: list[dict[str, Any]],
-                   source: str = "", records: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def _split_abstract_and_body(text: str) -> list[tuple[str, str]]:
+    """Split text into Abstract vs Main Body segments if an Abstract heading is present."""
+    abs_m = re.search(r"(?:^|\n)(?:#{1,3}\s*|\\section\*?\{)(?:Abstract|摘要)(?:\})?[ \t]*\n", text, re.IGNORECASE)
+    if not abs_m:
+        return [("full_document", text)]
+    rest = text[abs_m.end():]
+    next_sec = re.search(r"\n(?:#{1,3}\s+|\\section\*?\{)", rest)
+    if not next_sec:
+        return [("abstract", rest)]
+    abstract_text = rest[:next_sec.start()]
+    body_text = rest[next_sec.start():]
+    return [("abstract", abstract_text), ("body", body_text)]
+
+
+def audit_termbase(
+    path: Path,
+    target: str,
+    errors: list[dict[str, Any]],
+    source: str = "",
+    records: list[dict[str, Any]] | None = None,
+    cross_lingual: bool = False,
+    section_abbr_check: bool = False,
+) -> dict[str, Any]:
     data = load_json(path)
     if not isinstance(data, dict) or not isinstance(data.get("terms"), list):
         raise ValueError("termbase must be an object containing a terms array")
@@ -540,6 +457,9 @@ def audit_termbase(path: Path, target: str, errors: list[dict[str, Any]],
         aliases = term.get("aliases", [])
         if not isinstance(aliases, list) or any(not isinstance(alias, str) for alias in aliases):
             raise ValueError(f"termbase term {index} aliases must be strings")
+        aliases_zh = term.get("aliases_zh", [])
+        if not isinstance(aliases_zh, list) or any(not isinstance(alias, str) for alias in aliases_zh):
+            raise ValueError(f"termbase term {index} aliases_zh must be strings")
         full_form = term.get("full_form")
         abbreviation = term.get("abbreviation")
         if full_form or abbreviation:
@@ -551,14 +471,14 @@ def audit_termbase(path: Path, target: str, errors: list[dict[str, Any]],
     abbreviation_full_forms: dict[str, set[str]] = {}
     for term in terms:
         canonical = term["canonical"]
+        declared_abbr = term.get("abbreviation")
         for alias in set(term.get("aliases", [])):
-            if alias and alias != canonical:
+            # Do not treat a term's own declared abbreviation as a conflicting alias.
+            if alias and alias != canonical and alias != declared_abbr:
                 alias_owners.setdefault(alias, set()).add(canonical)
-        definition_owners.setdefault(canonical, set()).add(
-            (term.get("full_form"), term.get("abbreviation"))
-        )
-        if term.get("abbreviation"):
-            abbreviation_full_forms.setdefault(term["abbreviation"], set()).add(term["full_form"])
+        definition_owners.setdefault(canonical, set()).add((term.get("full_form"), declared_abbr))
+        if declared_abbr:
+            abbreviation_full_forms.setdefault(declared_abbr, set()).add(term["full_form"])
 
     conflicts: list[dict[str, Any]] = []
     for alias, owners in sorted(alias_owners.items()):
@@ -587,65 +507,93 @@ def audit_termbase(path: Path, target: str, errors: list[dict[str, Any]],
             "details": conflicts,
         })
 
+    segments = _split_abstract_and_body(target) if section_abbr_check else [("full_document", target)]
     results = []
     for term in terms:
         canonical = term["canonical"]
+        canonical_zh = term.get("canonical_zh", "") or ""
         aliases = term.get("aliases", [])
+        aliases_zh = term.get("aliases_zh", [])
+        declared_abbr = term.get("abbreviation")
+        cs = term.get("case_sensitive")
+
         remaining = sorted({
             alias for alias in aliases
-            if alias and alias not in (canonical, term.get("abbreviation")) and term_present(target, alias)
+            if alias and alias != canonical and alias != declared_abbr and term_present(target, alias, case_sensitive=cs)
         })
-        if remaining:
+        remaining_zh = sorted({
+            alias for alias in aliases_zh
+            if alias and alias != canonical_zh and term_present(target, alias, case_sensitive=True)
+        })
+        all_remaining = remaining + remaining_zh
+        if all_remaining:
             errors.append({
                 "check": "terminology",
                 "message": f"noncanonical aliases remain for {canonical}",
-                "details": remaining,
+                "details": all_remaining,
             })
-        # A valid abbreviation may preserve the term after its full definition.
-        forms = [value for value in [canonical, *aliases, term.get("abbreviation")] if value]
-        accepted = [value for value in [canonical, term.get("abbreviation")] if value]
+
+        # Locked-term scope check per edited unit (supports bilingual ZH<->EN alignment too!)
+        source_forms = [v for v in [canonical, *aliases, declared_abbr, canonical_zh, *aliases_zh] if v]
+        accepted_forms = [v for v in [canonical, declared_abbr] if v]
+        if canonical_zh and not cross_lingual:
+            accepted_forms.append(canonical_zh)
+        elif canonical_zh and cross_lingual:
+            # In bilingual mode, accept either canonical EN, canonical ZH, or abbreviation depending on target language
+            accepted_forms.append(canonical_zh)
+
         replaced_or_lost = []
         for record in records or []:
             before, after = record.get("source"), record.get("polished")
             if isinstance(before, str) and isinstance(after, str) and before != after:
-                if any(term_present(before, form) for form in forms) and not any(term_present(after, form) for form in accepted):
+                in_before = any(term_present(before, form, case_sensitive=cs if form != declared_abbr else True) for form in source_forms)
+                in_after = any(term_present(after, form, case_sensitive=cs if form != declared_abbr else True) for form in accepted_forms)
+                if in_before and not in_after:
                     replaced_or_lost.append(record.get("id"))
         if replaced_or_lost:
-            errors.append({"check": "terminology_scope",
-                           "message": f"{canonical} disappeared from original units",
-                           "details": replaced_or_lost})
-        elif not records and any(term_present(source, form) for form in forms) and not any(term_present(target, form) for form in accepted):
+            errors.append({
+                "check": "terminology_scope",
+                "message": f"{canonical} disappeared from original units",
+                "details": replaced_or_lost,
+            })
+        elif not records and any(term_present(source, form, case_sensitive=cs) for form in source_forms) and not any(term_present(target, form, case_sensitive=cs) for form in accepted_forms):
             errors.append({"check": "terminology_scope", "message": f"{canonical} disappeared from the draft"})
+
         abbreviation_check = "not_requested"
         full_form = term.get("full_form")
-        abbreviation = term.get("abbreviation")
-        if full_form and abbreviation:
-            if len(abbreviation_full_forms.get(abbreviation, set())) > 1:
+        if full_form and declared_abbr:
+            if len(abbreviation_full_forms.get(declared_abbr, set())) > 1:
                 abbreviation_check = "conflict"
             else:
-                abbreviation_re = re.compile(r"(?<![A-Za-z0-9])" + re.escape(abbreviation) + r"(?![A-Za-z0-9])")
-                first = abbreviation_re.search(target)
-                if first:
-                    definition_re = re.compile(
-                        re.escape(full_form) + r"\s*(?:\(\s*(" + re.escape(abbreviation) + r")\s*\)|（\s*("
-                        + re.escape(abbreviation) + r")\s*）)"
-                    )
-                    defined = any(first.start() in (match.start(1), match.start(2))
-                                  for match in definition_re.finditer(target))
-                    abbreviation_check = "pass" if defined else "fail"
-                    if not defined:
+                seg_results = {}
+                any_fail = False
+                any_pass = False
+                for seg_name, seg_text in segments:
+                    st, _ = _abbreviation_defined_at_first_use(seg_text, full_form, declared_abbr, canonical_zh)
+                    seg_results[seg_name] = st
+                    if st == "fail":
+                        any_fail = True
                         errors.append({
                             "check": "abbreviation_first_use",
-                            "message": f"first standalone {abbreviation} is not defined as {full_form} ({abbreviation})",
+                            "message": f"first standalone {declared_abbr} in {seg_name} is not defined as {full_form} ({declared_abbr})",
                         })
+                    elif st == "pass":
+                        any_pass = True
+                if any_fail:
+                    abbreviation_check = "fail"
+                elif any_pass:
+                    abbreviation_check = "pass"
                 else:
                     abbreviation_check = "abbreviation_absent"
+
         results.append({
             "canonical": canonical,
-            "remaining_aliases": remaining,
+            "canonical_zh": canonical_zh or None,
+            "remaining_aliases": all_remaining,
             "abbreviation_first_use": abbreviation_check,
             "unmatched_edit_ids": replaced_or_lost,
         })
+
     return {
         "path": str(path),
         "term_count": len(results),
@@ -655,8 +603,88 @@ def audit_termbase(path: Path, target: str, errors: list[dict[str, Any]],
     }
 
 
-def audit_result_fields(case_path: Path, result_path: Path, errors: list[dict[str, Any]]) -> dict[str, Any]:
-    """Check the runtime identifier and declared top-level fields."""
+def load_style_profile(style_arg: str | None) -> dict[str, Any] | None:
+    if not style_arg or style_arg == "auto":
+        return None
+    p = Path(style_arg)
+    if p.is_file():
+        return load_json(p)
+    profiles_file = SKILL_ROOT / "assets" / "style-profiles.json"
+    if not profiles_file.is_file():
+        raise ValueError(f"style profiles file not found: {profiles_file}")
+    data = load_json(profiles_file)
+    profiles = data.get("profiles", {})
+    if style_arg not in profiles:
+        raise ValueError(f"unknown style profile '{style_arg}'; available: {sorted(profiles)}")
+    return {"name": style_arg, **profiles[style_arg]}
+
+
+def audit_style_profile(
+    profile: dict[str, Any],
+    target: str,
+    records: list[dict[str, Any]] | None,
+    warnings: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Run style-profile checks (contractions, hype, colloquialisms, UK/US mix, crossref consistency)."""
+    pseudo_units = (
+        [{"id": r["id"], "source": r["polished"], "protected": False} for r in records]
+        if records
+        else [{"id": "DOC", "source": target, "protected": False}]
+    )
+    consistency = scan_manuscript_consistency(pseudo_units)
+    rule_hits: list[dict[str, Any]] = []
+    banned_codes = set(profile.get("flag_codes", []))
+    for u in pseudo_units:
+        for finding in scan_unit_diagnostics(u["source"]):
+            if not banned_codes or finding["code"] in banned_codes:
+                rule_hits.append({"id": u["id"], **finding})
+
+    style_issues: list[dict[str, Any]] = []
+    if profile.get("enforce_spelling_consistency", True) and consistency["uk_us_spelling_mix"]["detected"]:
+        style_issues.append({"kind": "uk_us_spelling_mix", "details": consistency["uk_us_spelling_mix"]})
+    if profile.get("enforce_crossref_consistency", True) and consistency["crossref_style_mix"]:
+        style_issues.append({"kind": "crossref_style_mix", "details": consistency["crossref_style_mix"]})
+    if profile.get("enforce_unit_spacing_consistency", True) and consistency["unit_spacing_mix"]["detected"]:
+        style_issues.append({"kind": "unit_spacing_mix", "details": consistency["unit_spacing_mix"]})
+    if rule_hits:
+        style_issues.append({"kind": "register_or_language_flags", "count": len(rule_hits), "samples": rule_hits[:30]})
+
+    if style_issues:
+        warnings.append({
+            "check": "style_profile",
+            "message": f"Style profile '{profile['name']}' reported {len(style_issues)} consistency/register item(s) to review.",
+            "details": style_issues,
+        })
+    return {
+        "profile": profile["name"],
+        "pass": not style_issues,
+        "issue_count": len(style_issues),
+        "issues": style_issues,
+    }
+
+
+def _json_type_matches(value: Any, expected: Any) -> bool:
+    if isinstance(expected, list):
+        return any(_json_type_matches(value, t) for t in expected)
+    if expected == "string":
+        return isinstance(value, str)
+    if expected == "boolean":
+        return isinstance(value, bool)
+    if expected == "integer":
+        return type(value) is int
+    if expected == "number":
+        return type(value) in (int, float)
+    if expected == "array":
+        return isinstance(value, list)
+    if expected == "object":
+        return isinstance(value, dict)
+    if expected == "null":
+        return value is None
+    return True
+
+
+def audit_result_fields(case_path: Path, result_path: Path, errors: list[dict[str, Any]], warnings: list[dict[str, Any]]) -> dict[str, Any]:
+    """Check case_id, declared top-level fields, types, enums, nested required fields, and output file existence."""
     case = load_json(case_path)
     result = load_json(result_path)
     if not isinstance(case, dict) or not isinstance(result, dict) or "case_id" not in case:
@@ -683,6 +711,7 @@ def audit_result_fields(case_path: Path, result_path: Path, errors: list[dict[st
         fields.extend(item for item in contract["required"] if isinstance(item, str))
     if not fields:
         raise ValueError("no result fields recognized in output_contract")
+
     if ("case_id" not in result or type(result["case_id"]) is not type(case["case_id"])
             or result["case_id"] != case["case_id"]):
         errors.append({"check": "result_contract", "message": "case_id must match the case value and JSON type"})
@@ -694,8 +723,176 @@ def audit_result_fields(case_path: Path, result_path: Path, errors: list[dict[st
         extras = sorted(set(result) - allowed)
         if extras:
             errors.append({"check": "result_contract", "message": "result contains extra fields forbidden by the contract", "details": extras})
-    return {"declared_fields": sorted(set(fields)), "missing_fields": missing,
-            "scope": "case identifier and top-level field presence; review types and nested constraints against original contract"}
+
+    # Validate top-level types, enums, and nested required keys when JSON-schema-like definitions are present
+    schema_violations: list[dict[str, Any]] = []
+    if isinstance(shape, dict):
+        for fname, fspec in shape.items():
+            if not isinstance(fspec, dict) or fname not in result:
+                continue
+            val = result[fname]
+            if "type" in fspec and not _json_type_matches(val, fspec["type"]):
+                schema_violations.append({"field": fname, "issue": f"expected type {fspec['type']}, got {type(val).__name__}"})
+            if "enum" in fspec and isinstance(fspec["enum"], list) and val not in fspec["enum"]:
+                schema_violations.append({"field": fname, "issue": f"value {val!r} not in allowed enum {fspec['enum']}"})
+            if isinstance(val, dict) and isinstance(fspec.get("required"), list):
+                nested_missing = sorted(set(fspec["required"]) - set(val))
+                if nested_missing:
+                    schema_violations.append({"field": fname, "issue": f"missing nested required keys {nested_missing}"})
+    if schema_violations:
+        errors.append({"check": "result_contract_schema", "message": "result violates declared schema type/enum/nested constraints", "details": schema_violations})
+
+    # Verify that any declared local output path in result.json actually exists on disk
+    missing_paths: list[dict[str, str]] = []
+    for k, v in result.items():
+        if isinstance(v, str) and (k.endswith(("_path", "_file")) or v.startswith("/app/output/")):
+            candidate = Path(v)
+            if not candidate.exists():
+                missing_paths.append({"field": k, "path": v})
+    if missing_paths:
+        warnings.append({"check": "result_artifact_paths", "message": "referenced output path(s) in result.json do not exist on disk", "details": missing_paths})
+
+    return {
+        "declared_fields": sorted(set(fields)),
+        "missing_fields": missing,
+        "schema_violations": schema_violations,
+        "missing_artifact_paths": missing_paths,
+        "scope": "case_id, declared fields, schema types/enums/nested required keys, and output artifact path existence",
+    }
+
+
+def _inline_token_diff(src: str, dst: str) -> str:
+    """Produce concise inline diff for localized edits, or clean stacked 原/改 view for restructured clauses."""
+    tok_re = re.compile(r"\s+|[\u4e00-\u9fff]|[^\s\u4e00-\u9fff]+")
+    a = tok_re.findall(src)
+    b = tok_re.findall(dst)
+    sm = difflib.SequenceMatcher(None, a, b)
+    if sm.ratio() < 0.65:
+        return f"**原：** {src}\n**改：** {dst}"
+    out: list[str] = []
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == "equal":
+            out.append("".join(a[i1:i2]))
+        elif tag == "delete":
+            out.append(f"~~{''.join(a[i1:i2])}~~")
+        elif tag == "insert":
+            out.append(f"**{''.join(b[j1:j2])}**")
+        elif tag == "replace":
+            out.append(f"~~{''.join(a[i1:i2])}~~ → **{''.join(b[j1:j2])}**")
+    return "".join(out)
+
+
+def _md_escape(text: str) -> str:
+    return text.replace("|", "\\|").replace("\n", "<br>")
+
+
+def render_change_report(report: dict[str, Any], records: list[dict[str, Any]] | None) -> str:
+    """Deterministically render a reviewer-ready Markdown audit & sentence-level diff report."""
+    lines: list[str] = [
+        "# 学术语言保真润色 · 逐句修改与核验报告",
+        "",
+        "## 1. 执行摘要与保真看板",
+        "",
+        f"- **审计状态**：`{report['status']}`（Errors: `{report['summary']['errors']}`, Warnings: `{report['summary']['warnings']}`, Mode: `{report['summary']['mode']}`）",
+        f"- **原文快照 SHA-256**：`{report['inputs']['source']['original_bytes_sha256']}`",
+        f"- **改稿 SHA-256**：`{report['inputs']['target']['sha256']}`",
+    ]
+    if report.get("edit_log"):
+        el = report["edit_log"]
+        total = max(1, el["valid_record_count"])
+        ratio = round(el["edited_record_count"] / total * 100, 1)
+        lines.append(
+            f"- **逐句覆盖**：共 `{el['valid_record_count']}` 个单元（修改 `{el['edited_record_count']}` / 保留 `{el['kept_record_count']}`，修改比例 `{ratio}%`，"
+            f"原文覆盖率 `{el['source_coverage']['percent']}%`，改文覆盖率 `{el['target_coverage']['percent']}%`）"
+        )
+    lines.extend([
+        "",
+        "| 核验项 | 状态 | 差异数 | 说明 |",
+        "| --- | :---: | ---: | --- |",
+    ])
+    check_labels = [
+        ("numbers", "数值与有效数字"),
+        ("measurements", "数值与复合单位"),
+        ("numeric_bounds", "显式比较符与阈值端点"),
+        ("sci_tokens", "化学/生物索引标识（如 CO2、PM2.5、IL-6）"),
+        ("math", "行内与独立公式"),
+        ("protected_blocks", "代码块、URL、DOI 与 Bohr 媒体标记"),
+        ("citations", "文献引用（编号 / LaTeX / Bohr / 作者-年份）"),
+        ("crossrefs", "图表公式章节交叉指向（规范 ID）"),
+        ("epistemic_tiers", "四级论断强度（审阅警示）"),
+        ("negations", "否定与无显著差异（审阅警示）"),
+        ("claim_relations", "因果 / 关联 / 增减方向（审阅警示）"),
+        ("scope_bounds", "适用范围与文字界限（审阅警示）"),
+    ]
+    checks = report.get("checks", {})
+    for key, label in check_labels:
+        if key not in checks:
+            continue
+        item = checks[key]
+        passed = item.get("pass", True)
+        status_icon = "PASS" if passed else ("WARN" if key in {"epistemic_tiers", "negations", "claim_relations", "scope_bounds"} else "FAIL")
+        diffs = item.get("differences")
+        diff_cnt = len(diffs) if isinstance(diffs, (list, dict)) else (0 if passed else 1)
+        note = "一致" if passed else "需回读或修正，详见 fidelity-audit.json"
+        lines.append(f"| {label} | `{status_icon}` | {diff_cnt} | {note} |")
+
+    # Termbase summary
+    if report.get("termbase"):
+        tb = report["termbase"]
+        lines.extend([
+            "",
+            "## 2. 术语表与缩写治理摘要",
+            "",
+            f"- 术语条目数：`{tb['term_count']}`；术语表内部冲突数：`{tb['conflict_count']}`",
+            "",
+            "| 规范术语 | 中文对应 | 残留别名 | 缩写首现核验 | 局部缺失单元 |",
+            "| --- | --- | --- | :---: | --- |",
+        ])
+        for t in tb["terms"]:
+            rem = ", ".join(t["remaining_aliases"]) if t["remaining_aliases"] else "—"
+            lost = ", ".join(t["unmatched_edit_ids"]) if t["unmatched_edit_ids"] else "—"
+            zh = t.get("canonical_zh") or "—"
+            lines.append(f"| `{_md_escape(t['canonical'])}` | {_md_escape(zh)} | {_md_escape(rem)} | `{t['abbreviation_first_use']}` | {lost} |")
+
+    # Sentence-by-sentence edit table
+    lines.extend(["", "## 3. 逐句修改对照表", ""])
+    if not records:
+        lines.append("_未提供逐句修改日志。_")
+    else:
+        edited = [r for r in records if r["action"] == "edit"]
+        if not edited:
+            lines.append("_所有单元均判定为 `keep`（未修改），完整保留记录见 `change-log.jsonl`。_")
+        else:
+            lines.extend([
+                f"共修改 `{len(edited)}` 个单元；其余 `{len(records) - len(edited)}` 个未修改单元均以 `action: \"keep\"` 完整记录于 `change-log.jsonl`。",
+                "",
+                "| ID | 来源定位 | 类别 | 原文 → 改文（行内差异） | 修改理由 | 待确认 |",
+                "| --- | --- | --- | --- | --- | --- |",
+            ])
+            for rec in edited:
+                cats = ", ".join(f"`{c}`" for c in rec["categories"])
+                diff_str = _inline_token_diff(rec["source"], rec["polished"])
+                unc = _md_escape(rec["uncertainty"]) if rec["uncertainty"].strip() else "—"
+                lines.append(
+                    f"| `{rec['id']}` | {_md_escape(rec['source_ref'])} | {cats} | {_md_escape(diff_str)} | {_md_escape(rec['reason'])} | {unc} |"
+                )
+
+    # Uncertainty & boundary register
+    lines.extend(["", "## 4. 材料缺失、冲突与人工确认清单", ""])
+    unc_records = [r for r in (records or []) if r.get("uncertainty", "").strip()]
+    if not unc_records and not report["errors"] and not report["warnings"]:
+        lines.append("- 未记录待人工确认项；确定性检查无错误与警示（仍建议结合上下文做最终专业核读）。")
+    else:
+        for rec in unc_records:
+            utype = rec.get("uncertainty_type") or "needs_human_review"
+            lines.append(f"- **[{utype}] `{rec['id']}` ({rec['source_ref']})**: {rec['uncertainty']}")
+        for err in report["errors"]:
+            lines.append(f"- **[audit_error / {err['check']}]**: {err['message']}")
+        for warn in report["warnings"]:
+            lines.append(f"- **[audit_warning / {warn['check']}]**: {warn['message']}")
+
+    lines.append("")
+    return "\n".join(lines)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -704,22 +901,27 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--target", required=True, type=Path, help="UTF-8 polished full text")
     parser.add_argument("--report", required=True, type=Path, help="JSON report to write")
     parser.add_argument("--edits", type=Path, help="UTF-8 JSONL sentence-level change log")
-    parser.add_argument("--assemble", action="store_true",
-                        help="Build and audit --target from a complete edit log; write only on pass")
-    parser.add_argument("--termbase", type=Path, help="optional UTF-8 terminology JSON")
-    parser.add_argument("--case", type=Path, help="optional original Harness case.json, paired with --result")
-    parser.add_argument("--result", type=Path, help="optional finished result.json, paired with --case")
-    parser.add_argument("--require-full-coverage", action="store_true", help="require edit records to cover all nonwhitespace source and target characters")
-    parser.add_argument("--strict-warnings", action="store_true", help="return exit code 1 when warnings remain")
+    parser.add_argument("--assemble", action="store_true", help="Build and audit --target from a complete edit log; write only on pass")
+    parser.add_argument("--overwrite", action="store_true", help="Allow --assemble to overwrite an existing --target path")
+    parser.add_argument("--termbase", type=Path, help="Optional UTF-8 terminology JSON (supports monolingual & bilingual entries)")
+    parser.add_argument("--mode", choices=("polish", "translate", "bilingual"), default="polish", help="Audit mode (default: polish)")
+    parser.add_argument("--style", help="Optional style profile name (from assets/style-profiles.json) or JSON path")
+    parser.add_argument("--section-abbreviation-check", action="store_true", help="Verify abbreviation first-use separately in Abstract and Main Body")
+    parser.add_argument("--strict-crossref-surface", action="store_true", help="Fail if cross-reference surface form changes (e.g. Figure 2 -> Fig. 2)")
+    parser.add_argument("--render-report", type=Path, help="Optional Markdown path to render human-readable verifiable change report")
+    parser.add_argument("--case", type=Path, help="Optional original Harness case.json, paired with --result")
+    parser.add_argument("--result", type=Path, help="Optional finished result.json, paired with --case")
+    parser.add_argument("--require-full-coverage", action="store_true", help="Require edit records to cover all nonwhitespace source and target characters")
+    parser.add_argument("--strict-warnings", action="store_true", help="Return exit code 1 when warnings remain")
     return parser
 
 
 def write_report(path: Path, report: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
-def run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
+def run(args: argparse.Namespace) -> tuple[dict[str, Any], int, list[dict[str, Any]] | None]:
     source = read_utf8(args.source)
     if not source.strip():
         raise ValueError("source contains no editable text")
@@ -727,74 +929,140 @@ def run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
     if args.assemble:
         if records is None:
             raise ValueError("--assemble requires --edits")
-        if args.target.exists():
-            raise ValueError("--assemble requires a new target path")
+        if args.target.exists() and not args.overwrite:
+            raise ValueError("--assemble requires a new target path (or pass --overwrite)")
         target = assemble_target(source, records)
     else:
         target = read_utf8(args.target)
-    before = invariants(source)
-    after = invariants(target)
+
+    cross_lingual = args.mode in {"translate", "bilingual"}
+    before = compute_invariants(source, cross_lingual=cross_lingual)
+    after = compute_invariants(target, cross_lingual=cross_lingual)
     errors: list[dict[str, Any]] = []
     warnings: list[dict[str, Any]] = []
-
     checks: dict[str, Any] = {}
-    for key in ("numbers", "measurements", "numeric_bounds"):
-        difference = counter_diff(before[key], after[key])
+
+    # 1. Numbers (exact digits/sign/sig-figs; comma-only formatting noted cleanly)
+    num_hard, num_fmt = _compare_numbers(before, after)
+    checks["numbers"] = {
+        "pass": not num_hard,
+        "source": serializable(before["numbers"]),
+        "target": serializable(after["numbers"]),
+        "differences": num_hard,
+        "formatting_only_comma_changes": num_fmt,
+    }
+    if num_hard:
+        errors.append({"check": "numbers", "message": "numbers differ between source and target", "details": num_hard})
+
+    # 2. Compound measurements, explicit numeric bounds, indexed sci tokens
+    for key, label in (
+        ("measurements", "measurements differ between source and target"),
+        ("numeric_bounds", "Explicit numerical comparison operators differ"),
+        ("sci_tokens", "indexed scientific/chemical/bio tokens differ between source and target"),
+    ):
+        diff = counter_diff(before[key], after[key])
         checks[key] = {
-            "pass": not difference,
+            "pass": not diff,
             "source": serializable(before[key]),
             "target": serializable(after[key]),
-            "differences": difference,
+            "differences": diff,
         }
-        if difference:
-            errors.append({"check": key, "message": f"{key} differ between source and target", "details": difference})
+        if diff:
+            errors.append({"check": key, "message": label, "details": diff})
 
+    # 3. Ordered math, citations, canonical crossrefs
     for key in ("math", "citations", "crossrefs"):
         passed = before[key] == after[key]
-        checks[key] = {
-            "pass": passed,
-            "source": before[key],
-            "target": after[key],
-        }
+        checks[key] = {"pass": passed, "source": before[key], "target": after[key]}
         if not passed:
             errors.append({"check": key, "message": f"ordered {key} differ between source and target"})
 
-    for key in ("qualifiers", "negations", "claim_relations"):
-        difference = counter_diff(before[key], after[key])
+    if before["crossrefs_surface"] != after["crossrefs_surface"]:
+        checks["crossrefs_surface_changes"] = {
+            "source": before["crossrefs_surface"],
+            "target": after["crossrefs_surface"],
+        }
+        if args.strict_crossref_surface:
+            errors.append({"check": "crossrefs_surface", "message": "cross-reference surface forms differ"})
+
+    # 4. Protected blocks (code, URLs, DOIs, Bohr media)
+    pb_diffs = _compare_protected_blocks(before["protected_blocks"], after["protected_blocks"])
+    checks["protected_blocks"] = {"pass": not pb_diffs, "differences": pb_diffs}
+    if pb_diffs:
+        errors.append({"check": "protected_blocks", "message": "protected code, URL, DOI or Bohr media tokens differ", "details": pb_diffs})
+
+    # 5. Unified epistemic-tier, negation, claim-relation & scope-bound checks
+    for key in ("qualifiers", "epistemic_tiers", "negations", "claim_relations", "scope_bounds"):
+        diff = counter_diff(before[key], after[key], presence_only=cross_lingual)
         checks[key] = {
-            "pass": not difference,
+            "pass": not diff,
             "source": serializable(before[key]),
             "target": serializable(after[key]),
-            "differences": difference,
+            "differences": diff,
         }
-        if difference:
+        if key != "qualifiers" and diff:
             warnings.append({
                 "check": key,
                 "message": f"review possible {key} changes; automated lexical counts are not a semantic proof",
-                "details": difference,
+                "details": diff,
             })
 
+    # 6. Edit log provenance, full coverage, and per-unit invariants
     edit_summary = None
+    clean_records = None
     if records is not None:
-        edit_summary = validate_edit_records(
-            records, source, target, args.require_full_coverage or args.assemble, errors, warnings
+        edit_summary, clean_records = validate_edit_records(
+            records,
+            source,
+            target,
+            args.require_full_coverage or args.assemble,
+            cross_lingual,
+            args.strict_crossref_surface,
+            errors,
+            warnings,
         )
     elif args.require_full_coverage:
         errors.append({"check": "edit_schema", "message": "--require-full-coverage requires --edits"})
     else:
         warnings.append({"check": "edit_schema", "message": "no sentence-level edit log was supplied"})
 
-    termbase_summary = audit_termbase(args.termbase, target, errors, source, records) if args.termbase else None
-    result_summary = audit_result_fields(args.case, args.result, errors) if args.case else None
+    # 7. Termbase & abbreviation governance
+    termbase_summary = (
+        audit_termbase(
+            args.termbase,
+            target,
+            errors,
+            source,
+            clean_records if clean_records is not None else records,
+            cross_lingual=cross_lingual,
+            section_abbr_check=args.section_abbreviation_check,
+        )
+        if args.termbase
+        else None
+    )
+
+    # 8. Optional style profile audit
+    style_summary = None
+    if args.style and args.style != "auto":
+        profile = load_style_profile(args.style)
+        if profile:
+            style_summary = audit_style_profile(profile, target, clean_records, warnings)
+
+    # 9. Optional Harness contract audit
+    result_summary = audit_result_fields(args.case, args.result, errors, warnings) if args.case else None
+
     status = "fail" if errors or (args.strict_warnings and warnings) else "pass"
     if args.assemble and status == "pass":
         args.target.parent.mkdir(parents=True, exist_ok=True)
-        with args.target.open("x", encoding="utf-8", newline="\n") as handle:
+        mode = "w" if args.overwrite else "x"
+        with args.target.open(mode, encoding="utf-8", newline="\n") as handle:
             handle.write(target)
+
     report = {
         "status": status,
         "tool": {"name": "fidelity_audit.py", "version": TOOL_VERSION},
         "summary": {
+            "mode": args.mode,
             "errors": len(errors),
             "warnings": len(warnings),
             "strict_warnings": args.strict_warnings,
@@ -802,9 +1070,15 @@ def run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
             "semantic_reread_still_required": True,
         },
         "inputs": {
-            "source": {"path": str(args.source), "sha256": hashlib.sha256(source.encode("utf-8")).hexdigest(),
-                       "original_bytes_sha256": hashlib.sha256(args.source.read_bytes()).hexdigest()},
-            "target": {"path": str(args.target), "sha256": hashlib.sha256(target.encode("utf-8")).hexdigest()},
+            "source": {
+                "path": str(args.source),
+                "sha256": hashlib.sha256(source.encode("utf-8")).hexdigest(),
+                "original_bytes_sha256": hashlib.sha256(args.source.read_bytes()).hexdigest(),
+            },
+            "target": {
+                "path": str(args.target),
+                "sha256": hashlib.sha256(target.encode("utf-8")).hexdigest(),
+            },
             "edits": str(args.edits) if args.edits else None,
             "edits_sha256": hashlib.sha256(args.edits.read_bytes()).hexdigest() if args.edits else None,
         },
@@ -812,12 +1086,13 @@ def run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
         "checks": checks,
         "edit_log": edit_summary,
         "termbase": termbase_summary,
+        "style_audit": style_summary,
         "result_contract": result_summary,
         "errors": errors,
         "warnings": warnings,
     }
     exit_code = 1 if status == "fail" else 0
-    return report, exit_code
+    return report, exit_code, clean_records
 
 
 def main() -> int:
@@ -833,19 +1108,27 @@ def main() -> int:
                              for path in (args.source, args.edits, args.termbase, args.case, args.result)):
         print("fidelity_audit: --target assembly path must be distinct from inputs", file=sys.stderr)
         return 2
+    if args.render_report and any(path is not None and args.render_report.resolve() == path.resolve() for path in protected):
+        print("fidelity_audit: --render-report must not overwrite inputs or target", file=sys.stderr)
+        return 2
+
+    clean_records = None
     try:
-        report, exit_code = run(args)
+        report, exit_code, clean_records = run(args)
     except (OSError, UnicodeError, ValueError, json.JSONDecodeError) as exc:
         report = {
             "status": "error",
             "tool": {"name": "fidelity_audit.py", "version": TOOL_VERSION},
-            "summary": {"errors": 1, "warnings": 0, "semantic_reread_still_required": True},
+            "summary": {"mode": args.mode, "errors": 1, "warnings": 0, "semantic_reread_still_required": True},
             "errors": [{"check": "execution", "message": str(exc)}],
             "warnings": [],
         }
         exit_code = 2
     try:
         write_report(args.report, report)
+        if args.render_report and report["status"] != "error":
+            args.render_report.parent.mkdir(parents=True, exist_ok=True)
+            args.render_report.write_text(render_change_report(report, clean_records), encoding="utf-8", newline="\n")
     except OSError as exc:
         print(f"failed to write report: {exc}", file=sys.stderr)
         return 2

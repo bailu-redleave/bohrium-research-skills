@@ -1,3 +1,17 @@
 {
-  "terms": []
+  "terms": [
+    {
+      "canonical": "replace-with-canonical-term",
+      "aliases": [
+        "replace-with-forbidden-variant-or-old-spelling"
+      ],
+      "full_form": "optional-confirmed-full-form",
+      "abbreviation": "OPT",
+      "canonical_zh": "可选规范中文术语",
+      "aliases_zh": [
+        "可选需统一的中文旧译"
+      ],
+      "case_sensitive": false
+    }
+  ]
 }

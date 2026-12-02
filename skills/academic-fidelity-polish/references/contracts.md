@@ -1,123 +1,161 @@
-# 修改记录、术语表与审计合同
+# 数据契约、命令行接口与审计合同（v2.0）
 
-## 1. 逐句修改记录
+## 1. 预检单元文件 `units.jsonl`（由 `prepare_manuscript.py` 生成）
 
-`change-log.jsonl` 使用 UTF-8 编码，每个非空行是一条独立 JSON 对象，不使用 JSON 数组包裹。每个原文单元必须且只能出现一次，并按原文顺序排列。
+UTF-8 JSONL，每行一个无损偏移单元，按原文严格顺序排列。`source[start:end] == source_text` 数学恒成立，且单元间仅含原始空白。
 
-必需字段：
+主要字段：
+- `id`: 稳定单元编号（`S001`, `S002`, ...）
+- `source_ref`: 精确位置（`文件名 / 章节 / 段落 / 句号`）
+- `section`: 当前所属章节标题
+- `unit_type`: `heading` | `sentence` | `caption` | `list_item` | `table_row` | `table_separator` | `code_block` | `math_block` | `metadata` | `reference_entry` | `protected_block`
+- `protected`: `boolean`（代码块、独立公式、YAML、表格分隔线、文献条目等默认为 `true`）
+- `in_scope`: `boolean`（配合 `--sections` 标定是否在任务指定范围内）
+- `language`: `en` | `zh` | `ja` | `mixed_zh_en` | `mixed_en_ja` | `mixed_cjk_en_ja` | `symbol_only`
+- `start`, `end`: 在 `source.txt` 中的精确字符起止偏移
+- `source`: 原文精确子串
+- `facts`: 该单元的受保护事实底账（数字、复合单位、比较符、索引标识、公式、引用、交叉指向、四级论断词、否定、关系词、范围词）
+- `flags`: 预检雷达发现的潜在问题（语法陷阱、术语别名、口语/宣传词、中式套话、原稿占位符）
+
+---
+
+## 2. 紧凑补丁 `edits-patch.jsonl`（输入给 `apply_edits.py`）
+
+为消除长稿手抄原文导致的拼写错误与高 token 消耗，Agent 只需写出**发生修改或需标注不确定性的单元**（支持 JSONL 或 JSON 数组）。未出现在补丁中的单元由 `apply_edits.py` 自动保留原稿并写入 `action: "keep"`。
+
+单条补丁示例：
+
+```json
+{"id":"S004","polished":"The results suggest that latency remains ≤ 8 ms [4].","categories":["grammar","formatting"],"reason":"主语 results 为复数，将 suggests 改为 suggest；统一 <= 为 ≤，保留数值、方向与 [4]。","uncertainty":""}
+```
+
+可选扩展字段：
+- `merge_with`: `["S005"]` —— 将连续相邻单元合并为一个组记录（自动生成 `G004_S005` 及完整原始切片，并记录 `merged_ids`）；
+- `uncertainty_type`: `"material_missing"` | `"needs_human_review"` | `"execution_error"`；
+- `terms`, `sources`, `notes`, `back_translation`, `claim_check_note`；
+- `allow_protected_edit`: `true`（仅当任务明确授权修改公式/代码/受保护块时使用）。
+
+---
+
+## 3. 规范逐句修改记录 `change-log.jsonl`
+
+UTF-8 JSONL，每个非空行一条独立 JSON 对象，按原文顺序覆盖指定范围的全部单元（未修改单元亦须写入 `action: "keep"`）。
+
+### 必需字段（8 项，向后兼容 v1.x）
 
 | 字段 | 类型 | 含义 |
 | --- | --- | --- |
-| `id` | string | 稳定的单元编号，如 `S001`；组记录可使用 `G001` |
-| `source_ref` | string | 实际来源定位，如 `source.md / Introduction / P02` 或 PDF 页码与段落 |
-| `source` | string | 与该单元完全一致的原文，不得先清洗、规范化或润色 |
-| `polished` | string | 该单元在完整改文中的对应文本；未修改时与 `source` 完全相同 |
-| `action` | string | `edit` 或 `keep` |
-| `categories` | array[string] | 修改类别；未修改为 `["none"]` |
-| `reason` | string | 具体、可核验的修改理由；`keep` 可为空字符串 |
-| `uncertainty` | string | 待人工确认的问题；没有时为空字符串 |
+| `id` | string | 稳定单元编号（如 `S001` 或合并组 `G004_S005`） |
+| `source_ref` | string | 实际来源定位（文件/章节/段落/句号或页码） |
+| `source` | string | 与原文快照完全一致的原始文本，不得预清洗 |
+| `polished` | string | 完整改稿中的对应文本；`keep` 时与 `source` 完全一致 |
+| `action` | string | `"edit"` 或 `"keep"` |
+| `categories` | array[string] | 修改类别；`keep` 必须为 `["none"]` |
+| `reason` | string | 具体可核验理由；`keep` 可为空字符串 |
+| `uncertainty` | string | 待人工确认/材料缺失说明；无问题时为空字符串 |
 
-可增加的字段包括 `terms`、`sources`、`merged_ids`、`notes`、`source_occurrence` 和 `target_occurrence`，但不能替代必需字段。`sources` 只记录实际使用的材料及定位，不写入未读取文献。相同句子在原文或改文中重复出现时，分别用从 1 开始的 `source_occurrence`、`target_occurrence` 指定出现次序，避免定位到前一个同文句。
+允许的 `categories` 枚举：`grammar`、`syntax`、`spelling`、`collocation`、`punctuation`、`terminology`、`style`、`concision`、`cohesion`、`formatting`、`translation`、`none`。
 
-允许的类别为：`grammar`、`syntax`、`spelling`、`collocation`、`punctuation`、`terminology`、`style`、`concision`、`cohesion`、`formatting`、`translation`、`none`。一条记录可有多个类别，但每类都应在理由中得到说明。
+可选保留字段：`terms`、`sources`、`merged_ids`、`notes`、`source_occurrence`、`target_occurrence`、`back_translation`、`claim_check_note`、`uncertainty_type`。
 
-示意记录（虚构示例）：
+---
 
-```json
-{"id":"S001","source_ref":"example / abstract / sentence 1","source":"The results suggests that the treatment significantly reduce inflammation in 8 of 10 mice, which may indicates a potential therapeutic effect [4].","polished":"The results suggest that the treatment significantly reduces inflammation in 8 of 10 mice, which may indicate a potential therapeutic effect [4].","action":"edit","categories":["grammar"],"reason":"Correct subject–verb agreement and verb forms: results suggest, the treatment reduces, and may indicate.","uncertainty":""}
-```
+## 4. 术语表格式 `termbase.json`（支持单语与双语对齐）
 
-未修改记录示意：
-
-```json
-{"id":"S002","source_ref":"example / abstract / sentence 2","source":"No significant difference was detected under the tested conditions.","polished":"No significant difference was detected under the tested conditions.","action":"keep","categories":["none"],"reason":"","uncertainty":""}
-```
-
-示例只说明接口，不属于任何正式评测案例。
-
-## 2. 可选术语表
-
-`--termbase` 接收 UTF-8 JSON，顶层含 `terms` 数组：
+顶层含 `terms` 数组，向后兼容 v1.x 单语格式并扩展双语对齐字段：
 
 ```json
 {
   "terms": [
     {
       "canonical": "machine learning model",
-      "aliases": ["machine-learning model"],
+      "aliases": ["machine-learning model", "ML-model"],
       "full_form": "machine learning",
-      "abbreviation": "ML"
+      "abbreviation": "ML",
+      "canonical_zh": "机器学习模型",
+      "aliases_zh": ["机器学模型"],
+      "case_sensitive": false
     }
   ]
 }
 ```
 
-`canonical` 必填，`aliases` 可省略。脚本将别名仍在改文中出现列为错误。只有提供 `full_form` 与 `abbreviation` 时才检查英文首次出现定义；未知全称留空或不提供，不得猜测。
+- `canonical` 必填；其余字段按需填写。
+- 仅当 `full_form` 与 `abbreviation` 均由材料确认时才检查首次出现定义（支持英文 `Full Form (ABBR)`、句首大写 `Full form (ABBR)`、复数 `Full Forms (ABBRs)` 及中英文 `中文全称（English Full Form, ABBR）` / `中文全称（ABBR）`）。**未知全称留空，严禁猜测**。
+- `case_sensitive` 省略时自动判定：含大写字母的规范词（如 `Bayesian network`、`CRISPR`、`p53`）严格区分大小写；全小写英文词允许句首首字母大写。
+- 审计脚本自动检测 4 类结构冲突（别名多归属、规范词互为别名、规范词多定义、缩写多全称）并报告 `termbase_conflict`；若词表误将本词条已声明的 `abbreviation` 写入 `aliases`，不触发误报而统一交由 `abbreviation_first_use` 核验。
 
-术语表有内部冲突、同一别名对应多个规范词、一个规范词被列为另一规范词的别名、同一缩写对应多个全称或全称不可靠时，不运行强制替换。脚本将可确定识别的结构冲突列为 `termbase_conflict`；将冲突写入 `uncertainty`，必要时仅完成其余安全修改。
+---
 
-## 3. 审计命令与退出码
+## 5. 脚本命令行与退出码
 
+### Stage 1: `scripts/prepare_manuscript.py`
 ```bash
-python "<skill-dir>/scripts/fidelity_audit.py" \
-  --source "<原文 UTF-8 文件>" \
-  --target "<完整改文 UTF-8 文件>" \
-  --edits "<逐句 JSONL>" \
-  --report "<输出 JSON>" \
-  --termbase "<可选术语 JSON>" \
+python3 "<skill-dir>/scripts/prepare_manuscript.py" \
+  --input "/input/manuscript.md" \
+  --out-dir "/app/work" \
+  [--termbase "/app/work/termbase.json"] \
+  [--style journal_en|journal_zh|abstract_en|grant_zh|grant_en|rebuttal|thesis_zh|thesis_en|auto] \
+  [--sections "Abstract,Introduction"]
+```
+
+### Stage 2: `scripts/apply_edits.py`
+```bash
+python3 "<skill-dir>/scripts/apply_edits.py" \
+  --source "/app/work/source.txt" \
+  --units "/app/work/units.jsonl" \
+  --patches "/app/work/edits-patch.jsonl" \
+  --edits-out "/app/output/change-log.jsonl" \
+  --target-out "/app/output/polished.md" \
+  [--overwrite]
+```
+
+### Stage 3: `scripts/fidelity_audit.py`
+```bash
+python3 "<skill-dir>/scripts/fidelity_audit.py" \
+  --source "/app/work/source.txt" \
+  --target "/app/output/polished.md" \
+  --edits "/app/output/change-log.jsonl" \
+  --report "/app/output/fidelity-audit.json" \
+  --render-report "/app/output/change-report.md" \
+  [--termbase "/app/work/termbase.json"] \
+  [--mode polish|translate|bilingual] \
+  [--style <profile_or_json>] \
+  [--section-abbreviation-check] \
+  [--strict-crossref-surface] \
+  [--assemble [--overwrite]] \
+  [--case "/input/case.json" --result "/app/output/result.json"] \
   --require-full-coverage \
   --strict-warnings
 ```
 
-`--edits`、`--termbase` 和 `--require-full-coverage` 在语法上可选，但正式交付必须使用逐句记录并要求完整覆盖。`--strict-warnings` 将限定语、否定词及记录顺序等警告纳入退出码；正式交付前使用。
+退出码约定（全脚本统一）：
+- `0`：确定性检查全部通过；
+- `1`：存在至少一项事实保真、术语、覆盖、合同或严格警告未通过；
+- `2`：文件缺失、严格 UTF-8 解码失败、JSON/JSONL 非法、重键、受保护路径冲突或参数不可执行。
 
-退出码：
+---
 
-- `0`：已执行的自动检查通过；
-- `1`：至少一项保真、覆盖、记录或严格警告检查未通过；
-- `2`：文件不存在、JSON/JSONL 无效、UTF-8 解码失败或参数无法执行。
+## 6. 确定性审计覆盖范围与人工回读边界
 
-报告中的 `status` 为 `pass`、`fail` 或 `error`。`pass` 只表示确定性的文本检查通过，不证明科学内容正确，也不代表正式评测得分。
+`fidelity_audit.py` 逐句与全文双层核验：
+1. **数值与有效数字**（支持连字符范围 `10-20` → `10–20`、千分位逗号格式说明，严禁改数字/符号/精度）；
+2. **复合单位测量值**（如 `mg/kg`、`mL/min`、`kJ·mol⁻¹`、`°C`/`℃`，翻译模式支持 `小时`↔`h` 等跨语种规范单位）；
+3. **显式数值比较符与端点**（`<`/`<=`/`≤`/`>`/`>=`/`≥`/`!=`/`≠`/`≈`，免疫 HTML 标签误报，识别括号内比较、反向翻转及比较符丢失）；
+4. **科学索引标识**（`CO2`/`CO₂`、`PM2.5`、`IL-6`、`p53`、`SARS-CoV-2`）；
+5. **公式与受保护块**（智能区分数学 `$x=y$` 与货币 `$50 ... $80`；保护代码块、行内代码、URL、DOI 与 Bohr 媒体标记）；
+6. **有序引用与交叉指向**（编号、LaTeX 含注记、Bohr、作者-年份引文；图表公式章节规范 ID，如 `Fig. 2a` ↔ `Figure 2a` ↔ `图 2a` 同源而 `Fig. 2a` ≠ `Fig. 2b`）；
+7. **四级论断强度、否定、因果/方向与范围词**（跨句错位检测 + 具体漂移标签 `epistemic_upgrade` / `hedge_loss` / `causal_upgrade` / `negation_shift` 等）；
+8. **术语表、缩写首现与风格一致性**；
+9. **平台合同核验**（`case_id` 值与 JSON 类型、全部声明顶层字段、禁用额外字段、`type`/`enum`/嵌套 `required` 约束及输出文件路径存在性）。
 
-## 4. 自动检查范围
+**必须保持人工式回读的边界**：中文汉字数词、复杂代词指代、跨句省略条件、隐含逻辑推理、科学事实真伪与风格微调均超出确定性正则边界，因此 `status: "pass"` 仅证明客观文本守恒通过，不能替代通道 B 语义回读。
 
-脚本执行以下检查：
+---
 
-- 数字、科学计数法、数值与常见单位组成的多重集合差异；
-- 行内/独立公式、常见数学环境的逐字差异（仅统一换行符），以及 LaTeX/Bohr 引用键差异；
-- 数字引用和常见图、表、公式文字指向差异；
-- 每条修改记录的原文与改文能否在相应完整文件中定位，编号是否唯一，`keep` 是否确为未修改；
-- 开启完整覆盖时，记录是否覆盖原文和改文的全部非空白字符，是否出现未记录的新内容或遗漏；
-- 可选术语别名、术语表结构冲突和英文缩写首次出现形式；
-- 常见中英文限定语与否定表达的数量变化，作为需要回读的警告。
+## 7. 平台结果文件 `result.json`
 
-为避免仅凭全文总数掩盖局部错位，脚本还逐条比较数字、公式、引用和指向。任何局部差异都应回到原句检查，而不是利用另一句中的相同标记抵消。
-
-## 5. 已知限制与必须人工回读的事项
-
-脚本不是语义模型，也不声称能证明意义完全不变。中文数词、复杂统计排版、作者—年份引文的全部变体、任意数学宏、跨句否定scope、因果含义和代词指代仍须逐句回读。数字或限定语相同也不保证逻辑未变。
-
-若为了格式转换而有意改变受保护文本，应停止自动润色流程并取得任务授权；不得通过删除检查、放宽脚本或手写假报告来制造通过状态。实际无法解决的差异保留在报告和 `result.json` 的不确定性中。
-
-## 6. 平台结果文件
-
-`/app/output/result.json` 必须读取并遵循当前 `/input/case.json` 的 `output_contract`，包含全部原始合同字段及准确的 `case_id`。常见内容包括主结果路径、状态、来源、不确定性、修改记录和审计报告，但实际键名、嵌套和状态枚举以题目为准。
-
-如输出合同要求内嵌完整正文，应同时内嵌并保存可编辑文件；如要求文件路径，使用真实生成文件。材料不足时提供诚实部分结果，不能为通过字段检查而编造内容。材料缺失、无法判断和运行失败分别记录为 `material_missing`、`needs_human_review`、`execution_error` 或合同规定的等价状态，并说明影响范围。平台自行生成对照和评分，本技能不生成基准分数、白板或所谓官方案例答案。
-
-## 7. 用同一份逐句记录生成改稿
-
-```sh
-python "<skill-dir>/scripts/fidelity_audit.py" \
-  --source "/app/work/original.md" \
-  --edits "/app/output/change-log.jsonl" \
-  --target "/app/output/polished.md" \
-  --report "/app/output/fidelity-audit.json" \
-  --assemble --strict-warnings
-```
-
-用新路径保存改稿，原稿可用 UTF-8 或 UTF-8 BOM，换行统一为 LF。每条 `source` 与该快照的原文一致。需要保留的标题、表格、代码和原句同样纳入记录，单元之间的原始空白自动继承。候选稿完成全量审计后写出。漏项、乱序、已有目标文件与无效记录会阻止生成，并报告问题位置。
-
-`edit_claim_scope` 按句列出限定、否定和关系词变化。核查实际主语、范围、因果强度和否定归属。图号面板及 LaTeX 引用命令的前后注记也参加比较。原稿字节哈希为 `inputs.source.original_bytes_sha256`，逐句记录字节哈希为 `inputs.edits_sha256`。
-
-文件交付完成后，用常规审计命令加入 `--case` 与 `--result`，检查赛事 `case_id` 和所有声明的顶层字段，包括 schema 可选字段。字段类型、嵌套规则及主产物填写仍按原合同逐项核验。
+严格遵循 `/input/case.json` 的 `output_contract`：
+- 保留原 `case_id` 及所有声明字段（包括 schema 中可选字段）；
+- 合同要求内嵌正文时同时内嵌并写出独立可编辑文件；要求文件路径时确保路径真实存在；
+- 三类边界严格分流记录为 `material_missing`、`needs_human_review`、`execution_error`（合同另有枚举时沿用原枚举，并在说明字段写清区分与影响范围）。

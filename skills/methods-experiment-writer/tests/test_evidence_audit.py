@@ -19,6 +19,22 @@ def save(path, value):
 
 
 class AuditTests(unittest.TestCase):
+    def test_number_with_wrong_unit_is_reported_at_the_linked_line(self):
+        self.entry.update(unit="ms", draft_locator="line 1")
+        self.row.update(unit="ms", draft_locator="line 1")
+        (self.out / "chapter.md").write_text("The configured delay was 16 h.\n", encoding="utf-8")
+        report = self.audit()
+        row = next(w for w in report["warnings"] if w["code"] == "quantity_unit_mismatch")
+        detail, = json.loads(row["message"])
+        self.assertEqual((detail["line"], detail["value"], detail["unit"], detail["recorded_units"]),
+                         (1, "16", "h", ["ms"]))
+
+    def test_equivalent_micro_unit_spellings_pass(self):
+        self.entry.update(unit="μs", draft_locator="line 1")
+        self.row.update(unit="μs", draft_locator="line 1")
+        (self.out / "chapter.md").write_text("The configured delay was 16 µs.\n", encoding="utf-8")
+        self.assertNotIn("quantity_unit_mismatch", {w["code"] for w in self.audit()["warnings"]})
+
     def test_compact_units_and_unicode_minus_are_audited_in_chapter(self):
         (self.out / "chapter.md").write_text(
             "At −16 °C, latency was 8ms for model16 and trial08.\n", encoding="utf-8")
@@ -67,11 +83,13 @@ class AuditTests(unittest.TestCase):
 
     def run_cli(self, command, *extra):
         args = [sys.executable, str(SCRIPT), command, '--case', str(self.source / 'case.json'),
-                '--input-root', str(self.source), '--output-dir', str(self.out)]
+                '--input-root', str(self.source)]
         if command == 'audit':
-            args += ['--chapter', str(self.out / 'chapter.md'), '--report', str(self.out / 'audit.json')]
-        else:
+            args += ['--output-dir', str(self.out), '--chapter', str(self.out / 'chapter.md'), '--report', str(self.out / 'audit.json')]
+        elif command == 'extract':
             args += ['--work-dir', str(self.base / 'work')]
+        else:
+            args += ['--output-dir', str(self.out), '--work-dir', str(self.base / 'work')]
         return subprocess.run(args + list(extra), capture_output=True, text=True)
 
     def audit(self, expected=None, extra=()):
@@ -274,6 +292,253 @@ class AuditTests(unittest.TestCase):
 
     def test_python38_syntax(self):
         ast.parse(SCRIPT.read_text(encoding='utf-8'), feature_version=(3, 8))
+        ast.parse(Path(__file__).read_text(encoding='utf-8'), feature_version=(3, 8))
+
+    def test_json_pointer_verification_and_extraction(self):
+        cfg = self.source / 'model_cfg.json'
+        cfg.write_text(json.dumps({'optimizer': {'learning_rate': 0.0003}, 'epochs': 10}, indent=2), encoding='utf-8')
+        save(self.source / 'case.json', self.case)
+        proc = self.run_cli('extract')
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        digest = json.loads((self.base / 'work' / 'source_digest.json').read_text(encoding='utf-8'))
+        names = {p['name']: p for p in digest['structured_parameters']}
+        self.assertIn('optimizer.learning_rate', names)
+        self.assertIn('#/optimizer/learning_rate', names['optimizer.learning_rate']['locator'])
+        self.assertTrue((self.base / 'work' / 'extraction_brief.md').is_file())
+
+        self.entry['sources'][0] = {
+            'path': 'model_cfg.json',
+            'locator': '#/optimizer/learning_rate',
+            'quote': '"learning_rate": 0.0003',
+        }
+        self.entry['value'] = 0.0003
+        self.row.update(value='0.0003', source_path='model_cfg.json', source_locator='#/optimizer/learning_rate')
+        (self.out / 'chapter.md').write_text('The learning rate was 0.0003 samples.\n', encoding='utf-8')
+        self.audit()
+
+        self.entry['sources'][0]['locator'] = '#/optimizer/nonexistent_key'
+        self.audit('source_pointer_not_found')
+
+    def test_multi_source_override_chain_yaml_python_shell(self):
+        (self.source / 'train.yaml').write_text('optimizer:\n  learning_rate: 0.001\ntraining:\n  epochs: 20\n', encoding='utf-8')
+        (self.source / 'train.py').write_text(
+            'import argparse\n'
+            'def main():\n'
+            '    p = argparse.ArgumentParser()\n'
+            '    p.add_argument("--learning_rate", type=float, default=1e-4)\n'
+            '    return p.parse_args()\n',
+            encoding='utf-8',
+        )
+        (self.source / 'run.sh').write_text('python3 train.py --learning_rate 3e-4\n', encoding='utf-8')
+        save(self.source / 'case.json', self.case)
+        proc = self.run_cli('init')
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        digest = json.loads((self.base / 'work' / 'source_digest.json').read_text(encoding='utf-8'))
+        conflicts = {c['canonical_key']: c for c in digest['conflict_candidates']}
+        self.assertIn('learning_rate', conflicts)
+        self.assertEqual(conflicts['learning_rate']['kind'], 'override_chain')
+        self.assertEqual(conflicts['learning_rate']['highest_precedence_candidate']['source_role'], 'cli_override')
+        self.assertAlmostEqual(float(conflicts['learning_rate']['highest_precedence_candidate']['value']), 0.0003)
+
+    def test_dataset_split_counts_and_arithmetic_check(self):
+        ds_dir = self.source / 'data'
+        ds_dir.mkdir()
+        (ds_dir / 'train.csv').write_text('id,label\n1,a\n2,b\n3,a\n', encoding='utf-8')
+        (ds_dir / 'val.csv').write_text('id,label\n4,b\n', encoding='utf-8')
+        (ds_dir / 'test.csv').write_text('id,label\n5,a\n', encoding='utf-8')
+        (ds_dir / 'all.jsonl').write_text('{"id":1}\n{"id":2}\n{"id":3}\n{"id":4}\n{"id":5}\n', encoding='utf-8')
+        save(self.source / 'case.json', self.case)
+        proc = self.run_cli('extract')
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        digest = json.loads((self.base / 'work' / 'source_digest.json').read_text(encoding='utf-8'))
+        self.assertEqual(len(digest['dataset_checks']), 1)
+        chk = digest['dataset_checks'][0]
+        self.assertEqual(chk['split_sum'], 5)
+        self.assertEqual(chk['declared_total'], 5)
+        self.assertTrue(chk['arithmetic_consistent'])
+
+    def test_docx_input_prescan_in_source_digest(self):
+        doc_in = self.source / 'draft.docx'
+        with zipfile.ZipFile(doc_in, 'w') as archive:
+            archive.writestr('word/document.xml', """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:body><w:p><w:r><w:t>The learning rate was 0.0003.</w:t></w:r></w:p></w:body></w:document>""")
+        save(self.source / 'case.json', self.case)
+        proc = self.run_cli('extract')
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        digest = json.loads((self.base / 'work' / 'source_digest.json').read_text(encoding='utf-8'))
+        self.assertEqual(len(digest['docx_summaries']), 1)
+        self.assertEqual(digest['docx_summaries'][0]['non_empty_paragraphs'], 1)
+        self.assertIn('0.0003', digest['docx_summaries'][0]['candidate_paragraphs'][0]['text'])
+
+    def test_smart_encoding_utf16_and_gb18030(self):
+        (self.source / 'win_run.log').write_bytes('batch_size=32\nval_acc=0.91\n'.encode('utf-16-le'))
+        (self.source / 'notes_zh.txt').write_bytes('实验说明：learning_rate=0.001，共训练20轮。\n'.encode('gb18030'))
+        save(self.source / 'case.json', self.case)
+        proc = self.run_cli('extract')
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        digest = json.loads((self.base / 'work' / 'source_digest.json').read_text(encoding='utf-8'))
+        by_path = {c['relative_path']: c for c in digest['text_parameter_candidates']}
+        self.assertIn('win_run.log', by_path)
+        self.assertIn('notes_zh.txt', by_path)
+        self.assertIn('实验说明', by_path['notes_zh.txt']['candidate_lines'][0]['text'])
+
+    def test_oversized_log_head_and_tail_extraction(self):
+        big_log = self.source / 'huge_train.log'
+        filler = ('info: heartbeat ok\n' * 120000)
+        big_log.write_text('cmd: python3 train.py --lr 0.0005\n' + filler + 'final_test_acc=0.945\n', encoding='utf-8')
+        save(self.source / 'case.json', self.case)
+        proc = self.run_cli('extract')
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        digest = json.loads((self.base / 'work' / 'source_digest.json').read_text(encoding='utf-8'))
+        log_cand = next(c for c in digest['text_parameter_candidates'] if c['relative_path'] == 'huge_train.log')
+        texts = [item['text'] for item in log_cand['candidate_lines']]
+        self.assertTrue(any('0.0005' in t for t in texts))
+        self.assertTrue(any('0.945' in t for t in texts))
+        self.assertTrue(any(exc['issue'] == 'truncated_head_tail_scan' for exc in digest['file_exceptions']))
+
+    def test_init_without_case_file_falls_back_gracefully(self):
+        proc = subprocess.run(
+            [sys.executable, str(SCRIPT), 'init', '--input-root', str(self.source),
+             '--work-dir', str(self.base / 'work'), '--output-dir', str(self.out)],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        res = json.loads((self.out / 'result.json').read_text(encoding='utf-8'))
+        self.assertEqual(res['case_id'], 'local-case')
+        self.assertTrue((self.base / 'work' / 'extraction_brief.md').is_file())
+
+    def test_sync_and_audit_sync_closed_contract(self):
+        self.case['output_contract']['additionalProperties'] = False
+        save(self.source / 'case.json', self.case)
+        save(self.out / 'result.json', {'manuscript': 'chapter.md', 'optional_note': None})
+        save(self.out / 'run_metadata.json', {
+            'case_id': self.case['case_id'],
+            'status': 'partial',
+            'sources': [],
+            'uncertainty': [],
+            'change_records': [{'type': 'generated'}],
+        })
+        self.ledger['entries'].append({
+            'id': 'E002', 'kind': 'parameter', 'claim': 'Random seed',
+            'name': 'seed', 'value': None, 'unit': '',
+            'scope': {'object': 'training', 'stage': 'configuration', 'context': 'run-A'},
+            'status': 'missing', 'sources': [], 'draft_locator': None,
+            'author_query': 'Please confirm the random seed.',
+        })
+        save(self.out / 'evidence_ledger.json', self.ledger)
+        (self.out / 'parameter_table.csv').unlink(missing_ok=True)
+        (self.out / 'evidence_map.md').unlink(missing_ok=True)
+
+        sync_proc = subprocess.run(
+            [sys.executable, str(SCRIPT), 'sync', '--output-dir', str(self.out),
+             '--case', str(self.source / 'case.json'), '--sync-result-provenance'],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(sync_proc.returncode, 0, sync_proc.stderr)
+        meta = json.loads((self.out / 'run_metadata.json').read_text(encoding='utf-8'))
+        self.assertEqual(meta['sources'], ['evidence_ledger.json'])
+        self.assertTrue(meta['uncertainty'])
+        res_disk = json.loads((self.out / 'result.json').read_text(encoding='utf-8'))
+        self.assertEqual(set(res_disk), {'manuscript', 'optional_note'})
+
+        proc = self.run_cli('audit', '--sync', '--harness-contract')
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        report = json.loads((self.out / 'audit.json').read_text(encoding='utf-8'))
+        self.assertEqual(report['errors'], [], report)
+
+    def test_thousand_separators_and_scientific_notation_matching(self):
+        self.ledger['entries'] = [
+            dict(self.entry, id='E001', name='samples', value=10000, unit='samples', draft_locator='line 1'),
+            dict(self.entry, id='E002', name='score', value=1200.75, unit='', draft_locator='line 1'),
+            dict(self.entry, id='E003', name='lr', value=0.0003, unit='', draft_locator='line 2'),
+            dict(self.entry, id='E004', name='eps', value=1e-5, unit='', draft_locator='line 2'),
+        ]
+        (self.out / 'evidence_map.md').write_text('E001 E002 E003 E004\n', encoding='utf-8')
+        (self.out / 'parameter_table.csv').write_text('name,value,unit,object,stage,scope,evidence_id,status,draft_locator,source_path,source_locator,notes\n', encoding='utf-8')
+        (self.out / 'chapter.md').write_text(
+            'We evaluated 10,000 samples achieving 1,200.75.\n'
+            'The learning rate was $3 \\times 10^{-4}$ with epsilon 10⁻⁵.\n',
+            encoding='utf-8',
+        )
+        report = self.audit(extra=['--sync'])
+        codes = {w['code'] for w in report['warnings']}
+        self.assertNotIn('unmatched_numbers', codes, report['warnings'])
+        self.assertNotIn('number_scope_mismatch', codes, report['warnings'])
+
+        (self.out / 'chapter.md').write_text(
+            'We evaluated 10,500 samples achieving 1,200.75.\n'
+            'The learning rate was $5 \\times 10^{-4}$ with epsilon 10⁻⁵.\n',
+            encoding='utf-8',
+        )
+        report2 = self.audit(extra=['--sync'])
+        warn = next(w for w in report2['warnings'] if w['code'] == 'unmatched_numbers')
+        vals = [d['value'] for d in json.loads(warn['message'])]
+        self.assertIn('10,500', vals)
+        self.assertIn('5 \\times 10^{-4}', vals)
+
+    def test_compound_and_computing_units_checking(self):
+        self.entry.update(value=5, unit='μg/mL', draft_locator='line 1')
+        self.ledger['entries'].append(dict(self.entry, id='E002', name='vram', value=24, unit='GB', draft_locator='line 2'))
+        (self.out / 'chapter.md').write_text(
+            'Reagent concentration was 5 mg/mL.\n'
+            'GPU memory was 24 MB.\n',
+            encoding='utf-8',
+        )
+        report = self.audit(extra=['--sync'])
+        warn = next(w for w in report['warnings'] if w['code'] == 'quantity_unit_mismatch')
+        items = json.loads(warn['message'])
+        self.assertEqual(len(items), 2)
+        self.assertEqual((items[0]['unit'], items[0]['recorded_units']), ('mg/mL', ['μg/mL']))
+        self.assertEqual((items[1]['unit'], items[1]['recorded_units']), ('MB', ['GB']))
+
+        (self.out / 'chapter.md').write_text(
+            'Reagent concentration was 5 µg/mL.\n'
+            'GPU memory was 24GB.\n',
+            encoding='utf-8',
+        )
+        report2 = self.audit(extra=['--sync'])
+        self.assertNotIn('quantity_unit_mismatch', {w['code'] for w in report2['warnings']})
+
+    def test_structural_references_do_not_trigger_unmatched_numbers(self):
+        self.entry.update(value=16, unit='samples', draft_locator='line 3')
+        (self.out / 'chapter.md').write_text(
+            '## 3.1 Experimental Setup\n'
+            '1. Follow Table 1, Figure 2, Eq. (3), 表 4, and §2.1 as cited in [1, 3–5].\n'
+            'Batch size was 16 samples.\n',
+            encoding='utf-8',
+        )
+        report = self.audit(extra=['--sync'])
+        self.assertNotIn('unmatched_numbers', {w['code'] for w in report['warnings']}, report['warnings'])
+
+    def test_comparator_bound_flip_and_undisclosed_conflict(self):
+        self.entry.update(value='<= 8', unit='ms', draft_locator='line 1')
+        (self.out / 'chapter.md').write_text('Accept when latency > 8 ms.\n', encoding='utf-8')
+        report = self.audit(extra=['--sync'])
+        warn = next(w for w in report['warnings'] if w['code'] == 'quantity_bound_mismatch')
+        detail, = json.loads(warn['message'])
+        self.assertEqual((detail['bound'], detail['recorded_bounds']), ('>', ['<=']))
+
+        (self.source / 'cfg2.txt').write_text('batch_size=32\n', encoding='utf-8')
+        self.ledger['entries'] = [{
+            'id': 'E001', 'kind': 'parameter', 'claim': 'Conflicting batch size',
+            'name': 'batch_size', 'value': '16 vs 32', 'unit': 'samples',
+            'scope': {'object': 'model', 'stage': 'configuration', 'context': 'run-A'},
+            'status': 'conflict',
+            'sources': [
+                {'path': 'config.txt', 'locator': 'line 2', 'quote': 'batch_size=16'},
+                {'path': 'cfg2.txt', 'locator': 'line 1', 'quote': 'batch_size=32'},
+            ],
+            'author_query': 'Confirm whether 16 or 32 was used.',
+            'draft_locator': 'line 1',
+        }]
+        self.result['uncertainty'] = ['batch_size conflict']
+        (self.out / 'chapter.md').write_text('The batch size was fixed.\n', encoding='utf-8')
+        report2 = self.audit(extra=['--sync'])
+        self.assertIn('conflict_undisclosed_in_prose', {w['code'] for w in report2['warnings']})
+
+        (self.out / 'chapter.md').write_text('Batch size values conflict across configs [Author confirmation: confirm 16 vs 32].\n', encoding='utf-8')
+        report3 = self.audit(extra=['--sync'])
+        self.assertNotIn('conflict_undisclosed_in_prose', {w['code'] for w in report3['warnings']})
 
 
 if __name__ == '__main__':

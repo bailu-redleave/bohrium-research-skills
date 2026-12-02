@@ -1,0 +1,176 @@
+{
+  "schema_version": "academic-fidelity-polish/style-profiles/v2",
+  "description": "Reusable genre and journal style profiles for pre-edit guidance and deterministic post-edit auditing.",
+  "profiles": {
+    "journal_en": {
+      "label": "English Peer-Reviewed Journal Article",
+      "language": "en",
+      "enforce_spelling_consistency": true,
+      "enforce_crossref_consistency": true,
+      "enforce_unit_spacing_consistency": true,
+      "flag_codes": [
+        "register_contraction",
+        "register_colloquial",
+        "register_hype_en",
+        "chinglish_en",
+        "grammar_sva",
+        "grammar_det_num",
+        "grammar_modal_inf",
+        "grammar_collocation",
+        "grammar_duplicate_word"
+      ],
+      "guidance": [
+        "Use past tense for Methods and specific Results; present tense for established facts, figures/tables, and general conclusions.",
+        "Eliminate contractions, colloquialisms, promotional hype words (revolutionary, groundbreaking, perfect), and Chinglish boilerplate.",
+        "Keep US or UK spelling uniform throughout the manuscript; unify Fig./Figure and number-unit spacing.",
+        "Preserve active/passive voice unless changing voice resolves ambiguity or dangling modifiers; never strip hedges or statistical qualifiers."
+      ]
+    },
+    "journal_zh": {
+      "label": "中文学术期刊论文",
+      "language": "zh",
+      "enforce_spelling_consistency": false,
+      "enforce_crossref_consistency": true,
+      "enforce_unit_spacing_consistency": true,
+      "flag_codes": [
+        "register_colloquial_zh",
+        "register_hype_zh",
+        "boilerplate_zh",
+        "punctuation_zh_halfwidth"
+      ],
+      "guidance": [
+        "正文自称优先沿用原文的“本文”“本研究”；统一全角中文标点与并列顿号。",
+        "消除“进行了……的研究”“取得了良好效果”“众所周知”等空洞套话，但压缩时保留施事、对象与限定条件。",
+        "英文缩写首次出现采用“中文全称（英文全称，缩写）”或期刊要求格式，后文保持统一。",
+        "严守“证明/证实/表明/初步表明/提示/可能”的论断层级与“相关/导致”的逻辑边界。"
+      ]
+    },
+    "abstract_en": {
+      "label": "English Academic Abstract (Self-Contained)",
+      "language": "en",
+      "enforce_spelling_consistency": true,
+      "enforce_crossref_consistency": true,
+      "enforce_unit_spacing_consistency": true,
+      "section_abbreviation_reset": true,
+      "flag_codes": [
+        "register_contraction",
+        "register_colloquial",
+        "register_hype_en",
+        "chinglish_en",
+        "grammar_sva",
+        "grammar_det_num",
+        "grammar_modal_inf",
+        "grammar_collocation",
+        "grammar_duplicate_word"
+      ],
+      "guidance": [
+        "Keep the abstract self-contained: define abbreviations on first use inside the abstract only if reused within the abstract (or follow target journal rule).",
+        "Remove throat-clearing openings ('With the rapid development of...', 'In recent years... has attracted widespread attention').",
+        "Maintain tight Background -> Gap/Objective -> Method -> Key Quantitative Findings -> Hedged Implication structure without adding unstated numbers or claims.",
+        "Respect strict word limits if specified in the task; never cut hedges, sample sizes, or conditions to save words."
+      ]
+    },
+    "grant_zh": {
+      "label": "中文科研基金申请书（如 NSFC）",
+      "language": "zh",
+      "enforce_spelling_consistency": false,
+      "enforce_crossref_consistency": true,
+      "enforce_unit_spacing_consistency": true,
+      "flag_codes": [
+        "register_colloquial_zh",
+        "register_hype_zh",
+        "boilerplate_zh",
+        "punctuation_zh_halfwidth"
+      ],
+      "guidance": [
+        "保留“本项目”“申请人”“项目组”“拟采用”“预期”等立项与研究计划语域，不改为已完成论文的过去时口吻。",
+        "突出科学问题、前期基础与技术路线的逻辑递进，同时避免“必将彻底解决”“前所未有”等缺乏依据的过度承诺。",
+        "统一核心科学概念、研究目标与关键指标的中英文术语及缩写。"
+      ]
+    },
+    "grant_en": {
+      "label": "English Grant Proposal (NIH / NSF / Bilingual Proposal Polishing)",
+      "language": "en",
+      "enforce_spelling_consistency": true,
+      "enforce_crossref_consistency": true,
+      "enforce_unit_spacing_consistency": true,
+      "flag_codes": [
+        "register_contraction",
+        "register_colloquial",
+        "register_hype_en",
+        "chinglish_en",
+        "grammar_sva",
+        "grammar_det_num",
+        "grammar_modal_inf",
+        "grammar_collocation",
+        "grammar_duplicate_word"
+      ],
+      "guidance": [
+        "Distinguish clearly between preliminary data (past/present) and proposed aims (future/prospective: 'will investigate', 'aims to evaluate').",
+        "Restructure Chinglish topic-prominent sentences into clear English subject-verb-object information flow without inventing facts or adding unsupported 'we'.",
+        "Replace empty nominalizations ('conduct an investigation into') with crisp academic verbs ('investigate'), preserving every hypothesis boundary and contingency."
+      ]
+    },
+    "rebuttal": {
+      "label": "Response to Reviewers / Rebuttal Letter",
+      "language": "en",
+      "enforce_spelling_consistency": true,
+      "enforce_crossref_consistency": true,
+      "enforce_unit_spacing_consistency": true,
+      "flag_codes": [
+        "register_contraction",
+        "register_colloquial",
+        "register_hype_en",
+        "grammar_sva",
+        "grammar_det_num",
+        "grammar_modal_inf",
+        "grammar_collocation",
+        "grammar_duplicate_word"
+      ],
+      "guidance": [
+        "Maintain respectful, constructive, non-defensive peer-to-peer tone; avoid dismissive or emotional language.",
+        "Preserve exact pointers to manuscript locations (Page, Line, Section, Figure, Table) and distinguish clearly between accepted revisions and evidence-backed clarifications.",
+        "Never alter quoted reviewer comments; mark quoted reviewer blocks as keep/protected."
+      ]
+    },
+    "thesis_zh": {
+      "label": "中文学位论文（硕士 / 博士）",
+      "language": "zh",
+      "enforce_spelling_consistency": false,
+      "enforce_crossref_consistency": true,
+      "enforce_unit_spacing_consistency": true,
+      "flag_codes": [
+        "register_colloquial_zh",
+        "register_hype_zh",
+        "boilerplate_zh",
+        "punctuation_zh_halfwidth"
+      ],
+      "guidance": [
+        "保持跨章节术语、符号、图表编号及首现缩写全篇一致；沿用“本文”“本章”等规范指称。",
+        "消除口语化表述与长句粘连，明确章节过渡与论证层次，不删减实验条件与局限性说明。"
+      ]
+    },
+    "thesis_en": {
+      "label": "English Thesis / Dissertation",
+      "language": "en",
+      "enforce_spelling_consistency": true,
+      "enforce_crossref_consistency": true,
+      "enforce_unit_spacing_consistency": true,
+      "flag_codes": [
+        "register_contraction",
+        "register_colloquial",
+        "register_hype_en",
+        "chinglish_en",
+        "grammar_sva",
+        "grammar_det_num",
+        "grammar_modal_inf",
+        "grammar_collocation",
+        "grammar_duplicate_word"
+      ],
+      "guidance": [
+        "Maintain consistent UK or US spelling, chapter cross-references, and terminology across chapters.",
+        "Preserve clear signposting, explicit scope boundaries, and negative or null findings."
+      ]
+    }
+  }
+}

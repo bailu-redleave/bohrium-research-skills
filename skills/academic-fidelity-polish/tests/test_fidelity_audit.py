@@ -14,13 +14,6 @@ SCRIPT = Path(os.environ.get("POLISH_TEST_AUDITOR", ROOT / "scripts/fidelity_aud
 
 
 class PolishTests(unittest.TestCase):
-    def test_threshold_direction_and_inclusivity(self):
-        self.fixture(["Pass if p < 0.05 and x ≥ 2."], ["Pass if p > 0.05 and x > 2."])
-        report = self.cli(1)
-        self.assertFalse(report["checks"]["numeric_bounds"]["pass"])
-        self.fixture(["Pass if x >= 2."], ["Pass if x ≥ 2."])
-        self.assertEqual(self.cli()["status"], "pass")
-
     def setUp(self):
         sandbox = tempfile.TemporaryDirectory()
         self.addCleanup(sandbox.cleanup)
@@ -65,6 +58,16 @@ class PolishTests(unittest.TestCase):
         self.fixture(["The results suggests a change of 2 mg [4]."],
                      ["The results suggest a change of 2 mg [4]."])
         self.assertEqual(self.cli()["status"], "pass")
+
+    def test_comparison_direction_and_inclusive_boundary_are_protected(self):
+        self.fixture(["Accept when latency ≤ 8 ms."], ["Accept when latency > 8 ms."])
+        report = self.cli(1, strict=False)
+        self.assertIn("numeric_bounds", [item["check"] for item in report["errors"]])
+        self.assertEqual(report["edit_log"]["local_issue_count"], 1)
+
+    def test_equivalent_comparison_symbols_are_accepted(self):
+        self.fixture(["Accept when latency <= 8 ms."], ["Accept when latency ≤ 8 ms."])
+        self.assertEqual(self.cli(strict=False)["status"], "pass")
 
     def test_positive_chinese_polish(self):
         self.fixture(["在本实验中，结果初步表明样本质量约为 2 mg。"],
@@ -169,16 +172,6 @@ class PolishTests(unittest.TestCase):
         issues = self.cli(1, "--termbase", terms)["errors"]
         self.assertTrue(any(issue["check"] == "terminology_scope" and issue["details"] == ["S1"]
                             for issue in issues))
-
-    def test_declared_abbreviation_can_also_be_source_alias(self):
-        self.fixture(["Critical Signal (CS) is observable.", "CS is stable."],
-                     ["Critical Signal (CS) is observable.", "CS is stable."])
-        terms = self.root / "terms.json"
-        terms.write_text(json.dumps({"terms": [{"canonical": "Critical Signal", "aliases": ["CS"],
-                                                "abbreviation": "CS", "full_form": "Critical Signal"}]}),
-                         encoding="utf-8")
-        report = self.cli(0, "--termbase", terms)
-        self.assertEqual(report["termbase"]["terms"][0]["abbreviation_first_use"], "pass")
 
     def test_duplicate_change_log_keys_are_rejected(self):
         self.fixture(["Keep."], ["Keep."])

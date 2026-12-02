@@ -1,0 +1,16 @@
+{
+  "questions": [
+    {
+      "question": "示例问题：该器件在何种温度条件下保持 95% 容量？",
+      "status": "answered",
+      "answer": "合成示例：仅当温度维持在 25 °C 时，演示器件在 10 次循环后保持 95% 容量。",
+      "uncertainty": "",
+      "evidence": [
+        {
+          "unit_id": "P0002-S01",
+          "quote": "The demo device retains 95% of its capacity after 10 cycles, but only if the temperature remains at 25 °C [1]."
+        }
+      ]
+    }
+  ]
+}

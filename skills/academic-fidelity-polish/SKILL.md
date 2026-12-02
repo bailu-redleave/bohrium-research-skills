@@ -1,153 +1,173 @@
 ---
 name: academic-fidelity-polish
-description: 对用户提供的中英文论文、摘要、基金、学术报告或审稿回复进行语言润色、学术语气调整、术语一致性与最小编辑，并交付完整改文、逐句修改记录和事实守恒核验。用户明确要求润色、校订、语法修正、学术化表达、术语统一或保持原意的中英文学术改写时使用；纯内容问答、文献检索、观点扩写、科研方法设计或仅评价稿件而不改写时不触发。
+description: 对用户提供的中英文期刊论文、学位论文、基金申请书、审稿回复、英文摘要或双语科研稿件进行保真学术语言润色、语法句法修正、中式英语/直译腔改写、跨章节术语与缩写一致性治理及目标文体适配，并交付完整改稿、逐句修改日志、可视化修改对照报告与确定性事实守恒核验。适用于明确要求润色、校订、语法修正、学术化表达、术语统一、去直译腔或保持原意的双语学术改写；纯内容问答、概念解释、文献检索、科研方法设计、观点扩写或仅评审稿件而不改稿时严禁触发改写流程。
+license: MIT
+metadata:
+  version: "2.0.0"
+  compatibility: "Python 3.9+ stdlib"
 ---
 
-# 学术语言保真润色
+# 学术语言保真润色（Academic Fidelity Polish v2.0）
 
-## 快速开始
+## 1. 触发闸门与核心标准
 
-先固定原文和编辑强度，按句生成改稿和修改记录。遇到缩写时核对首次定义。审计报告中的 `numeric_bounds` 将比较符与阈值配对，例如 `p < 0.05` 改成 `p > 0.05` 会定位到对应的修改记录，`x >= 2` 排成 `x ≥ 2` 可以通过。若改稿把符号改写成文字，回读原句，核对变量、上下界和是否包含端点后再定稿。
+**何时触发**：用户明确要求对学术文本进行语言润色、语法句法修正、学术语气与期刊风格调整、术语表统一、缩写治理、中式英语/直译腔改写或受控双语润色。
 
-## 目标与边界
+**何时不触发（严禁越权改稿）**：仅询问某词是否地道、解释语法规则、检索文献、评估研究创新性、设计实验方案或请求“只提修改建议不要改正文”时，**直接回答问题，不生成改稿文件**。
 
-本技能解决一个具体问题：在不改变作者主张的前提下修正学术语言，并让第三方能够逐句复核。主结果必须同时包含**润色后的完整文本**和**逐句修改说明**，不能只给写作建议、问题清单或局部示例。
+本技能围绕四个可核验标准执行：
 
-默认采用最小编辑：语法、句法、搭配、标点、术语和文体确有问题时才改。不得为了提高“改写率”而替换正确表达，不得补入材料之外的新事实、新引文、新机制或新结论。只有用户明确要求时才翻译；默认保持原文语言、章节结构、稿件类型和受众。
+1. **改得对**：真正消除语法、句法、搭配、标点、拼写及中式直译硬错误，而不是用模糊换词掩盖错误；
+2. **说得像**：贴合目标体裁（期刊论文 / 学位论文 / 基金申请书 / 审稿回复 / 英文摘要）与受众语域，全篇术语、拼写变体、连字符与缩写首现统一；
+3. **没改坏**：严守四级论断强度、因果与关联区别、否定与限定范围、数字/有效数字/复合单位/显式比较符、化学与生物索引标识、引用（含编号/LaTeX/Bohr/作者-年份）、图表公式指向及阴性结果与局限性；
+4. **讲得清**：主产物必须同时交付**完整可编辑改稿**、**100% 覆盖的逐句修改日志（`change-log.jsonl`）**、**人类可直读的修改对照报告（`change-report.md`）**与**实跑保真审计报告（`fidelity-audit.json`）**，每处改动均有原文、改文、修改类别与可核验具体理由。
 
-以下请求不进入改写流程：只询问某个表达是否自然、只解释语法、只评价研究质量、只检索文献或只讨论研究设计。此类请求直接回答，不擅自生成改稿。
+## 2. 事实与需求优先级
 
-## 输入与事实优先级
+按以下优先级裁决，冲突不得静默消解：
 
-按以下优先级确定要求，冲突不得静默消解：
+1. 当前任务说明、受众、目标体裁、指定范围及 `/input/case.json` 中的 `output_contract`；
+2. 原稿、事实底稿、用户术语表与目标期刊/机构风格指南；
+3. 本技能的最小编辑与事实守恒规则；
+4. 无冲突时适用的通用学术文体惯例。
 
-1. 用户或当前任务的明确指令、目标文体、受众、篇幅及 `output_contract`；
-2. 原稿、事实底稿、用户术语表、目标期刊或机构风格指南；
-3. 本技能的最小编辑与保真规则；
-4. 无冲突时采用的通用学术文体惯例。
+在评测环境中，先读取实际存在的 `/input/case.json`、`/input/task.md` 及全部材料文件，记录准确的 `case_id` 与 `output_contract` 声明字段。工作中间文件写入 `/app/work`，最终交付物写入 `/app/output`。长稿应尽早写出可验证的阶段性产物，再完成全量精修。
 
-在平台评测环境中，先读取实际存在的 `/input/case.json`、`/input/task.md` 及题目提供的材料，记录 `case_id` 和 `output_contract` 的全部原始字段。不得根据文件名、学科标签或既往案例猜测正文。工作文件写入 `/app/work`，最终可编辑成果与检查结果写入 `/app/output`。应尽早保存可用的部分成果，再迭代完善。
+## 3. 不可破坏的信息底线
 
-输入缺失、编码损坏、材料相互冲突或术语表内部矛盾时，不自行补造。能安全完成的部分继续处理；其余标记为人工确认项，并在状态与不确定性字段中说明具体影响。
+润色与翻译改写前后必须逐句守恒：
 
-## 不可破坏的信息
+- **四级论断强度**：Tier 4（`prove`/`establish`/`confirm`/`demonstrate`｜证明/证实）≠ Tier 3（`show`/`indicate`/`reveal`｜表明/显示）≠ Tier 2（`suggest`/`imply`/`preliminarily`｜提示/初步表明）≠ Tier 1（`may`/`might`/`could`/`potentially`/`likely`｜可能/有望/推测）。不得跨级升格或降格，也不得删除限定词。
+- **因果与关联**：`associate`/`correlate`/`predict`（相关/关联）不得改为 `cause`/`drive`/`induce`/`lead to`（导致/引起/介导）。
+- **否定与条件范围**：`not`/`no`/`without`/`fail to`/`only`/`in vitro`/`under the tested conditions`（未/无/并非/仅/在本研究条件下）的否定与限定范围不得丢失、扩大或跨句错位。
+- **数值、复合单位与显式比较符**：所有数字、有效数字（如 `1.50` 不得改为 `1.5`）、正负号、上下界与端点（`≤ 8 ms` 不得变为 `> 8 ms` 或丢失 `<`）、样本量、统计量及复合单位（`mg/kg`、`kJ·mol⁻¹`）严禁改动或顺手换算；纯连字符范围（`10-20` → `10–20`）可在风格需要时规范为短破折号。
+- **化学/生物索引标识与公式代码**：`CO2`/`PM2.5`/`IL-6`/`p53`/`SARS-CoV-2` 等索引数字、行内/独立公式、LaTeX 命令、代码块、URL/DOI、Bohr 标记（`[[cite:...]]`/`[[ref:...]]`/`[[img:...]]`）逐字保护。
+- **引用与交叉指向**：编号引用 `[1–3]`、LaTeX `\cite[...]{...}`（含前后注记）、Bohr 引用键、作者-年份引文 `(Smith et al., 2020)` 及图表公式面板编号（`Fig. 2a`/`Supplementary Fig. S1`/`Table 2`/`图 1`）不得错号、漏号或编造来源。
+- **不利结果与原文缺口**：阴性结果、异常值、研究局限必须保留；原稿中的占位符（`TBD`/`待补充`）、缺失附件或跨节数据矛盾不得自行补造，须显式标入不确定性清单。
 
-润色前后必须逐项回读以下内容：
+## 4. 四步标准执行流水线
 
-- **论断强度**：证明、证实、表明、初步表明、提示、可能、有望、推测不可互换；`demonstrate`、`show`、`suggest`、`may` 等不得无依据升格或降格。
-- **因果与关联**：相关、关联、预测、导致、介导、依赖等关系保持原义，不把相关性改为因果性。
-- **否定与范围**：不、未、无、并非、仅、主要、部分、在特定条件下，以及 `not`、`no`、`only`、`under` 等的scope不得丢失或扩大。
-- **数值与单位**：所有数字、有效数字、符号、上下限、区间、样本量、统计量、百分比、单位及其上下标保持原样；不得顺手换算、四舍五入或改写精度。
-- **引用与指向**：参考文献编号、引用键、图表编号、公式编号、补充材料指向及其锚点保持一致；不得新增看似真实的来源。
-- **公式与代码**：行内公式、独立公式、LaTeX 命令、代码、文件路径和受保护标记逐字保留，除非任务明确要求修正其中错误。
-- **术语与符号**：同一概念沿用用户术语表的规范形式；缩写首次出现形式、大小写、连字符、希腊字母和下标保持统一。未知全称不得猜测。
-- **不利结果与限制**：阴性结果、例外、局限性、不确定性和材料明确给出的保留条件必须保留。
+所有脚本均位于当前加载技能目录 `<skill-dir>/scripts/`，使用 Python 3.9+ 标准库、零网络、零外部依赖，禁止依赖当前工作目录。
 
-允许修正主谓一致、冠词、介词、时态、搭配、标点、冗余和生硬句序，但这些修改不得改变上述信息。拆句可以解决确实影响理解的长句；跨句合并、删除句子或调整段落论证顺序须有明确语言理由，并仍能在修改记录中追溯。
+### 步骤 1：无损切分、事实底账与全篇预检雷达
 
-## 执行流程
-
-### 1. 固定原文与任务口径
-
-保存原稿的只读文本快照，识别目标文体、语言、受众、指定章节和交付格式。仅处理任务指定范围；标题、摘要、正文、图注、表格和参考文献不可因“全篇润色”的笼统理解而被无意遗漏或越权修改。
-
-若原文已有 Bohr 引用或图片标记、Markdown、LaTeX、HTML 等结构，原地保留其标签与属性，不将整篇转换成另一种格式后回写。
-
-### 2. 建立逐句清单和事实底账
-
-按原文顺序建立单元编号，如 `S001`、`S002`。普通正文以句子为单元；标题、公式、表格、代码和图注可作为原子单元。每个单元记录精确原文及位置（文件、章节、段落或页码，以实际材料为准）。
-
-在改写前提取数字—单位、限定语、否定词、引用键、图表/公式指向、公式、缩写和术语。用户给出术语表时，将其转换为脚本可读取的术语规则；未给出时只维护原稿中能够确认的对应关系。
-
-多章节编辑可用 [稿件风格记录](references/style-profile.md) 保存实际风格依据，复制 `assets/termbase-template.json` 维护已确认的术语。按原文顺序增量写入逐句记录，当前批次之外的文字可暂记为 `keep`。是否已经审阅另在进度记录中说明。
-
-### 3. 分通道最小润色
-
-依次完成四类检查，每类只处理本类问题：
-
-1. **正确性**：语法、句法、主谓一致、时态语态、冠词介词、单复数、搭配和标点；
-2. **术语**：规范译名、同义混用、大小写、连字符、缩写与符号首次出现形式；
-3. **文体**：符合摘要、期刊正文、基金或审稿回复的语气，消除口语化、宣传化和无依据绝对化表述；
-4. **可读性**：仅在原句确有问题时消除冗余、悬垂修饰、指代不清和不合理长句。
-
-不得将整段重写作为默认操作。文体规则的详细判定见 [editing-rules.md](references/editing-rules.md)。
-
-### 4. 逐句回读并记录修改
-
-先比较原句与改句所表达的事实，再判断语言是否改善。每一处修改写明具体类别与理由，例如“将 `results suggests` 改为 `results suggest`，修正主谓一致”，而不是“提升学术性”“使表达更流畅”等不可核验的套话。
-
-未修改的句子也写入清单，`action` 为 `keep`、`categories` 为 `["none"]`，以此证明指定范围已逐句覆盖。修改记录的 JSONL 格式见 [contracts.md](references/contracts.md)。若一句拆成多句，仍放在同一个原句记录中；若确需跨句合并，使用连续原句组成的组记录，并在理由中列出被合并的单元编号。
-
-### 5. 运行确定性保真检查
-
-从技能目录调用脚本，路径不得依赖当前工作目录：
+对原稿（支持 `.md`、`.txt`、`.tex`、`.docx` 及多章节文件列表）运行预检脚本：
 
 ```bash
-python "<skill-dir>/scripts/fidelity_audit.py" \
+python3 "<skill-dir>/scripts/prepare_manuscript.py" \
+  --input "/input/<manuscript>" \
+  --out-dir "/app/work" \
+  --style auto
+```
+
+按任务补充参数：有用户术语表加 `--termbase "/app/work/termbase.json"`；目标体裁明确时将 `--style` 设为 `journal_en`、`journal_zh`、`abstract_en`、`grant_zh`、`grant_en`、`rebuttal`、`thesis_zh` 或 `thesis_en`（规则见 `assets/style-profiles.json`）；仅润色指定章节加 `--sections "Abstract,Introduction"`。
+
+脚本输出：
+- `/app/work/source.txt`：严格 UTF-8 只读原文快照；
+- `/app/work/units.jsonl`：100% 无损偏移切分的逐句/结构单元（含 `protected` 标记、每句事实底账 `facts` 及预检问题 `flags`）；
+- `/app/work/diagnostics.json`：全篇预检雷达（编码健康、中英日混排识别、英美拼写混用、连字符漂移、图表格式混用、缩写全生命周期问题、口语/宣传词/中式英语命中、原稿占位符与悬空引用）；
+- `/app/work/termbase-candidates.json`：自动提取的缩写与变体候选（**仅作核对起点，严禁凭首字母猜测未知全称**）。
+
+先读 `/app/work/diagnostics.json`，与用户术语表、风格指南合并确定本次润色的术语锁定表 `/app/work/termbase.json`（格式见 [contracts.md](references/contracts.md)）和风格记录（参考 [style-profile.md](references/style-profile.md)）。若术语表存在内部冲突，先记录冲突并仅处理无冲突项。
+
+### 步骤 2：双通道分步最小编辑（生成紧凑补丁）
+
+按 [editing-rules.md](references/editing-rules.md) 对 `in_scope: true` 且 `protected: false` 的单元执行**双通道润色**：
+
+- **通道 A（四步最小编辑）**：依次修正 **(1) 硬错误**（主谓一致、时态语态、冠词介词、单复数、搭配、标点）→ **(2) 术语与缩写**（规范词统一、大小写与连字符、首次出现定义）→ **(3) 文体与中英表达**（贴合目标体裁、去口语/宣传化、重构直译腔与冗余名词化）→ **(4) 可读性**（仅在确实影响理解时拆长句或消歧义）。原句无问题则保持原样，不为了“改写率”做同义词替换。
+- **通道 B（独立对抗回读 / 关键从句回译）**：逐条仅从“证伪语义等价”视角复核：论断强度是否漂移？否定/限定范围是否改变？因果与关联是否混淆？主语重构是否无依据引入 `we`？中译英或双语改写时，对含情态词、否定词、比较级和条件从句的句子做回译核对。
+
+将**仅发生修改或需标注 `uncertainty` 的单元**写入紧凑补丁 `/app/work/edits-patch.jsonl`（每行一个 JSON 对象），然后一键无损合并为 100% 覆盖的 `change-log.jsonl` 和完整改稿：
+
+```bash
+python3 "<skill-dir>/scripts/apply_edits.py" \
+  --source "/app/work/source.txt" \
+  --units "/app/work/units.jsonl" \
+  --patches "/app/work/edits-patch.jsonl" \
+  --edits-out "/app/output/change-log.jsonl" \
+  --target-out "/app/output/polished.md" \
+  --overwrite
+```
+
+- 补丁只需包含 `id`、`polished`、`categories`、`reason`、`uncertainty`（可选 `terms`、`sources`、`back_translation`、`uncertainty_type`、`merge_with`）；
+- 未出现在补丁中的单元自动保留原稿精确文本并写入 `action: "keep"`、`categories: ["none"]`，从机制上杜绝复制漏字与覆盖缺口；
+- 若需合并相邻两句，在首句补丁中使用 `"merge_with": ["S005"]` 并在 `reason` 中说明；拆分长句直接写在原单元 `polished` 中。
+- 简短片段也可直接手写完整 `change-log.jsonl` 并通过 `fidelity_audit.py --assemble` 组装。
+
+### 步骤 3：确定性保真审计与可视化修改报告渲染
+
+运行全量审计并同步生成人类可直读的逐句对照报告：
+
+```bash
+python3 "<skill-dir>/scripts/fidelity_audit.py" \
   --source "/app/work/source.txt" \
   --target "/app/output/polished.md" \
   --edits "/app/output/change-log.jsonl" \
   --report "/app/output/fidelity-audit.json" \
+  --render-report "/app/output/change-report.md" \
   --require-full-coverage \
   --strict-warnings
 ```
 
-有用户术语表时增加 `--termbase "/app/work/termbase.json"`。脚本仅使用 Python 标准库；退出码 `0` 表示自动检查通过，`1` 表示存在需修正的差异，`2` 表示输入或执行错误。详细规则和限制见 [contracts.md](references/contracts.md)。
+按任务补充参数：
+- 有术语表加 `--termbase "/app/work/termbase.json"`；
+- 明确体裁时加 `--style <profile>`；
+- 期刊要求摘要与正文分别定义缩写时加 `--section-abbreviation-check`；
+- 中译英/英译中或跨语种润色对照时加 `--mode translate` 或 `--mode bilingual`（启用跨语种单位映射、`图 1`↔`Fig. 1` 规范指向对齐、双语术语对齐与统一四级论断强度守恒检查）。
 
-回查 `terminology_scope` 的单元 ID。逐句记录里原句出现锁定术语时，改句应保留首选术语或术语表允许的缩写。全文其他位置仍出现该词时，也要处理这条提示。
+退出码 `0` 表示确定性检查通过，`1` 表示存在需修正差异或未消解警示，`2` 表示输入或格式错误。逐条按报告中的单元 ID 修复问题并重跑，**绝不通过删规则或伪造报告制造通过**。即使退出码为 `0`，仍须对复杂指代、中文数词、跨句逻辑做最终人工式通读确认。
 
-已有覆盖全文的逐句记录时，加入 `--assemble` 并指定新的 `--target` 路径，从同一清单一次生成并核验完整纯文本、Markdown 或 LaTeX 改稿。原稿段落间空白沿用到新稿。逐句检查会报告限定词、否定或因果词在不同句子之间错位的风险，即使全篇计数相同。优先按报告的单元 ID 回查原句。
+### 步骤 4：组装平台结果并校验 `output_contract`
 
-自动检查不能替代语义回读。它无法可靠判断所有否定scope、因果关系、中文数词或指代变化，因此即使返回 `pass`，仍须人工式逐句回读并在交付前确认。出现警告时回到对应原句处理；不得以“脚本未报错”为理由保留可疑改写。
+根据 `/input/case.json` 的真实合同写出 `/app/output/result.json`，保留准确的 `case_id` 与全部声明字段（含可选字段），然后复跑合同核验：
 
-### 6. 组装并核验交付物
+```bash
+python3 "<skill-dir>/scripts/fidelity_audit.py" \
+  --source "/app/work/source.txt" \
+  --target "/app/output/polished.md" \
+  --edits "/app/output/change-log.jsonl" \
+  --report "/app/output/fidelity-audit.json" \
+  --render-report "/app/output/change-report.md" \
+  --case "/input/case.json" \
+  --result "/app/output/result.json" \
+  --require-full-coverage \
+  --strict-warnings
+```
 
-除任务另有格式要求外，至少保存：
+若任务额外要求可编辑 `.docx`/`.pptx` 或可视化预览，须生成真实可打开文件并校验路径存在；工具缺失时如实保留可编辑 Markdown/JSONL 成果并在不确定性中标明 `execution_error`。
 
-- `/app/output/polished.md`：指定范围内的完整润色文本，而非建议或摘要；
-- `/app/output/change-log.jsonl`：按原文顺序排列的全部逐句记录；
-- `/app/output/fidelity-audit.json`：真实运行生成的检查报告；
-- `/app/output/result.json`：包含实际 `case_id`、`output_contract` 要求的全部原始字段、真实状态、来源、不确定性和修改记录位置。
+## 5. 三类异常与不确定性显式分流
 
-`result.json` 的字段名、结构和允许状态以当前 `case.json` 为准，不用通用模板覆盖题目合同，也不省略无法确认的字段。材料不足时如实给出 `partial` 或合同规定的相应状态，并说明缺失项及其对结果的影响。来源定位使用实际文件和章节、段落、页码或原句编号；不伪造外部来源、工具输出、评分或已完成检查。
+在 `change-log.jsonl`、`change-report.md` 与 `result.json` 中严格区分三类边界，不合并成笼统错误（合同另有枚举时沿用合同枚举并在说明中保留差异）：
 
-写出平台结果后，在常规审计命令增加 `--case /input/case.json --result /app/output/result.json`，核对准确的 `case_id` 和合同全部声明字段。继续按原合同手动核对字段类型、嵌套结构、允许空值和产物路径。
+- **`material_missing`（材料缺失）**：缺少指定章节、术语表、参考表或原稿含 `TBD`/`待补充`、悬空引文；
+- **`needs_human_review`（无法判断/需人工确认）**：术语表内部冲突、未知缩写全称、目标文体不明、原稿跨章节数值矛盾、中英日混排中非目标语种片段或需作者拍板的论断措辞；
+- **`execution_error`（运行失败）**：UTF-8 严格解码失败、损坏压缩包/DOCX、脚本参数错误或外部转换工具不可用。
 
-在合同允许的状态、异常或不确定性字段中，将**材料缺失**（`material_missing`）、**无法判断或需人工确认**（`needs_human_review`）和**运行失败**（`execution_error`）分别记录，不合并成笼统错误。合同另有枚举时沿用原枚举，同时在文字说明中保留三者的差异、实际影响和下一步。
+完整异常处理策略见 [edge-cases.md](references/edge-cases.md)。
 
-任务要求 DOCX、PPTX、可编辑图示等成果时，同时生成真实可打开的可编辑文件及对应 PDF 或 PNG 预览；不能用文本占位冒充。最终检查所有链接路径存在、文件可继续编辑、正文与修改记录指向同一版本。
+## 6. 参考文档与可复用资产索引
 
-## 异常处理与重复运行
+- 文体矩阵、四级论断阶梯与去直译腔改写规则：[references/editing-rules.md](references/editing-rules.md)
+- JSONL / 术语表 / 审计报告 / 平台合同数据结构：[references/contracts.md](references/contracts.md)
+- 全部异常场景与长稿/重复运行处置手册：[references/edge-cases.md](references/edge-cases.md)
+- 跨章节风格记录模板：[references/style-profile.md](references/style-profile.md)
+- 盲评对照与创新边界方法：[references/self-evaluation.md](references/self-evaluation.md)
+- 风格配置与术语/评分模板：`assets/style-profiles.json`、`assets/termbase-template.json`、`assets/termbase-example-biomed.json`、`assets/scorecard-template.json`
+- 合成示意样例（非正式评测案例）：`examples/`
 
-- **超长文本**：按章节分批，但沿用同一术语表和单元编号；最后对完整原文与完整改文再运行一次全量检查。
-- **公式、代码与引用混杂**：先作为受保护块处理，再润色周围自然语言；不要在代码围栏或数学环境中做风格替换。
-- **编码异常**：UTF-8 严格解码失败时报告具体文件，不以忽略错误或猜测编码的方式静默继续。
-- **术语冲突**：保留原词并标记人工确认，除非用户指南已经明确优先级；审计脚本报告别名多归属、规范词互相作为别名及缩写多义冲突。
-- **目标文体不明**：只修正硬错误并保留原结构、人称和语域，不自行套用期刊或基金风格；必须作出的选择写入不确定性。
-- **中英日等混合语言**：只处理任务指定的语言和范围，其他语言及跨语言术语对应保持原样；不能依赖数字或引用检查代替各语言的语义回读。
-- **证据不足**：不改写为确定事实，不补充引用；在 `uncertainty` 中定位原句和待确认事项。
-- **重复润色**：每次从同一原文快照重新开始，并复用事实底账；不得把上轮改文当作新的事实来源。
-- **服务或软件不可用**：保存已完成的可编辑文本和逐句记录，明确哪些格式或预览未生成，不虚报成功。
+## 7. 最小调用示例（虚构合成样例）
 
-## 资源、兼容性、安装与维护
+> 以下仅为接口与流程示意，非正式评测案例或其答案。
 
-- **提交版本**：`1.2.0`。`SKILL.md` 保存执行流程，`references/` 保存文体规则、合同和对照方法，`assets/` 提供术语表模板。`scripts/fidelity_audit.py` 执行检查，`tests/test_fidelity_audit.py` 提供合成回归。
-- **运行条件**：Python 3.9 或更高版本，仅使用标准库；输入与输出采用 UTF-8。脚本不需要网络、第三方包、模型密钥或个人文件，也不需要单独安装依赖。
-- **安装与路径**：将整个 `academic-fidelity-polish` 目录复制到 Agent 的技能扫描目录即可；评测环境按平台约定安装。所有资源均从当前加载的技能目录解析，不能依赖进程工作目录或作者机器上的绝对路径。
-- **资源来源与边界**：规则、术语表结构和脚本为本任务的通用方法资源，不附带第三方论文答案、正式测试案例或外部词库。用户提供的原稿、事实底稿、术语表和风格指南是具体案例的事实来源，优先级高于通用规则。
-- **维护方式**：修改术语类别、限定词或检查规则时，保持现有命令行参数和 JSONL 必需字段向后兼容；至少复测一个正常用例、一个受保护信息被篡改的用例、一个覆盖不完整的用例和一个输入错误用例。语义回读不可因增加自动规则而取消。
-- **增益验证**：需要比较基础 Agent、通用写作/翻译工具或人工基线时，使用 [self-evaluation.md](references/self-evaluation.md) 的同输入、同术语表、同验收标准流程。未实际运行的比较不得写成增益结论，自评结果不得冒充平台评分。
+**输入原文**（英文摘要单句）：
+> `The results suggests that the machine-learning model significantly reduce latency (≤ 8 ms) in 8 of 10 trials, which may indicates a potential benefit [4].`
 
-## 最小调用示例
+**术语表**：`canonical: "machine learning model"`, `aliases: ["machine-learning model"]`
 
-以下仅为说明接口的虚构示例，不是正式评测案例或其答案。
+**紧凑补丁 `edits-patch.jsonl`**：
+```json
+{"id":"S001","polished":"The results suggest that the machine learning model significantly reduces latency (≤ 8 ms) in 8 of 10 trials, which may indicate a potential benefit [4].","categories":["grammar","terminology"],"reason":"修正三处动词形式（results suggest、model reduces、may indicate），并依术语表将 machine-learning model 统一为 machine learning model；保留 may、potential、≤ 8 ms、8 of 10 与 [4]。","uncertainty":""}
+```
 
-输入：
-
-> Please polish this sentence without changing its meaning: “The results suggests that the treatment significantly reduce inflammation in 8 of 10 mice, which may indicates a potential therapeutic effect [4].”
-
-示意主结果：
-
-> The results suggest that the treatment significantly reduces inflammation in 8 of 10 mice, which may indicate a potential therapeutic effect [4].
-
-示意修改记录保留 `suggest`、`may`、`potential`、`8 of 10 mice` 和 `[4]`，只将三处动词形式分别改为主谓一致或语法正确形式；类别标为 `grammar`，理由逐项说明。随后对原文、改文及该记录运行上述审计脚本，并交付实际生成的报告。
+**执行命令**：依次运行 `prepare_manuscript.py` → `apply_edits.py` → `fidelity_audit.py --termbase ... --render-report ... --require-full-coverage --strict-warnings`，得到 `polished.md`、`change-log.jsonl`、`change-report.md` 与 `fidelity-audit.json`（退出码 `0`）。更多端到端合成样例见 `examples/README.md`。

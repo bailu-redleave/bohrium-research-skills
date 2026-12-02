@@ -1,0 +1,24 @@
+[
+  {
+    "id": "S002",
+    "polished": "Advances in sensor networks have expanded the use of machine learning models for monitoring ambient PM2.5 levels (Smith et al., 2020).",
+    "categories": [
+      "grammar",
+      "terminology",
+      "concision"
+    ],
+    "reason": "去除直译套话 With the rapid development of 与 play an important role in，修正主谓一致，并依术语表将 machine-learning model 统一为 machine learning model；保留 PM2.5 与作者-年份引文 (Smith et al., 2020)。",
+    "uncertainty": ""
+  },
+  {
+    "id": "S003",
+    "polished": "In this cohort (n = 48), mice received 10 mg/kg daily, and the results suggest that treatment latency remained ≤ 8 ms across 10–20 trials, which may indicate a potential protective effect [4].",
+    "categories": [
+      "grammar",
+      "formatting",
+      "punctuation"
+    ],
+    "reason": "修正两处动词形式（results suggest、may indicate），补充并列从句前逗号，规范 <= 为 ≤、10-20 为 10–20；完整保留 n = 48、10 mg/kg、≤ 8 ms、may、potential 与 [4]。",
+    "uncertainty": ""
+  }
+]

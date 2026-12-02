@@ -1,0 +1,39 @@
+{
+  "schema_version": "academic-fidelity-polish/scorecard/v2",
+  "note": "Blank reusable evaluation scorecard template. Populate only from real observed runs; never fabricate scores.",
+  "run_metadata": {
+    "test_id": "",
+    "condition": "baseline_agent | skill_agent | grammar_tool | mt_tool | human_baseline",
+    "model_and_env": "",
+    "source_sha256": "",
+    "termbase_sha256": "",
+    "repeat_run_index": 1,
+    "blind_review": false,
+    "reviewer": "",
+    "audit_exit_code": null
+  },
+  "task_summary": {
+    "confirmed_hard_errors_total": 0,
+    "confirmed_hard_errors_fixed": 0,
+    "term_items_total": 0,
+    "term_items_compliant": 0,
+    "required_deliverables_total": 0,
+    "required_deliverables_completed": 0,
+    "rework_items_count": null,
+    "interaction_rounds": null,
+    "human_verification_minutes": null
+  },
+  "unit_scores": [
+    {
+      "id": "S001",
+      "hard_error_fix": 2,
+      "semantic_fact_fidelity": 2,
+      "terminology_consistency": 2,
+      "register_fit": 2,
+      "minimal_edit": 2,
+      "reason_verifiability": 2,
+      "completeness": 2,
+      "evidence_note": "Replace with concrete observation citing source, polished text, and audit output."
+    }
+  ]
+}

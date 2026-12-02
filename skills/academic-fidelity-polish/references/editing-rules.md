@@ -1,89 +1,91 @@
-# 最小编辑与文体判定规则
+# 最小编辑、文体矩阵与双语保真判定规则
 
-本文件用于判断“是否应该改”和“怎样改而不改变主张”。它不替代原稿、用户术语表或目标机构指南。
+本文件是通道 A（最小语言润色）与通道 B（独立对抗回读）的判定依据。若与用户明确指令、原稿事实底稿、用户术语表或目标期刊指南冲突，以用户材料为准。
 
-## 1. 修改决策顺序
+---
 
-对每一个原句依次提出四个问题：
+## 1. 四步最小编辑决策树（通道 A）
 
-1. 是否存在可指出的语法、拼写、标点、搭配或术语错误？
-2. 是否存在会妨碍理解的句法歧义、悬垂修饰、指代不清或信息焦点错位？
-3. 是否不符合已知的文体、受众或风格指南？
-4. 修改后能否逐项保留论断强度、否定、条件、数值、单位、引用和图表指向？
+对每个 `in_scope: true` 且 `protected: false` 的单元，按顺序判定：
 
-前三项均否时保留原句。第四项为否时撤回或重新设计修改。仅仅“还能换成别的说法”不是修改理由。
+1. **硬错误（Correctness）**：是否存在主谓一致、时态语态、冠词介词、单复数、拼写、标点、搭配或中式直译语法错误？
+2. **术语与一致性（Terminology & Consistency）**：是否偏离术语表规范词、存在跨章节连字符/大小写/英美拼写漂移，或违反缩写首现定义规范？
+3. **文体与语域（Register & Discourse）**：是否含口语化、缩略形式、宣传化/绝对化措辞、空洞套话，或与目标体裁（期刊/学位论文/基金/审稿回复/摘要）不符？
+4. **可读性与句法清晰度（Clarity）**：是否存在悬垂修饰、指代不明、信息焦点错位或影响理解的冗长粘连句？
 
-## 2. 论断强度与证据边界
+- 四项全否 → 保持原句（`action: "keep"`），**严禁为“提高改写率”做无意义同义替换**。
+- 任一项为是 → 仅改对应位置，并立即进入**通道 B 对抗核验**；若改动损害任一受保护事实或论断强度，则撤回或重构改法。
 
-### 2.1 中文常见表达
+---
 
-- “证明”“证实”“验证”通常表达较强确认，不用于仅有一次观察或相关性证据的句子，除非原文已经如此表述且任务不是科学内容审校。
-- “表明”“显示”与“提示”“初步表明”不能仅为措辞变化而互相替换。
-- “可能”“有望”“推测”“假设”标记推测或前景，不得删成确定事实。
-- “支持……观点”不等于“证明……结论”；“与……一致”不等于“解释了……机制”。
-- “未观察到显著差异”不等于“没有差异”；“在本研究条件下”不可扩展为普遍条件。
+## 2. 四级论断强度阶梯与语义边界（通道 B 核心）
 
-润色的任务是保留原作者的强度，而不是替作者重新评价证据。原稿自身存在证据与措辞不匹配时，可在修改记录或不确定性中标注，但除非用户要求科学审阅，不擅自改变主张。
+润色严禁替作者升格或降格科学主张。跨级替换一律视为保真失败：
 
-### 2.2 英文常见表达
+| 强度层级 | 英文代表表达 | 中文代表表达 | 保真红线 |
+| --- | --- | --- | --- |
+| **Tier 4 · 确证级** | `prove`, `establish`, `confirm`, `demonstrate`, `conclusively`, `definitively` | 证明、证实、确证、验证、必然 | 仅原文已明确使用且任务不要求科学审校时保留；严禁由低级词升格而来 |
+| **Tier 3 · 实证级** | `show`, `reveal`, `indicate`, `observe`, `exhibit`（不含图注引介 `as shown in Fig.`） | 表明、显示、揭示、发现、表现出 | 不得随意升格为 `prove`/`demonstrate`，也不得降格为 `speculate` |
+| **Tier 2 · 审慎提示级** | `suggest`, `imply`, `appear to`, `seem to`, `preliminarily`, `consistent with` | 提示、初步表明、初步显示、暗示、似乎、与……一致 | 不得为“语言有力”删去“初步”或改为“证明” |
+| **Tier 1 · 推测/情态级** | `may`, `might`, `could`, `potentially`, `likely`, `probably`, `hypothesize`, `promising` | 可能、或许、有望、推测、假设、潜在 | 不得为简洁删除情态词把推测变成确定事实 |
 
-- `demonstrate`、`establish`、`prove`、`confirm` 不与 `suggest`、`indicate`、`be consistent with` 自由互换。
-- `may`、`might`、`could`、`potentially`、`likely`、`preliminary` 等限定成分不可为追求简洁而删除。
-- `associate with`、`correlate with`、`predict` 不自动改为 `cause`、`drive`、`mediate`。
-- `no significant difference was detected` 不改为 `the two groups were equivalent`。
-- `in this model`、`in vitro`、`under the tested conditions` 等适用范围保留。
+### 其他硬性语义边界
 
-主谓一致变化可以使 `suggests` 变为 `suggest`，这不属于论断强度变化；修改记录应说明其纯语法性质。
+- **因果 vs 关联**：`associate with` / `correlate with` / `predict`（相关/关联/预测）≠ `cause` / `drive` / `induce` / `mediate` / `lead to`（导致/驱动/诱导/介导）。
+- **否定与无显著差异**：`no significant difference was detected`（未观察到显著差异）≠ `the two groups were equivalent`（两组等价）；否定词（`not`/`no`/`without`/`fail to`/`未`/`无`/`并非`）的作用域不可跨越主语或从句漂移。
+- **限定与适用范围**：`only`、`mainly`、`partially`、`in vitro`、`in this cohort`、`under the tested conditions`（仅/主要/部分/在体外/在本研究条件下）不可删减或泛化为普适结论。
+- **显式比较与端点**：`≤ 8 ms`、`p < 0.05`、`≥ 90%`、`at least`、`no more than` 的方向与是否含端点（`<` vs `≤`）严禁变化；允许纯排版等价统一（`<=` → `≤`，`10-20` → `10–20`）。
+- **语法形态 vs 论断变化**：`The results suggests` → `The results suggest` 属纯主谓一致语法修正，未改变 Tier 2 强度，在 `reason` 中明确写明。
 
-## 3. 中文书面学术表达
+---
 
-遵循目标文体，而不是把所有文本改成同一种腔调。
+## 3. 五大学术体裁语域矩阵
 
-- 论文正文通常使用“本文”“本研究”指称当前工作；基金文本通常使用“本项目”“申请人”“项目组”。原文采用其他且符合目标指南的人称时不强行替换。
-- 使用全角中文标点；并列成分按语法需要使用顿号。中英文与数字之间的空格遵循用户或目标机构规范，不在没有规范时进行大规模排版重写。
-- 术语首次出现需要缩写的，采用“中文全称（英文全称，英文缩写）”或任务指定形式；后文使用同一形式。若原稿未提供英文全称且任务未要求补全，不自行检索或猜测。
-- 避免“进行了……的研究”“实现了对……的提升”等无信息增益的结构，但压缩时保留施事、对象和条件。
-- 连接词服务实际逻辑。“因此”“然而”“此外”不可只为显得连贯而添加；原句没有因果或转折关系时不得制造关系。
+| 目标体裁 | 对应配置键 | 人称与自称 | 时态与语气要点 | 典型禁区 |
+| --- | --- | --- | --- | --- |
+| **期刊论文（英文/中文）** | `journal_en` / `journal_zh` | 英文依原文/期刊保留 `we` 或客观主语；中文优先沿用“本文/本研究” | **Abstract/Methods/Results** 叙述本次实验与观测多用一般过去时；**Introduction** 已知事实与 **图/表陈述** 用一般现在时；**Discussion** 解释与外推结合过去时/现在时及情态限定 | 缩略词（`don't`）、口语词（`a lot of`）、宣传词（`revolutionary`/`突破性`）、全篇统一改被动或全改主动 |
+| **学位论文** | `thesis_zh` / `thesis_en` | 中文常用“本文/本章”；英文遵循学校指南 | 强调跨章节术语、图表编号与符号一致，章节过渡清晰，完整保留实验边界、阴性结果与局限性 | 跨章同概念异名、口语化叙述、删减方法前提 |
+| **基金申请书（NSFC/NIH）** | `grant_zh` / `grant_en` | 中文保持“本项目/申请人/项目组”；英文区隔前期基础与拟开展研究 | 前期工作用过去/现在完成时，拟开展内容用“拟采用/预期”或 `will investigate` / `aims to evaluate`，逻辑紧扣“科学问题—假说—路线—可行性” | 把“拟研究”改写成“已完成”口吻；加入“必将彻底解决”“世界首创”等无依据承诺 |
+| **审稿回复（Rebuttal）** | `rebuttal` | 第一人称复数 `We thank the reviewer...` | 礼貌、建设性、非防御性；逐条清晰区分“已按意见修改（附确切章节/页行/图表位置）”与“基于证据的礼貌澄清” | 情绪化或指责性语气；篡改审稿人原话（审稿人引用块应保持 `keep`） |
+| **英文摘要（Abstract）** | `abstract_en` | 精炼客观，沿用原文人称 | 独立自洽（按期刊要求在摘要内首次出现即定义复用缩写）；紧扣 Background→Gap→Method→Quantitative Result→Hedged Implication；严格遵守字数上限 | 开篇空话（`With the rapid development of...`）；为凑字数删掉样本量、统计界限或限定词 |
 
-## 4. 英文学术表达
+---
 
-- 优先修正具体语法问题，再进行简洁化。不得把作者所有主动语态机械改为被动语态，也不得反向机械替换。
-- 时态须与原文叙述功能一致：已知事实、本文结论、已完成实验和既往研究不可因套用一种“论文时态规则”而混改。
-- 冠词、介词和搭配按学科惯用法修正，例如区分 `increase in`（某指标的增加）与 `increase by`（增加幅度）；数值及比较方向不变。
-- 避免冗余名词化和连续名词修饰，但专业复合术语不能为“简化”而拆开。
-- `we` 是否保留取决于原文与目标期刊，不将去人称化作为普遍规则。
-- 不添加 `novel`、`significant`、`robust`、`revolutionary` 等评价词。`significant` 在统计语境中的含义不可改成泛化的“重要”。
+## 4. 中式英语与直译腔重构指南
 
-## 5. 中英文学术翻译（仅在明确要求时）
+润色中译英稿件或直译腔英文时，**必须真正消除直译腔与冗余结构**，同时通过通道 B 回译确认语义零偏移：
 
-翻译属于受控转换，不是内容扩写。
+| 问题类型 | 典型直译腔 / 冗余原句 | 保真学术改写 | 改动原理 |
+| --- | --- | --- | --- |
+| **主题优先→主语优先重构** | `With the rapid development of AI, medical imaging analysis has attracted more and more attention.` | `Advances in artificial intelligence have substantially expanded interest in medical image analysis.`（或视上下文删去套话直接切入研究缺口） | 去除中式套话 `With the rapid development of` 与口语 `more and more`，以真实信息重心作主语 |
+| **冗余名词化压缩** | `We conducted an investigation into the effect and made an analysis of 30 samples.` | `We investigated the effect and analyzed 30 samples.` | 动词化 `conduct an investigation into` → `investigate`，保留施事 `We` 与数值 `30` |
+| **无主语中文误补 `we`** | 中文原句：“实验结果表明该方法误差低于 2%。”（若无明确施事） | `Experimental results indicate that the method achieves an error below 2%.` | 不盲目添加 `We found that`，保留客观信息焦点与 `below 2%` |
+| **悬垂分词修复** | `Using finite element analysis, the peak stress decreased by 12%.` | `Finite element analysis showed that peak stress decreased by 12%.`（或 `Using finite element analysis, we observed a 12% decrease in peak stress.`） | `peak stress` 不能充当 `Using` 的逻辑主语；修复后保留 `12%` 与下降方向 |
+| **英文搭配与冗余修正** | `We discussed about the reason is because of noise, despite of filtering.` | `We discussed whether this discrepancy stemmed from noise despite filtering.` | 修正 `discuss about`、`the reason is because`、`despite of` 等高频硬错 |
+| **中文空洞套话压缩** | `本文对算法进行了深入的研究，并取得了良好的效果。` | `本文研究了该算法的性能，在测试集上观察到精度提升。`（**注**：仅当原文另有依据时才具体化；若原文未给具体指标，不得编造，仅压缩空洞结构并标注 `needs_human_review`） | 删去“进行了……的研究”空壳，绝不无中生有添指标 |
+| **逻辑连接词克制** | 原句无因果却硬加 `Therefore` / `因此` | 删去无依据连接词，或改用符合真实关系的衔接（如并列/递进） | 连接词服务真实逻辑，不制造伪因果或伪转折 |
 
-- 先确定术语表、目标读者和文体，再安排英文主语与信息焦点；不因中文原文省略主语而随意引入 `we`。
-- 保留段落与句子来源映射。为符合英文表达而拆句时，在同一记录中保留完整原文与完整译文。
-- 数字、单位、公式、引用键和图表指向不得翻译或重新编号。中文书名号、引号等按目标语言排版调整时，不改动其中的文献标识。
-- 回译只用于发现意义偏差，不把机械回译文本作为交付正文。重点回读限定语、否定、比较对象、条件从句和因果关系。
-- 需要中英双语对照时，按任务要求逐段或逐句并列；不得只交英文而漏掉中文，亦不得把修改说明混入正文。
+---
 
-## 6. 术语、缩写和符号
+## 5. 术语、缩写与双语对齐规则
 
-术语表优先于通用偏好。术语记录至少可含 `canonical`、`aliases`，需要首次出现检查时增加 `full_form` 和 `abbreviation`。
+1. **术语表优先级高于通用偏好**：用户术语表规定的 `canonical` / `canonical_zh`、连字符与大小写须全篇执行；若术语表内部冲突（同一别名指向多个规范词或同一缩写对应多个全称），停止强制替换并在 `uncertainty` 中标记 `needs_human_review`。
+2. **首次出现定义规范**：
+   - 英文稿件：`full form (ABBR)`，如 `machine learning (ML)`；句首允许首字母大写 `Machine learning (ML)`；
+   - 中文稿件：`中文全称（English full form, ABBR）` 或 `中文全称（ABBR）`，依目标期刊统一；
+   - 摘要与正文是否各自首次定义依期刊风格（可传 `--section-abbreviation-check` 核验）；
+   - **严禁猜测未知缩写全称**；全文未给出全称时保留原缩写并在 `uncertainty` 中请作者确认。
+3. **双语对照与回译校验**：明确要求中英双语对照或中译英润色时，逐句保留来源映射；数字、复合单位（如 `2 小时` ↔ `2 h`）、显式比较符、公式与引用编号不得改动或重排；对含情态词、否定词、比较级、条件从句的句子执行通道 B 回译复核，并可在补丁的 `back_translation` 字段记录核对要点。
 
-- `canonical`：改文中允许使用的规范形式；
-- `aliases`：需统一的旧译名、异体或带连字符形式，不应继续出现在改文中；
-- `full_form`：用户或材料已经确认的全称；
-- `abbreviation`：需要检查首次出现定义的缩写。
+---
 
-不要仅凭首字母猜测全称。同名缩写在不同学科可能含义不同；存在歧义时保留原状并标记人工确认。缩写首次出现检查只针对正文首次实际使用位置，摘要与正文是否分别定义按任务或期刊规则处理。
+## 6. 可核验修改理由（`reason`）编写标准
 
-数学变量、上下标、希腊字母和正斜体属于科学信息。语言润色不重新排版公式；确有格式任务时，另列修改并验证渲染结果。
+每条 `action: "edit"` 的 `reason` 必须同时包含 **具体位置/片段 + 问题类别 + 修改依据**，使第三方无需猜测即可判断该处是否该改：
 
-## 7. 合格的修改理由
-
-合格理由同时指出位置、问题和修改依据，例如：
-
-- “主语 `results` 为复数，将 `suggests` 改为 `suggest`。”
-- “依据用户术语表，将 `machine-learning model` 统一为 `machine learning model`。”
-- “原句的 `which` 指代不明；改写后明确其修饰 `treatment`，未改变结论强度。”
-- “拆分含三个并列结果的 68 词长句，保留所有条件、数值和引用。”
-
-不合格理由包括“优化表达”“更加高级”“更符合SCI风格”“增强创新性”。遇到这些内容，应补充可核验依据或撤回修改。
+- **合格示例**：
+  - `主语 results 为复数，将 suggests 改为 suggest；情态词 may 后接动词原形，将 indicates 改为 indicate（纯语法修正，未改变 Tier 2/Tier 1 论断强度）。`
+  - `依据用户术语表，将 machine-learning model 统一为 machine learning model，与第 1 节及全文保持一致。`
+  - `原句悬垂分词 Using method X 逻辑主语错位指向 accuracy；改为以 Method X 作主语消除歧义，保留 15% 增幅与 [7]。`
+  - `去除直译腔套话 With the rapid development of 与口语 more and more，重组主语聚焦核心对象，未增删事实。`
+- **不合格示例（禁止出现）**：`优化表达`、`更地道`、`提升学术性`、`更符合 SCI 风格`、`使句子更流畅`。遇到此类空泛理由必须重写为可核验依据或撤回修改。

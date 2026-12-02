@@ -1,0 +1,43 @@
+{
+  "terms": [
+    {
+      "canonical": "machine learning model",
+      "aliases": [
+        "machine-learning model",
+        "ML-model"
+      ],
+      "full_form": "machine learning",
+      "abbreviation": "ML",
+      "canonical_zh": "机器学习模型",
+      "aliases_zh": [
+        "机器学模型"
+      ],
+      "case_sensitive": false
+    },
+    {
+      "canonical": "finite element method",
+      "aliases": [
+        "finite-element method",
+        "finite element modeling"
+      ],
+      "full_form": "finite element method",
+      "abbreviation": "FEM",
+      "canonical_zh": "有限元法",
+      "aliases_zh": [
+        "有限元方法"
+      ],
+      "case_sensitive": false
+    },
+    {
+      "canonical": "area under the receiver operating characteristic curve",
+      "aliases": [
+        "AUC-ROC curve area"
+      ],
+      "full_form": "area under the receiver operating characteristic curve",
+      "abbreviation": "AUROC",
+      "canonical_zh": "受试者工作特征曲线下面积",
+      "aliases_zh": [],
+      "case_sensitive": false
+    }
+  ]
+}

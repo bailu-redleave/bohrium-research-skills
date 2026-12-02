@@ -1,0 +1,13 @@
+{
+  "terms": [
+    {
+      "canonical": "machine learning model",
+      "aliases": ["machine-learning model"],
+      "full_form": "machine learning",
+      "abbreviation": "ML",
+      "canonical_zh": "机器学习模型",
+      "aliases_zh": ["机器学模型"],
+      "case_sensitive": false
+    }
+  ]
+}
