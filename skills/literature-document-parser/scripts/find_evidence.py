@@ -13,6 +13,7 @@ import json
 import re
 import sys
 sys.dont_write_bytecode = True
+
 import unicodedata
 from pathlib import Path
 from typing import Any, Sequence

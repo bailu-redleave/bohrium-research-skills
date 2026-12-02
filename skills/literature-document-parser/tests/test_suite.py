@@ -817,6 +817,158 @@ class LiteratureDocumentParserV2Tests(unittest.TestCase):
         self.assertIn("invalid type", err_blob)
         self.assertIn("PDF page 99 is outside", err_blob)
 
+    @unittest.skipUnless(pdf_utils.import_pymupdf(), "PyMuPDF required")
+    def test_page2_header_and_divider_rules_never_swallow_2col_body(self) -> None:
+        fitz = pdf_utils.import_pymupdf()
+        pdf = self.base / "page2_rules.pdf"
+        with fitz.open() as src:
+            p = src.new_page(width=595, height=842)
+            p.insert_text((45, 42), "IEEE Transactions on Pattern Analysis (2025)", fontsize=8)
+            p.draw_line((45, 52), (550, 52), width=0.8)  # Running header rule
+            p.insert_text((45, 90), "3. Methodology", fontsize=11)
+            p.insert_text((45, 110), "Left column body paragraph one explains", fontsize=9.5)
+            p.insert_text((45, 124), "our experimental methodology in detail.", fontsize=9.5)
+            p.insert_text((45, 150), "Left column paragraph two reports key", fontsize=9.5)
+            p.insert_text((45, 164), "hyperparameters for fair evaluation.", fontsize=9.5)
+            p.insert_text((315, 90), "Right column body continues seamlessly", fontsize=9.5)
+            p.insert_text((315, 104), "with ablation comparisons across tasks.", fontsize=9.5)
+            p.insert_text((315, 130), "4. Discussion", fontsize=11)
+            p.insert_text((315, 150), "Our findings confirm strong robustness.", fontsize=9.5)
+            p.draw_line((45, 420), (550, 420), width=0.8)  # Divider rule
+            src.save(str(pdf))
+        out = self.base / "p2_rules_out"
+        self.run_cli(PARSE_CLI, ["--input", str(pdf), "--output", str(out), "--ocr", "never"])
+        tables = json.loads((out / "tables.json").read_text(encoding="utf-8"))
+        sections = json.loads((out / "sections.json").read_text(encoding="utf-8"))
+        doc = json.loads((out / "document.json").read_text(encoding="utf-8"))
+        doc_md = (out / "document.md").read_text(encoding="utf-8")
+        self.assertEqual(tables, [])
+        self.assertEqual([s["title"] for s in sections], ["3. Methodology", "4. Discussion"])
+        self.assertEqual(doc["pages"][0]["column_count_detected"], 2)
+        self.assertIn("our experimental methodology in detail.", doc_md)
+        self.assertIn("Our findings confirm strong robustness.", doc_md)
+
+    @unittest.skipUnless(pdf_utils.import_pymupdf(), "PyMuPDF required")
+    def test_header_rule_above_real_booktabs_table_does_not_merge_body(self) -> None:
+        fitz = pdf_utils.import_pymupdf()
+        pdf = self.base / "header_plus_table.pdf"
+        with fitz.open() as src:
+            p = src.new_page(width=595, height=842)
+            p.draw_line((45, 52), (550, 52), width=0.8)  # Header rule
+            p.draw_line((45, 120), (550, 120), width=0.8)  # Unrelated divider rule >100pt above table
+            p.insert_text((45, 155), "1. Results", fontsize=11)
+            p.insert_text((45, 175), "We present quantitative results in Table 3 below.", fontsize=9.5)
+            p.insert_text((45, 296), "Table 3. Real metrics.", fontsize=9.5)
+            p.draw_line((45, 310), (550, 310), width=1.2)
+            for x, v in zip((55, 240, 400), ("Method", "Acc", "Time")):
+                p.insert_text((x, 326), v, fontsize=9)
+            p.draw_line((45, 334), (550, 334), width=0.8)
+            for x, v in zip((55, 240, 400), ("Model A", "91.2", "12 ms")):
+                p.insert_text((x, 352), v, fontsize=9)
+            for x, v in zip((55, 240, 400), ("Model B", "94.5", "10 ms")):
+                p.insert_text((x, 370), v, fontsize=9)
+            p.draw_line((45, 380), (550, 380), width=1.2)
+            src.save(str(pdf))
+        out = self.base / "hdr_tbl_out"
+        self.run_cli(PARSE_CLI, ["--input", str(pdf), "--output", str(out), "--ocr", "never"])
+        tables = json.loads((out / "tables.json").read_text(encoding="utf-8"))
+        sections = json.loads((out / "sections.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(tables), 1)
+        self.assertGreaterEqual(tables[0]["bbox"][1], 305.0)
+        self.assertEqual(tables[0]["row_count"], 3)
+        self.assertEqual(tables[0]["column_count"], 3)
+        self.assertTrue(any("1. Results" in s["title"] for s in sections))
+
+    @unittest.skipUnless(pdf_utils.import_pymupdf(), "PyMuPDF required")
+    def test_mixed_style_word_and_small_caps_zero_corruption(self) -> None:
+        fitz = pdf_utils.import_pymupdf()
+        pdf = self.base / "verbatim_style.pdf"
+        with fitz.open() as src:
+            p = src.new_page(width=595, height=842)
+            p.insert_text((50, 100), "METHOD", fontsize=10)
+            p.insert_text((93, 100), "OLOGY", fontsize=7.0)  # same baseline small caps
+            p.insert_text((50, 130), "ef", fontsize=10, fontname="hebo")
+            p.insert_text((60.0, 130), "fect", fontsize=10, fontname="helv")  # style change mid-word
+            src.save(str(pdf))
+        out = self.base / "style_out"
+        self.run_cli(PARSE_CLI, ["--input", str(pdf), "--output", str(out), "--ocr", "never"])
+        md = (out / "document.md").read_text(encoding="utf-8")
+        self.assertIn("METHODOLOGY", md)
+        self.assertNotIn("_{OLOGY}", md)
+        self.assertIn("effect", md)
+        self.assertNotIn("ef fect", md)
+
+    @unittest.skipUnless(pdf_utils.import_pymupdf(), "PyMuPDF required")
+    def test_bottom_reference_with_doi_not_excluded_as_footer(self) -> None:
+        fitz = pdf_utils.import_pymupdf()
+        pdf = self.base / "dense_ref.pdf"
+        with fitz.open() as src:
+            p = src.new_page(width=595, height=842)
+            p.insert_text((45, 80), "References", fontsize=11)
+            p.insert_text((45, 110), "[1] A. Alpha. First paper. Nature, 2023.", fontsize=9)
+            # Dense conference page reference sitting in bottom 5.5% containing IEEE + Vol. + DOI
+            p.insert_text((45, 798), "[9] B. Beta. Deep Parsing. IEEE Transactions, Vol. 12, DOI: 10.1000/xyz", fontsize=8.5)
+            src.save(str(pdf))
+        out = self.base / "dense_ref_out"
+        self.run_cli(PARSE_CLI, ["--input", str(pdf), "--output", str(out), "--ocr", "never"])
+        refs = json.loads((out / "references.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(refs), 2)
+        self.assertIn("10.1000/xyz", refs[1]["text"])
+
+    @unittest.skipUnless(pdf_utils.import_pymupdf(), "PyMuPDF required")
+    def test_render_inspect_flagged_only_empty_degenerate_bbox_and_figure_target(self) -> None:
+        out = self.base / "clean_parsed"
+        self.run_cli(PARSE_CLI, ["--input", str(self.simple_pdf), "--output", str(out), "--ocr", "never", "--no-tables"])
+        # --flagged-only on clean PDF with empty targets must succeed with exit 0 and count 0
+        p_empty = self.run_cli(RENDER_CLI, ["--pdf", str(self.simple_pdf), "--parsed-dir", str(out), "--flagged-only", "--output", str(self.base / "crops_empty")], expected=0)
+        res_empty = json.loads(p_empty.stdout)
+        self.assertEqual(res_empty["status"], "ok")
+        self.assertEqual(res_empty["count"], 0)
+        # Degenerate out-of-page bbox must gracefully fall back to full page instead of crashing
+        p_deg = self.run_cli(RENDER_CLI, ["--pdf", str(self.simple_pdf), "--page", "1", "--bbox", "9999,9999,10000,10000", "--output", str(self.base / "crops_deg")], expected=0)
+        res_deg = json.loads(p_deg.stdout)
+        self.assertEqual(res_deg["count"], 1)
+        self.assertTrue(res_deg["rendered"][0]["fallback_full_page"])
+        # Figure target lookup via figures.json
+        complex_pdf = self.base / "fig_pdf.pdf"
+        make_complex_scientific_pdf(complex_pdf)
+        out_c = self.base / "fig_parsed"
+        self.run_cli(PARSE_CLI, ["--input", str(complex_pdf), "--output", str(out_c), "--ocr", "never"])
+        figs = json.loads((out_c / "figures.json").read_text(encoding="utf-8"))
+        vfig = next(f for f in figs if f["kind"] == "vector_figure_region")
+        p_fig = self.run_cli(RENDER_CLI, ["--pdf", str(complex_pdf), "--parsed-dir", str(out_c), "--target", f"figure:{vfig['id']}", "--output", str(self.base / "crops_fig")], expected=0)
+        self.assertEqual(json.loads(p_fig.stdout)["count"], 1)
+
+    def test_validate_result_formula_id_and_plural_anchor_lists(self) -> None:
+        parsed = self.base / "parsed_anc"
+        parsed.mkdir()
+        (parsed / "document.json").write_text(json.dumps({
+            "source": {"file_name": "demo.pdf", "sha256": hashlib.sha256(self.simple_pdf.read_bytes()).hexdigest()},
+            "pages": [{"page": 1, "blocks": [{"id": "p0001_b001", "lines": [{"id": "p0001_b001_l01"}]}]}],
+            "tables": ["p0001_t01"],
+        }), encoding="utf-8")
+        (parsed / "formulas.json").write_text(json.dumps([{"id": "p0001_b001_l01_formula", "page": 1}]), encoding="utf-8")
+        case_p = self.base / "case_anc.json"
+        case_p.write_text(json.dumps({"case_id": "anc-1", "output_contract": {"properties": {"status": {"type": "string"}}, "required": ["status"]}}), encoding="utf-8")
+        res_p = self.base / "res_anc.json"
+        # Valid plural + formula anchors -> 0 warnings
+        res_p.write_text(json.dumps({
+            "case_id": "anc-1", "status": "success",
+            "sources": [{"page": 1, "block_ids": ["p0001_b001"], "source_line_ids": ["p0001_b001_l01"], "table_ids": ["p0001_t01"], "formula_id": "p0001_b001_l01_formula"}],
+        }), encoding="utf-8")
+        ok = json.loads(self.run_cli(VALIDATE_CLI, ["check", "--harness-contract", "--case", str(case_p), "--result", str(res_p), "--output-dir", str(self.base), "--parsed-dir", str(parsed)]).stdout)
+        self.assertTrue(ok["valid"])
+        self.assertEqual(ok["checked_anchor_count"], 4)
+        self.assertEqual(ok["warnings"], [])
+        # Invalid formula_id & source_line_ids -> warnings emitted (still valid=True so non-blocking)
+        res_p.write_text(json.dumps({
+            "case_id": "anc-1", "status": "success",
+            "sources": [{"page": 1, "source_line_ids": ["p0001_b001_l99"], "formula_id": "fake_eq"}],
+        }), encoding="utf-8")
+        warn_rep = json.loads(self.run_cli(VALIDATE_CLI, ["check", "--harness-contract", "--case", str(case_p), "--result", str(res_p), "--output-dir", str(self.base), "--parsed-dir", str(parsed)]).stdout)
+        self.assertTrue(warn_rep["valid"])
+        self.assertEqual(len(warn_rep["warnings"]), 2)
+
     @unittest.skipUnless(shutil.which("pdftotext"), "Poppler pdftotext required")
     def test_poppler_fallback_backend(self) -> None:
         out = self.base / "poppler_out"
@@ -824,52 +976,6 @@ class LiteratureDocumentParserV2Tests(unittest.TestCase):
         doc = json.loads((out / "document.json").read_text(encoding="utf-8"))
         self.assertEqual(doc["source"]["backend"], "pdftotext_bbox_layout")
         self.assertIn("synthetic", doc["pages"][0]["blocks"][0]["text"])
-
-
-    def test_render_inspect_flagged_only_empty_exits_zero(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            pdf = root / "clean.pdf"
-            parsed = root / "parsed"
-            crops = root / "crops"
-            make_minimal_pdf(pdf)
-            parsed.mkdir()
-            (parsed / "qc_report.json").write_text(json.dumps({"targeted_visual_review_targets": []}), encoding="utf-8")
-            proc = subprocess.run(
-                [sys.executable, "-B", str(RENDER_CLI), "--pdf", str(pdf), "--parsed-dir", str(parsed), "--flagged-only", "--output", str(crops)],
-                capture_output=True, text=True, check=False,
-            )
-            self.assertEqual(proc.returncode, 0, proc.stderr)
-            payload = json.loads(proc.stdout)
-            self.assertEqual(payload["status"], "ok")
-            self.assertEqual(payload["count"], 0)
-
-    def test_validate_result_checks_formula_id_and_plural_line_ids(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            parsed = root / "parsed"
-            parsed.mkdir()
-            (parsed / "document.json").write_text(json.dumps({
-                "source": {"file_name": "p.pdf", "sha256": "a" * 64},
-                "pages": [{"page": 1, "blocks": [{"id": "p0001_b001", "lines": [{"id": "p0001_b001_l01", "text": "x"}]}]}],
-            }), encoding="utf-8")
-            (parsed / "formulas.json").write_text(json.dumps([{"id": "p0001_eq01", "page": 1}]), encoding="utf-8")
-            case_p = root / "case.json"
-            case_p.write_text(json.dumps({"case_id": "c1", "output_contract": {"properties": {"case_id": {"type": "string"}, "status": {"type": "string"}}, "required": ["case_id", "status"]}}), encoding="utf-8")
-            res_p = root / "result.json"
-            res_p.write_text(json.dumps({
-                "case_id": "c1", "status": "success",
-                "sources": [{"page": 1, "formula_id": "p0001_eq99", "source_line_ids": ["p0001_b001_l01", "p0001_b001_l99"]}],
-            }), encoding="utf-8")
-            proc = subprocess.run(
-                [sys.executable, "-B", str(SCRIPTS / "validate_result.py"), "check", "--case", str(case_p), "--result", str(res_p), "--output-dir", str(root), "--parsed-dir", str(parsed)],
-                capture_output=True, text=True, check=False,
-            )
-            self.assertEqual(proc.returncode, 0, proc.stderr)
-            rep = json.loads(proc.stdout)
-            self.assertTrue(any("p0001_eq99" in w for w in rep["warnings"]), rep["warnings"])
-            self.assertTrue(any("p0001_b001_l99" in w for w in rep["warnings"]), rep["warnings"])
-            self.assertGreaterEqual(rep["checked_anchor_count"], 3)
 
 
 if __name__ == "__main__":

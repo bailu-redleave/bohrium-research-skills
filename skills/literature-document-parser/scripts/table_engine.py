@@ -394,20 +394,54 @@ def render_table_html(table: dict[str, Any]) -> str:
     return "\n".join(parts)
 
 
+def _has_adjacent_table_caption(page_record: dict[str, Any], x_left: float, x_right: float, y_top: float, y_bottom: float) -> bool:
+    for blk in page_record.get("blocks", []):
+        if blk.get("type") != "text":
+            continue
+        txt = blk.get("text", "").strip()
+        if not TABLE_CAPTION_RE.match(txt):
+            continue
+        bx0, by0, bx1, by1 = [float(v) for v in blk["bbox"]]
+        if min(x_right, bx1) - max(x_left, bx0) <= 0:
+            continue
+        if (-6.0 <= y_top - by1 <= 65.0) or (-6.0 <= by0 - y_bottom <= 50.0):
+            return True
+    return False
+
+
+_INTERVENING_BREAK_RE = re.compile(
+    r"^\s*(?:(?:fig(?:ure)?\.?\s*[S]?\d+|table\s*[S]?\d+|tab\.\s*[S]?\d+|图\s*\d+|表\s*\d+)\b|"
+    r"(?:abstract|introduction|related\s+work|background|discussion|conclusions?|references|bibliography|acknowledg(?:e)?ments?|摘要|引言|参考文献)\s*$|"
+    r"[一二三四五六七八九十]+、|"
+    r"[IVX]{1,4}\.\s+[A-Z]|"
+    r"\d+(?:\.\d+)*\.\s+[A-Z\u4e00-\u9fff][A-Za-z\u4e00-\u9fff\s-]{2,60}$)",
+    re.I,
+)
+
+
 def extract_booktabs_tables(
     page_record: dict[str, Any],
     rules: Sequence[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Detect scientific three-line (booktabs) and horizontal-ruled tables from vector rules + spans."""
+    """Detect scientific three-line (booktabs) and horizontal-ruled tables from vector rules + spans.
+
+    Includes strict anti-false-positive guards against running header/footer rules, abstract boxes,
+    algorithm boxes, and two-column prose between horizontal page dividers.
+    """
     page_width = max(1.0, float(page_record.get("width") or 600.0))
+    page_height = max(1.0, float(page_record.get("height") or 800.0))
     pno = int(page_record["page"])
     h_rules = sorted([r for r in rules if r.get("orientation") == "horizontal"], key=lambda r: r["y"])
-    # Major full-table horizontal rules: width >= 25% of page width (works for both 1-col & 2-col tables!)
-    major_rules = [r for r in h_rules if r["width"] >= page_width * 0.24]
+    # Exclude running header/footer margin rules (<8.5% or >91.5% page height) so they NEVER swallow page body!
+    major_rules = [
+        r for r in h_rules
+        if r["width"] >= page_width * 0.24
+        and page_height * 0.085 <= float(r["y"]) <= page_height * 0.915
+    ]
     if len(major_rules) < 2:
         return []
 
-    # Group horizontally aligned major rules (similar x0 and x1 within 18pt) that are close enough vertically
+    # Group horizontally aligned major rules (similar x0 and x1 within 22pt), breaking on captions or section headings
     groups: list[list[dict[str, Any]]] = []
     used = [False] * len(major_rules)
     for i, r in enumerate(major_rules):
@@ -421,22 +455,25 @@ def extract_booktabs_tables(
                 continue
             cand = major_rules[j]
             cx0, cx1 = cand["bbox"][0], cand["bbox"][2]
-            # Same horizontal span (within 22pt) and reasonable vertical gap (< 420pt from previous rule)
             if abs(cx0 - rx0) <= 22.0 and abs(cx1 - rx1) <= 22.0 and (cand["y"] - grp[-1]["y"]) <= 420.0:
-                # Check if there is non-table large prose or another table caption strictly separating them
-                # Split if a Table caption appears between grp[-1] and cand!
-                has_intervening_caption = False
+                has_breaker = False
                 for blk in page_record.get("blocks", []):
                     if blk.get("type") != "text":
                         continue
-                    by = box_center(blk["bbox"])[1]
-                    if grp[-1]["y"] + 2.0 < by < cand["y"] - 2.0 and TABLE_CAPTION_RE.match(blk.get("text", "")):
-                        has_intervening_caption = True
-                        break
-                if has_intervening_caption:
+                    bx0, by0, bx1, by1 = [float(v) for v in blk["bbox"]]
+                    by = (by0 + by1) / 2.0
+                    if grp[-1]["y"] + 2.0 < by < cand["y"] - 2.0 and min(rx1, bx1) - max(rx0, bx0) > 10.0:
+                        first_ln = blk.get("text", "").strip().splitlines()[0].strip() if blk.get("text", "").strip() else ""
+                        if _INTERVENING_BREAK_RE.match(first_ln):
+                            has_breaker = True
+                            break
+                if has_breaker:
                     break
                 grp.append(cand)
                 used[j] = True
+        # Trim unrelated leading divider rules sitting >95pt above the actual top+mid header band
+        while len(grp) >= 3 and (grp[1]["y"] - grp[0]["y"]) > 95.0:
+            grp = grp[1:]
         if len(grp) >= 2:
             groups.append(grp)
 
@@ -451,12 +488,19 @@ def extract_booktabs_tables(
         x_right = max(r["bbox"][2] for r in grp)
         region = [x_left, y_top, x_right, y_bottom]
 
+        inner_major = [r for r in grp[1:-1] if y_top + 6.0 < r["y"] < y_bottom - 6.0]
+        has_table_cap = _has_adjacent_table_caption(page_record, x_left, x_right, y_top, y_bottom)
+        # 2-rule group (no mid-rule) is ONLY accepted when explicitly anchored by a Table/表 caption!
+        if not inner_major and not has_table_cap:
+            continue
+        # For 3+ rule groups, header band (top -> first midrule) must be compact (<= 95pt)
+        if inner_major and (inner_major[0]["y"] - y_top) > 95.0 and not has_table_cap:
+            continue
+
         spans = _collect_table_spans(page_record, region)
         if len(spans) < 4:
             continue
 
-        # Identify mid-rule(s) and cmidrules strictly inside (y_top, y_bottom)
-        inner_major = [r for r in grp[1:-1] if y_top + 6.0 < r["y"] < y_bottom - 6.0]
         cmidrules = [
             r for r in h_rules
             if y_top + 4.0 < r["y"] < y_bottom - 4.0
@@ -482,7 +526,7 @@ def extract_booktabs_tables(
             header_rows = [r for r in all_rows if statistics.median(box_center(s["bbox"])[1] for s in r) < mid_y]
             body_rows = [r for r in all_rows if statistics.median(box_center(s["bbox"])[1] for s in r) >= mid_y]
         else:
-            # 2-rule table (top & bottom only): treat first row as header candidate
+            # 2-rule table (top & bottom only, caption-anchored): treat first row as header candidate
             header_rows = all_rows[:1]
             body_rows = all_rows[1:]
 
@@ -504,6 +548,16 @@ def extract_booktabs_tables(
         grid, cell_objects, line_ids = _build_grid_from_rows(header_chunks, body_chunks, col_slots, cmidrules)
         ncols = len(col_slots)
         hdr_count = len(header_chunks)
+
+        # Prose-vs-table anti-false-positive gate for uncaptioned 2-column regions
+        if not has_table_cap and ncols == 2:
+            body_vals = [str(v).strip() for row in grid[hdr_count:] for v in row if v is not None and str(v).strip()]
+            if body_vals:
+                med_words = statistics.median(len(v.split()) for v in body_vals)
+                num_ratio = sum(1 for v in body_vals if re.search(r"\d", v)) / len(body_vals)
+                if med_words >= 4.5 and num_ratio < 0.25:
+                    continue
+
         col_headers = _flatten_column_headers(grid, cell_objects, hdr_count)
         has_merged_headers = any(int(c.get("colspan", 1)) > 1 for c in cell_objects)
 
@@ -676,9 +730,21 @@ def reconcile_tables(
         if matched is None:
             merged.append(dict(cand))
         else:
-            # Replace if candidate is clearly superior (e.g., booktabs 5-col vs PyMuPDF collapsed 1-col)
+            # Replace if candidate is clearly superior:
+            # 1) PyMuPDF collapsed columns (<2 cols) while Booktabs found >=2 cols, OR
+            # 2) PyMuPDF squashed Booktabs body rows into multi-newline cells while Booktabs cleanly split them!
+            matched_has_squashed_rows = any(
+                "\n" in str(v or "") for r in (matched.get("rows") or []) for v in r
+            )
+            cand_unsquashes_rows = (
+                cand.get("engine") == "booktabs_vector_rules"
+                and matched_has_squashed_rows
+                and int(cand.get("row_count") or 0) > int(matched.get("row_count") or 0)
+                and int(cand.get("column_count") or 0) >= int(matched.get("column_count") or 0)
+            )
             if _table_quality_score(cand) > _table_quality_score(matched) and (
                 int(matched.get("column_count") or 0) < 2 <= int(cand.get("column_count") or 0)
+                or cand_unsquashes_rows
             ):
                 old_snapshot = {
                     "engine": matched["engine"],

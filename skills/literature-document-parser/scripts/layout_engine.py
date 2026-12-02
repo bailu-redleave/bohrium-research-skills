@@ -30,6 +30,10 @@ JOURNAL_BANNER_RE = re.compile(
     r"vol\.\s*\d+|第\s*\d+\s*卷|第\s*\d+\s*期|收稿日期)",
     re.I,
 )
+STRICT_COPYRIGHT_FOOTER_RE = re.compile(
+    r"(?:©|copyright\s+(?:©|\d{4})|all rights reserved|e-?issn\s*[:\d]|preprint\.?\s*under\s+review)",
+    re.I,
+)
 ARXIV_STAMP_RE = re.compile(r"arxiv\s*:\s*\d{4}\.\d{4,5}", re.I)
 LINE_NUM_ONLY_RE = re.compile(r"^\s*\d{1,4}\s*$")
 SENTENCE_END_RE = re.compile(r'[.?!:。？！；\]\)"”’]\s*$')
@@ -165,11 +169,13 @@ def classify_running_and_margin_blocks(pages: Sequence[dict[str, Any]]) -> float
                 block["role_basis"] = "page_number_pattern"
                 continue
 
-            # Single-page journal banner / DOI / copyright line at extreme top/bottom
+            # Single-page journal banner strictly at Page 1 top (<6.0%), or strict copyright notice at extreme bottom (>94.5%)
+            # Never exclude bottom-of-page references or footnotes that merely mention IEEE/Nature/arXiv/DOI!
             sz = block.get("font_size")
             small_or_unknown = sz is None or body_size is None or sz <= body_size * 0.98
-            extreme_edge = cy < height * 0.068 or cy > height * 0.932
-            if extreme_edge and small_or_unknown and len(text) <= 240 and JOURNAL_BANNER_RE.search(text):
+            is_p1_top_banner = int(page["page"]) == 1 and cy < height * 0.060 and JOURNAL_BANNER_RE.search(text)
+            is_strict_bottom_copyright = cy > height * 0.945 and STRICT_COPYRIGHT_FOOTER_RE.search(text)
+            if (is_p1_top_banner or is_strict_bottom_copyright) and small_or_unknown and len(text) <= 240:
                 block["role"] = region
                 block["exclude_from_body"] = True
                 block["role_basis"] = "journal_banner_or_copyright"

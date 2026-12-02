@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 sys.dont_write_bytecode = True
+
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -55,13 +56,13 @@ def _lookup_target(parsed_dir: Path, target: str) -> tuple[int, list[float] | No
                 if f.get("id") == key or f.get("source_line_id") == key:
                     return int(f["page"]), list(f["bbox"]), f"formula_{key}"
 
-    # Search figures.json
-    if kind in ("auto", "figure"):
+    # Search figures.json (embedded images, vector figure regions, and captions)
+    if kind in ("auto", "figure", "image", "caption"):
         fig_path = parsed_dir / "figures.json"
         if fig_path.exists():
-            figs = json.loads(fig_path.read_text(encoding="utf-8-sig"))
-            for fig in figs:
-                if fig.get("id") == key and fig.get("bbox"):
+            figures = json.loads(fig_path.read_text(encoding="utf-8-sig"))
+            for fig in figures:
+                if fig.get("id") == key or fig.get("source_block_id") == key:
                     return int(fig["page"]), list(fig["bbox"]), f"figure_{key}"
 
     # Search document.json blocks & lines
@@ -98,19 +99,29 @@ def render_region(
                 raise ParseError(f"Requested page {page_number} out of range (1..{doc.page_count})", 2)
             page = doc.load_page(page_number - 1)
             clip = None
+            fallback_full_page = False
             if bbox is not None:
-                x0 = max(0.0, float(bbox[0]) - pad)
-                y0 = max(0.0, float(bbox[1]) - pad)
-                x1 = min(float(page.rect.width), float(bbox[2]) + pad)
-                y1 = min(float(page.rect.height), float(bbox[3]) + pad)
-                # page.get_pixmap clip uses page.rect displayed coordinates in PyMuPDF
-                clip = fitz.Rect(x0, y0, x1, y1) if (x1 > x0 and y1 > y0) else None
+                pw = max(1.0, float(page.rect.width))
+                ph = max(1.0, float(page.rect.height))
+                raw_x0, raw_y0 = min(float(bbox[0]), float(bbox[2])), min(float(bbox[1]), float(bbox[3]))
+                raw_x1, raw_y1 = max(float(bbox[0]), float(bbox[2])), max(float(bbox[1]), float(bbox[3]))
+                x0 = max(0.0, min(pw, raw_x0 - pad))
+                y0 = max(0.0, min(ph, raw_y0 - pad))
+                x1 = max(0.0, min(pw, raw_x1 + pad))
+                y1 = max(0.0, min(ph, raw_y1 + pad))
+                if (x1 - x0) >= 2.0 and (y1 - y0) >= 2.0:
+                    # page.get_pixmap clip uses page.rect displayed coordinates in PyMuPDF
+                    clip = fitz.Rect(x0, y0, x1, y1)
+                else:
+                    # Guard against degenerate/out-of-bounds bbox crashing fitz.Rect crop
+                    fallback_full_page = True
             pix = page.get_pixmap(matrix=fitz.Matrix(dpi / 72.0, dpi / 72.0), clip=clip, alpha=False)
             pix.save(str(output_path))
             return {
                 "path": str(output_path),
                 "page": page_number,
-                "cropped": bbox is not None,
+                "cropped": clip is not None,
+                "fallback_full_page": fallback_full_page,
                 "clip_bbox": [round(clip.x0, 2), round(clip.y0, 2), round(clip.x1, 2), round(clip.y1, 2)] if clip else None,
                 "width_px": pix.width,
                 "height_px": pix.height,
@@ -192,15 +203,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             qc = json.loads(qc_path.read_text(encoding="utf-8-sig"))
             targets.extend(qc.get("targeted_visual_review_targets", [])[: args.max_crops])
 
+        seen_outputs = {str(item["path"]) for item in rendered}
         for tgt in dict.fromkeys(targets):
             if not args.parsed_dir:
                 raise ValueError("--target requires --parsed-dir")
             pno, box, slug = _lookup_target(args.parsed_dir, tgt)
             safe_slug = "".join(ch if ch.isalnum() or ch in ("_", "-") else "_" for ch in slug)
             out_png = out_dir / f"{safe_slug}.png"
+            if str(out_png) in seen_outputs:
+                continue
             info = render_region(pdf_path, pno, box, out_png, args.dpi, args.pad)
             info["target"] = tgt
             rendered.append(info)
+            seen_outputs.add(str(out_png))
 
         if not rendered:
             if args.flagged_only and not args.page and not args.target and not args.bbox:
@@ -208,7 +223,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "status": "ok",
                     "count": 0,
                     "rendered": [],
-                    "note": "No flagged visual review targets in qc_report.json",
+                    "note": "No flagged visual review targets in qc_report.json.",
                 }, ensure_ascii=False, indent=2))
                 return 0
             raise ValueError("Specify at least one of --page, --target, or --flagged-only")

@@ -150,7 +150,7 @@ def main() -> int:
         rows = [eval_raw_pymupdf(pdf)]
         if args.compare_prior and args.compare_prior.is_file():
             rows.append(eval_parser_cli(f"Prior ({args.compare_prior.parent.parent.name})", args.compare_prior, pdf, base / "prior_out"))
-        rows.append(eval_parser_cli("literature-document-parser v2.0.0", SCRIPTS / "parse_pdf.py", pdf, base / "v2_out"))
+        rows.append(eval_parser_cli("literature-document-parser v2.1.0", SCRIPTS / "parse_pdf.py", pdf, base / "v2_out"))
 
     print(json.dumps(rows, ensure_ascii=False, indent=2))
     if args.json_out:

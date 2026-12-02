@@ -16,7 +16,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Iterable, Iterator, Sequence
 
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 SCHEMA_VERSION = "2.0"
 
 PRINT_LIGATURES = str.maketrans({

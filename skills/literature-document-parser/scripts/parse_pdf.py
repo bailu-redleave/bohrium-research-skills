@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 sys.dont_write_bytecode = True
+
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any, Sequence
@@ -177,7 +178,8 @@ def extract_with_pymupdf(
                     direction = transformed_point(fitz, direction_matrix, direction)
                 raw_line_objs.append({
                     "bbox": transformed_bbox(fitz, rotation_matrix, raw_line.get("bbox", [0, 0, 0, 0])),
-                    "text": join_positioned_words(spans),
+                    # Preserve PyMuPDF native verbatim span concatenation (never split words at kerning/style changes!)
+                    "text": "".join(span["text"] for span in spans),
                     "spans": spans,
                     "dir": direction,
                     "wmode": raw_line.get("wmode"),
@@ -253,6 +255,11 @@ def extract_with_pymupdf(
                 for table_index, table in enumerate(found.tables, 1):
                     try:
                         rows = table.extract()
+                        row_cnt = int(getattr(table, "row_count", len(rows)))
+                        col_cnt = int(getattr(table, "col_count", max((len(r) for r in rows), default=0)))
+                        # Discard degenerate 1x1 framed boxes (commonly boxed abstracts/figures/theorems)
+                        if row_cnt <= 1 and col_cnt <= 1:
+                            continue
                         # PyMuPDF Page.find_tables() already returns bbox & cell rects in displayed (rotated) coordinates
                         table_bbox = bbox_round(table.bbox)
                         header = getattr(table, "header", None)
@@ -262,8 +269,8 @@ def extract_with_pymupdf(
                             "bbox": table_bbox,
                             "coordinate_space": "displayed_page_top_left",
                             "engine": "pymupdf.find_tables",
-                            "row_count": int(getattr(table, "row_count", len(rows))),
-                            "column_count": int(getattr(table, "col_count", max((len(r) for r in rows), default=0))),
+                            "row_count": row_cnt,
+                            "column_count": col_cnt,
                             "header_row_count": 1 if (header and getattr(header, "names", None)) else 0,
                             "rows": rows,
                             "cells": [
@@ -469,7 +476,6 @@ def document_markdown(document: dict[str, Any], tables: Sequence[dict[str, Any]]
 
     running: list[str] = []
     watermarks: list[str] = []
-    footnotes_md: list[str] = []
 
     for page in document["pages"]:
         pno = page["page"]
@@ -477,31 +483,29 @@ def document_markdown(document: dict[str, Any], tables: Sequence[dict[str, Any]]
         ptype = (page.get("page_quality") or {}).get("page_type", "born_digital")
         output.extend([f"<!-- PDF page {pno} | columns: {cols} | type: {ptype} -->", f"## PDF Page {pno}", ""])
         block_by_id = {b["id"]: b for b in page["blocks"]}
-        emitted_tables: set[str] = set()
+        noted_tables: set[str] = set()
+        page_footnotes: list[str] = []
 
         for bid in page["reading_order"]:
             blk = block_by_id[bid]
-            # If block belongs inside an extracted table, render the structured table cleanly once in-flow
+            # Never suppress/delete text blocks from document.md (zero data-loss guarantee).
+            # Emit a pointer to tables.md the first time a table's region is encountered.
             tid = blk.get("in_table_id")
-            if tid and tid in table_by_id:
-                if tid not in emitted_tables:
-                    emitted_tables.add(tid)
-                    tbl = table_by_id[tid]
-                    output.append(f"<!-- Table {tid} | bbox: {tbl['bbox']} | engine: {tbl['engine']} -->")
-                    output.extend(render_single_table_markdown(tbl))
-                    output.append("")
-                continue
+            if tid and tid in table_by_id and tid not in noted_tables:
+                noted_tables.add(tid)
+                tbl = table_by_id[tid]
+                output.append(f"<!-- Table {tid} extracted ({tbl['row_count']}x{tbl['column_count']}, {tbl['engine']}); see tables.md / tables.json -->")
 
             if blk["type"] == "image":
-                output.extend([f"**[p{pno}|{blk['id']}] Embedded Image** (bbox `{blk['bbox']}`)", ""])
+                output.extend([f"<!-- {blk['id']} | p{pno} | role:image | bbox:{blk['bbox']} -->", f"**Embedded image `{blk['id']}`** (bbox `{blk['bbox']}`; no semantic interpretation applied).", ""])
                 continue
 
             role = blk.get("role", "body")
+            display_text = blk["rich_text"] if (blk.get("has_scripts") or blk.get("glyph_risk") == "symbol_font_decoded") else blk["text"]
             if role == "footnote":
-                footnotes_md.append(f"- [p{pno}|{blk['id']}] {blk.get('rich_text') or blk['text']}")
+                page_footnotes.append(f"- `{blk['id']}` (bbox `{blk['bbox']}`): {display_text.replace(chr(10), ' ')}")
                 continue
 
-            display_text = blk.get("rich_text") or blk["text"]
             tag = f"<!-- {blk['id']} | p{pno} | role:{role} | bbox:{blk['bbox']} -->"
             output.append(tag)
             if role == "title":
@@ -510,36 +514,29 @@ def document_markdown(document: dict[str, Any], tables: Sequence[dict[str, Any]]
                 level = min(6, max(2, int(blk.get("heading_level", 1)) + 1))
                 output.append("#" * level + " " + display_text.replace("\n", " "))
             elif role == "formula":
-                output.append(f"> **[Formula | p{pno}|{blk['id']}]** `{display_text.replace(chr(10), ' ')}`")
-            elif role == "caption":
-                output.append(f"**[{blk['id']}]** {display_text.replace(chr(10), ' ')}")
+                output.append(f"> **[Formula `{blk['id']}`]** `{display_text.replace(chr(10), ' ')}`")
             elif role == "table_footnote":
-                output.append(f"*[Table note | {blk['id']}] {display_text.replace(chr(10), ' ')}*")
+                output.append(f"*[Table note `{blk['id']}`] {display_text.replace(chr(10), ' ')}*")
             else:
-                output.append(f"[{blk['id']}] " + "  \n".join(display_text.splitlines()))
+                output.append("  \n".join(display_text.splitlines()))
             output.append("")
 
-        # Emit any page table whose blocks weren't already rendered in-flow
-        for tbl in tables:
-            if int(tbl["page"]) == int(pno) and tbl["id"] not in emitted_tables:
-                output.append(f"<!-- Table {tbl['id']} | bbox: {tbl['bbox']} | engine: {tbl['engine']} -->")
-                output.extend(render_single_table_markdown(tbl))
-                output.append("")
+        # Keep page-local footnotes directly on the same page so they stay in context
+        if page_footnotes:
+            output.extend([f"### Page {pno} Footnotes", ""] + page_footnotes + [""])
 
         for blk in page["blocks"]:
             if blk.get("exclude_from_body") and blk["type"] == "text":
-                entry = f"- p.{pno} `{blk['id']}` ({blk['role']}, bbox `{blk['bbox']}`): {blk['text'].replace(chr(10), ' | ')}"
+                entry = f"- PDF page {pno}, `{blk['id']}`, {blk['role']}, bbox `{blk['bbox']}`: {blk['text'].replace(chr(10), ' | ')}"
                 if blk["role"] in ("margin_watermark", "line_number"):
                     watermarks.append(entry)
                 else:
                     running.append(entry)
 
-    if footnotes_md:
-        output.extend(["## Footnotes", ""] + footnotes_md + [""])
-    if running:
-        output.extend(["## Headers & Footers (Excluded from Body Flow)", ""] + running + [""])
+    output.extend(["## Detected Headers and Footers", ""])
+    output.extend(running or ["None detected. This does not prove that none are present.", ""])
     if watermarks:
-        output.extend(["## Margin Watermarks & Line Numbers (Excluded from Body Flow)", ""] + watermarks + [""])
+        output.extend(["", "## Margin Watermarks and Line Numbers", ""] + watermarks + [""])
     return "\n".join(output)
 
 

@@ -134,7 +134,7 @@ def merge_colinear_script_lines(raw_lines: Sequence[dict[str, Any]]) -> list[dic
 
         # Horizontal proximity guard: never merge separate columns across a wide gutter!
         x_gap = max(0.0, max(bx0 - ax1, ax0 - bx1))
-        if x_gap > max(18.0, 2.2 * max(ah, bh)):
+        if x_gap > max(16.0, 1.9 * max(ah, bh)):
             return False
 
         y_ov = min(ay1, by1) - max(ay0, by0)
@@ -144,6 +144,12 @@ def merge_colinear_script_lines(raw_lines: Sequence[dict[str, Any]]) -> list[dic
         h_min = min(ah, bh)
         h_max = max(ah, bh)
 
+        # Require at least one line to be a smaller script or short micro-segment
+        a_short = len(str(a.get("text", "")).strip()) <= 16
+        b_short = len(str(b.get("text", "")).strip()) <= 16
+        if not (h_min <= 0.88 * h_max or a_short or b_short):
+            return False
+
         # Direct strong vertical overlap
         if y_ov >= 0.35 * h_min:
             return True
@@ -151,6 +157,24 @@ def merge_colinear_script_lines(raw_lines: Sequence[dict[str, Any]]) -> list[dic
         if h_min <= 0.85 * h_max and dy <= 0.62 * h_max and y_ov >= -0.20 * h_min:
             return True
         return False
+
+    def _join_native_spans(spans_seq: Sequence[dict[str, Any]]) -> str:
+        """Join PyMuPDF spans verbatim without splitting words at style/kerning transitions."""
+        out = ""
+        prev_sp: dict[str, Any] | None = None
+        for sp in spans_seq:
+            t = str(sp.get("text", ""))
+            if not t:
+                continue
+            if prev_sp is not None and not out.endswith((" ", "\t")) and not t.startswith((" ", "\t")):
+                gap = float(sp["bbox"][0]) - float(prev_sp["bbox"][2])
+                h = max(4.0, min(float(prev_sp["bbox"][3]) - float(prev_sp["bbox"][1]), float(sp["bbox"][3]) - float(sp["bbox"][1])))
+                # Only insert space when clearly separated (e.g. merged micro-lines), never at 0.6pt kerning gaps!
+                if gap > 0.28 * h and not t.startswith((",", ".", ";", ":", "!", "?", ")", "]", "}", "%")) and not out.endswith(("(", "[", "{", "/")):
+                    out += " "
+            out += t
+            prev_sp = sp
+        return out
 
     for line in indexed:
         placed = False
@@ -162,7 +186,7 @@ def merge_colinear_script_lines(raw_lines: Sequence[dict[str, Any]]) -> list[dic
                 )
                 target["spans"] = combined_spans
                 target["bbox"] = bbox_union([target["bbox"], line["bbox"]])
-                target["text"] = join_positioned_words(combined_spans)
+                target["text"] = _join_native_spans(combined_spans)
                 placed = True
                 break
         if not placed:
@@ -281,17 +305,24 @@ def format_line_rich_text(line: dict[str, Any]) -> dict[str, Any]:
         d_cy = span_cy - base_cy
         d_bot = span_bot - base_bot
         # PyMuPDF sometimes attaches a synthetic leading space whose origin equals the previous span's baseline
-        origin_unreliable = txt[:1].isspace()
+        origin_unreliable = (origin is None) or txt[:1].isspace()
 
         role = "normal"
         stripped_len = len(txt.strip())
-        if s.get("superscript_flag") and (dy <= -0.04 * base_size or d_cy <= -0.08 * base_size) and stripped_len <= 24:
+        if s.get("superscript_flag") and ((not origin_unreliable and dy <= -0.04 * base_size) or (origin_unreliable and d_cy <= -0.08 * base_size)) and stripped_len <= 24:
             role = "sup"
         elif size_ratio <= 0.85 and stripped_len <= 24:
-            if (not origin_unreliable and dy <= -0.14 * base_size) or d_cy <= -0.14 * base_size:
-                role = "sup"
-            elif (not origin_unreliable and dy >= 0.10 * base_size) or d_cy >= 0.12 * base_size or d_bot >= 0.14 * base_size:
-                role = "sub"
+            if not origin_unreliable:
+                # Trust exact baseline origin so same-baseline small caps (dy == 0) NEVER become subscripts!
+                if dy <= -0.14 * base_size:
+                    role = "sup"
+                elif dy >= 0.11 * base_size:
+                    role = "sub"
+            else:
+                if d_cy <= -0.14 * base_size:
+                    role = "sup"
+                elif d_cy >= 0.12 * base_size or d_bot >= 0.14 * base_size:
+                    role = "sub"
         elif not origin_unreliable and dy <= -0.32 * base_size and stripped_len <= 12:
             role = "sup"
         elif not origin_unreliable and dy >= 0.28 * base_size and stripped_len <= 12:
@@ -347,13 +378,14 @@ def format_line_rich_text(line: dict[str, Any]) -> dict[str, Any]:
             i = j
             continue
 
-        # Normal token
+        # Normal token: preserve native span adjacency (never split bold/italic/ligature words at 0.8pt kerning gaps!)
         clean_txt = txt.lstrip(" ") if (prev_role in ("sup", "sub") and txt.startswith(" ") and txt.lstrip(" ").startswith((",", ".", ";", ":", ")", "]", "}"))) else txt
         if prev_box is not None and prev_role != "space":
             gap = float(box[0]) - float(prev_box[2])
             leading_punct = clean_txt.startswith((",", ".", ";", ":", "!", "?", ")", "]", "}", "%"))
+            space_threshold = 0.14 * base_size if prev_role in ("sup", "sub") else 0.30 * base_size
             if (
-                gap > 0.08 * base_size
+                gap > space_threshold
                 and not leading_punct
                 and parts
                 and not parts[-1].endswith((" ", "(", "[", "{", "/"))
@@ -369,7 +401,9 @@ def format_line_rich_text(line: dict[str, Any]) -> dict[str, Any]:
         prev_role = "normal"
         i += 1
 
-    rich_text = "".join(parts).strip()
+    # If no scripts were detected and no legacy Symbol font was decoded, keep exact verbatim raw_text
+    # so normal prose lines are NEVER altered by spacing heuristics.
+    rich_text = "".join(parts).strip() if (has_scripts or symbol_decoded) else raw_text
     if "replacement_or_pua_glyph" in risk_reasons:
         glyph_risk = "replacement_glyph"
     elif "legacy_math_font" in risk_reasons:

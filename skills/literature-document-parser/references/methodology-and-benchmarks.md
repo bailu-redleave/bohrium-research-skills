@@ -1,6 +1,6 @@
 # 核心解析方法、技术边界与对照基准说明
 
-本文档说明 `literature-document-parser` v2.0.0 相对基础 PDF 文本提取（如直接调用 `PyMuPDF get_text()` 或朴素 XY-cut）的五项实质性方法改进，以及适用边界与可复现自测方法。
+本文档说明 `literature-document-parser` v2.1.0 相对基础 PDF 文本提取（如直接调用 `PyMuPDF get_text()` 或朴素 XY-cut）的五项实质性方法改进，以及适用边界与可复现自测方法。
 
 ## 1. 五项核心方法改进
 

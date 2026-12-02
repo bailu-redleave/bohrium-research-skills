@@ -10,6 +10,7 @@ Standard library only (optional PyMuPDF page-count peek during init). Supports:
 
 from __future__ import annotations
 
+from contextlib import redirect_stdout
 import argparse
 import hashlib
 import json
@@ -17,6 +18,7 @@ import math
 import os
 import sys
 sys.dont_write_bytecode = True
+
 from pathlib import Path
 from typing import Any
 
@@ -27,11 +29,11 @@ PATH_KEYS = {
 PAGE_KEYS = {"pdf_page", "page", "page_number"}
 PAGE_LIST_KEYS = {"pages", "pdf_pages", "page_numbers"}
 BLOCK_ID_KEYS = {"block_id"}
-BLOCK_ID_LIST_KEYS = {"block_ids"}
+BLOCK_ID_LIST_KEYS = {"block_ids", "source_block_ids"}
 LINE_ID_KEYS = {"line_id", "source_line_id"}
 LINE_ID_LIST_KEYS = {"line_ids", "source_line_ids"}
 TABLE_ID_KEYS = {"table_id"}
-TABLE_ID_LIST_KEYS = {"table_ids"}
+TABLE_ID_LIST_KEYS = {"table_ids", "segment_table_ids"}
 FORMULA_ID_KEYS = {"formula_id"}
 FORMULA_ID_LIST_KEYS = {"formula_ids"}
 
@@ -144,13 +146,12 @@ def placeholder_for_prop(key: str, prop: Any) -> Any:
 
 def _peek_pdf_pages(pdf_path: Path) -> int | None:
     try:
-        import contextlib
-        with contextlib.redirect_stdout(sys.stderr):
+        with redirect_stdout(sys.stderr):
             try:
-                import pymupdf  # type: ignore
+                import pymupdf as fitz_mod  # type: ignore
             except ImportError:
-                import fitz as pymupdf  # type: ignore
-            with pymupdf.open(str(pdf_path)) as d:
+                import fitz as fitz_mod  # type: ignore
+            with fitz_mod.open(str(pdf_path)) as d:
                 return int(d.page_count)
     except Exception:
         return None
@@ -263,14 +264,15 @@ def _load_document_index(doc_paths: list[Path]) -> dict[str, Any]:
         for lt in doc.get("logical_tables") or []:
             if isinstance(lt, dict) and isinstance(lt.get("logical_id"), str):
                 valid_tables.add(lt["logical_id"])
+        # Also read sibling formulas.json if present for formula_id verification
         sib_formulas = dp.parent / "formulas.json"
         if sib_formulas.exists():
             try:
                 flist = read_strict_json(sib_formulas)
                 if isinstance(flist, list):
-                    for fm in flist:
-                        if isinstance(fm, dict) and isinstance(fm.get("id"), str):
-                            valid_formulas.add(fm["id"])
+                    for f in flist:
+                        if isinstance(f, dict) and isinstance(f.get("id"), str):
+                            valid_formulas.add(f["id"])
             except Exception:
                 pass
 
@@ -343,42 +345,42 @@ def walk_check(
                 checked_anchors.append(v.strip())
                 if v.strip() not in index["valid_blocks"]:
                     warnings.append(f"{loc}: cited block_id '{v}' was not found in parsed document.json")
+            elif index and k in BLOCK_ID_LIST_KEYS and isinstance(v, list) and index["valid_blocks"]:
+                for idx_a, item in enumerate(v):
+                    if isinstance(item, str) and item.strip():
+                        checked_anchors.append(item.strip())
+                        if item.strip() not in index["valid_blocks"]:
+                            warnings.append(f"{loc}[{idx_a}]: cited block_id '{item}' was not found in parsed document.json")
             elif index and k in LINE_ID_KEYS and isinstance(v, str) and v.strip() and index["valid_lines"]:
                 checked_anchors.append(v.strip())
                 if v.strip() not in index["valid_lines"]:
                     warnings.append(f"{loc}: cited line_id '{v}' was not found in parsed document.json")
+            elif index and k in LINE_ID_LIST_KEYS and isinstance(v, list) and index["valid_lines"]:
+                for idx_a, item in enumerate(v):
+                    if isinstance(item, str) and item.strip():
+                        checked_anchors.append(item.strip())
+                        if item.strip() not in index["valid_lines"]:
+                            warnings.append(f"{loc}[{idx_a}]: cited line_id '{item}' was not found in parsed document.json")
             elif index and k in TABLE_ID_KEYS and isinstance(v, str) and v.strip() and index["valid_tables"]:
                 checked_anchors.append(v.strip())
                 if v.strip() not in index["valid_tables"]:
                     warnings.append(f"{loc}: cited table_id '{v}' was not found in parsed tables")
-            elif index and k in FORMULA_ID_KEYS and isinstance(v, str) and v.strip() and index.get("valid_formulas"):
+            elif index and k in TABLE_ID_LIST_KEYS and isinstance(v, list) and index["valid_tables"]:
+                for idx_a, item in enumerate(v):
+                    if isinstance(item, str) and item.strip():
+                        checked_anchors.append(item.strip())
+                        if item.strip() not in index["valid_tables"]:
+                            warnings.append(f"{loc}[{idx_a}]: cited table_id '{item}' was not found in parsed tables")
+            elif index and k in FORMULA_ID_KEYS and isinstance(v, str) and v.strip() and index["valid_formulas"]:
                 checked_anchors.append(v.strip())
                 if v.strip() not in index["valid_formulas"]:
-                    warnings.append(f"{loc}: cited formula_id '{v}' was not found in parsed formulas")
-            elif index and k in BLOCK_ID_LIST_KEYS and isinstance(v, list) and index["valid_blocks"]:
-                for idx_a, aid in enumerate(v):
-                    if isinstance(aid, str) and aid.strip():
-                        checked_anchors.append(aid.strip())
-                        if aid.strip() not in index["valid_blocks"]:
-                            warnings.append(f"{loc}[{idx_a}]: cited block_id '{aid}' was not found in parsed document.json")
-            elif index and k in LINE_ID_LIST_KEYS and isinstance(v, list) and index["valid_lines"]:
-                for idx_a, aid in enumerate(v):
-                    if isinstance(aid, str) and aid.strip():
-                        checked_anchors.append(aid.strip())
-                        if aid.strip() not in index["valid_lines"]:
-                            warnings.append(f"{loc}[{idx_a}]: cited line_id '{aid}' was not found in parsed document.json")
-            elif index and k in TABLE_ID_LIST_KEYS and isinstance(v, list) and index["valid_tables"]:
-                for idx_a, aid in enumerate(v):
-                    if isinstance(aid, str) and aid.strip():
-                        checked_anchors.append(aid.strip())
-                        if aid.strip() not in index["valid_tables"]:
-                            warnings.append(f"{loc}[{idx_a}]: cited table_id '{aid}' was not found in parsed tables")
-            elif index and k in FORMULA_ID_LIST_KEYS and isinstance(v, list) and index.get("valid_formulas"):
-                for idx_a, aid in enumerate(v):
-                    if isinstance(aid, str) and aid.strip():
-                        checked_anchors.append(aid.strip())
-                        if aid.strip() not in index["valid_formulas"]:
-                            warnings.append(f"{loc}[{idx_a}]: cited formula_id '{aid}' was not found in parsed formulas")
+                    warnings.append(f"{loc}: cited formula_id '{v}' was not found in parsed formulas.json")
+            elif index and k in FORMULA_ID_LIST_KEYS and isinstance(v, list) and index["valid_formulas"]:
+                for idx_a, item in enumerate(v):
+                    if isinstance(item, str) and item.strip():
+                        checked_anchors.append(item.strip())
+                        if item.strip() not in index["valid_formulas"]:
+                            warnings.append(f"{loc}[{idx_a}]: cited formula_id '{item}' was not found in parsed formulas.json")
             else:
                 walk_check(v, output_dir, index, errors, warnings, checked_paths, checked_pages, checked_anchors, loc)
     elif isinstance(value, list):
