@@ -32,9 +32,13 @@ PUNCT_TABLE = str.maketrans(
         "\u202f": " ",
         "\u00b5": "\u03bc",
         "\u200b": None,
+        "\u200c": None,
+        "\u200d": None,
+        "\ufeff": None,
         "\u00ad": None,
     }
 )
+COMPACT_STRIP_CHARS = set("^")
 
 
 def load_json(path):
@@ -78,8 +82,25 @@ def ordered_unique(values):
     return out
 
 
+def _compact_alnum_punct(text):
+    """Strip whitespace/zero-width/soft-hyphen/carets and normalize punctuation, tracking original indices."""
+    chars = []
+    orig_idx = []
+    for idx, ch in enumerate(text):
+        mapped = ch.translate(PUNCT_TABLE)
+        if not mapped:
+            continue
+        for sub_ch in mapped:
+            if sub_ch.isspace() or sub_ch in COMPACT_STRIP_CHARS:
+                continue
+            for cf_ch in sub_ch.casefold():
+                chars.append(cf_ch)
+                orig_idx.append(idx)
+    return "".join(chars), orig_idx
+
+
 def snap_quote_in_text(quote, para_text):
-    """Return verbatim substring from para_text if exact or punctuation-canonical match exists."""
+    """Return verbatim substring from para_text if exact, punctuation-canonical, or JATS-spacing match exists."""
     nq = norm(quote)
     np_text = norm(para_text)
     if not nq:
@@ -110,7 +131,6 @@ def snap_quote_in_text(quote, para_text):
     if pos == -1:
         pos = cp_str.casefold().find(cq.casefold())
     if pos != -1:
-        # Locate start/end in np_text
         end_pos = pos + len(cq) - 1
         if pos < len(orig_indices) and end_pos < len(orig_indices):
             start_idx = orig_indices[pos]
@@ -118,6 +138,19 @@ def snap_quote_in_text(quote, para_text):
             snapped = np_text[start_idx:end_idx].strip()
             if snapped and snapped in np_text:
                 return snapped, "snapped_unicode_or_case"
+
+    # Fallback #3: whitespace-agnostic verbatim span snapping for JATS subscript/superscript spacing
+    compact_quote, _ = _compact_alnum_punct(nq)
+    if len(compact_quote) >= 6:
+        compact_para, orig_idx = _compact_alnum_punct(np_text)
+        cpos = compact_para.find(compact_quote)
+        if cpos != -1:
+            cend = cpos + len(compact_quote) - 1
+            if cpos < len(orig_idx) and cend < len(orig_idx):
+                snapped = np_text[orig_idx[cpos] : orig_idx[cend] + 1].strip()
+                if snapped and snapped in np_text:
+                    return snapped, "snapped_jats_spacing"
+
     return None, "not_found"
 
 

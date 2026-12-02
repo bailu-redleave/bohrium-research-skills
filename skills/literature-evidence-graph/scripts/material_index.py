@@ -642,10 +642,7 @@ def parse_pdf(path, source_id):
     last_error = None
     try:
         with contextlib.redirect_stdout(sys.stderr):
-            try:
-                import pymupdf
-            except ImportError:
-                import fitz as pymupdf
+            import pymupdf
         with pymupdf.open(str(path)) as doc:
             backend = "pymupdf"
             for page_index, page in enumerate(doc, 1):
@@ -704,6 +701,138 @@ def _resolve_manifest_file(input_dir, ref_value):
     if by_name.exists():
         return by_name
     return direct
+
+
+PAPER_JSON_KEYS = (
+    "paragraphs",
+    "sections",
+    "pages",
+    "documents",
+    "papers",
+    "abstract",
+    "tables",
+    "body",
+    "body_text",
+    "full_text",
+    "chunks",
+    "passages",
+)
+
+
+def _iter_scan_files(input_dir, max_depth=3):
+    """Yield (resolved_path, is_subdir) for files up to max_depth, skipping hidden/work/output dirs."""
+    skip_dirs = {"work", "output", "__pycache__", ".git", ".venv", "node_modules"}
+    found = []
+
+    def walk_dir(cur_dir, depth):
+        if depth > max_depth:
+            return
+        try:
+            entries = sorted(cur_dir.iterdir(), key=lambda p: (not p.is_file(), p.name.lower()))
+        except OSError:
+            return
+        for entry in entries:
+            name_low = entry.name.lower()
+            if entry.is_dir():
+                if entry.name.startswith(".") or name_low in skip_dirs:
+                    continue
+                walk_dir(entry, depth + 1)
+            elif entry.is_file():
+                found.append((entry.resolve(), depth > 0))
+
+    walk_dir(input_dir, 0)
+    return found
+
+
+def _looks_like_paper_json(probe):
+    if isinstance(probe, dict):
+        return any(k in probe for k in PAPER_JSON_KEYS)
+    if isinstance(probe, list) and probe:
+        return any(isinstance(item, dict) and any(k in item for k in ("text", "paragraph_text", "content", "paragraphs")) for item in probe)
+    return False
+
+
+def _load_jsonl_as_paper(path):
+    items = []
+    with path.open("r", encoding="utf-8-sig") as handle:
+        for line in handle:
+            s = line.strip()
+            if not s:
+                continue
+            items.append(json.loads(s))
+    if len(items) == 1 and isinstance(items[0], dict) and any(k in items[0] for k in PAPER_JSON_KEYS):
+        return items[0]
+    return {"paragraphs": items}
+
+
+def _fallback_extract_sections(data, source_id):
+    """Extract paragraph records from non-JATS section/body/chunk JSON layouts when JATS IDs are absent."""
+    records = []
+    if not isinstance(data, dict) or not source_id:
+        return records
+
+    sec_counts = {}
+
+    def emit(section_name, raw_text, json_path):
+        cleaned = normalize_space(raw_text)
+        if not cleaned:
+            return
+        sec_label = section_name or "Body"
+        sec_idx = sec_counts.setdefault("_order", {}).setdefault(sec_label, len(sec_counts.get("_order", {})) + 1)
+        p_idx = sec_counts.get(sec_label, 0) + 1
+        sec_counts[sec_label] = p_idx
+        pid = f"sec{sec_idx}-p{p_idx}"
+        records.append(
+            {
+                "source_id": source_id,
+                "paragraph_id": pid,
+                "section": sec_label,
+                "locator_type": "section_paragraph",
+                "text": cleaned,
+                "json_path": json_path,
+                "id_field": "synthesized_section_index",
+                "text_field": "fallback_text",
+            }
+        )
+
+    def emit_blocks(section_name, text_or_list, base_path):
+        if isinstance(text_or_list, str):
+            for idx, blk in enumerate(re.split(r"\n\s*\n+", text_or_list), 1):
+                emit(section_name, blk, f"{base_path}[{idx - 1}]")
+        elif isinstance(text_or_list, list):
+            for idx, item in enumerate(text_or_list):
+                if isinstance(item, str):
+                    emit(section_name, item, f"{base_path}[{idx}]")
+                elif isinstance(item, dict):
+                    t, _ = text_from_record(item)
+                    if t:
+                        emit(scalar_string(item.get("section") or item.get("heading") or item.get("title")) or section_name, t, f"{base_path}[{idx}]")
+
+    for key in ("full_text", "body_text", "body"):
+        val = data.get(key)
+        if isinstance(val, (str, list)):
+            emit_blocks("Body", val, f"$.{key}")
+
+    for list_key in ("sections", "chunks", "passages"):
+        items = data.get(list_key)
+        if not isinstance(items, list):
+            continue
+        for idx, item in enumerate(items):
+            if isinstance(item, str):
+                emit("Body", item, f"$.{list_key}[{idx}]")
+            elif isinstance(item, dict):
+                sec = None
+                for sk in (*SECTION_KEYS, "title"):
+                    sec = scalar_string(item.get(sk))
+                    if sec:
+                        break
+                t, _ = text_from_record(item)
+                if t:
+                    emit(sec or "Body", t, f"$.{list_key}[{idx}]")
+                for subk in ("paragraphs", "chunks", "sentences"):
+                    if isinstance(item.get(subk), (list, str)):
+                        emit_blocks(sec or "Body", item[subk], f"$.{list_key}[{idx}].{subk}")
+    return records
 
 
 def build_index(input_dir, explicit_materials, include_extra_formats=True):
@@ -798,38 +927,29 @@ def build_index(input_dir, explicit_materials, include_extra_formats=True):
             elif suffix == ".pdf" and p not in pdf_paths:
                 pdf_paths.append(p)
         if include_extra_formats:
-            paper_subdirs = [input_dir / sub for sub in ("papers", "materials", "docs", "corpus") if (input_dir / sub).is_dir()]
             has_primary_structured = bool(json_paths or manifest_file_map)
-            scan_targets = [(input_dir, False)] + [(d, True) for d in paper_subdirs]
-            for scan_dir, is_paper_subdir in scan_targets:
-                for p in sorted(scan_dir.iterdir()):
-                    if not p.is_file():
+            for rp, is_paper_subdir in _iter_scan_files(input_dir, max_depth=3):
+                low = rp.name.lower()
+                suf = rp.suffix.lower()
+                if suf in (".json", ".jsonl"):
+                    if low in CONTROL_JSON_NAMES or rp in json_paths:
                         continue
-                    low = p.name.lower()
-                    rp = p.resolve()
-                    if p.suffix.lower() == ".json":
-                        if low in CONTROL_JSON_NAMES or rp in json_paths:
-                            continue
-                        # Only auto-ingest unreferenced JSON files that look like paper materials
-                        try:
-                            probe = load_json(rp)
-                            looks_like_paper = isinstance(probe, dict) and any(
-                                k in probe for k in ("paragraphs", "sections", "pages", "documents", "papers", "abstract", "tables")
-                            )
-                        except Exception:
-                            looks_like_paper = is_paper_subdir
-                        if looks_like_paper:
-                            json_paths.append(rp)
-                    elif p.suffix.lower() == ".xml" and rp not in xml_paths:
-                        xml_paths.append(rp)
-                    elif p.suffix.lower() == ".pdf" and rp not in pdf_paths:
-                        pdf_paths.append(rp)
-                    elif p.suffix.lower() in (".md", ".txt"):
-                        if low in CONTROL_TEXT_NAMES or rp in text_paths:
-                            continue
-                        # Only ingest unreferenced root .md/.txt when inside a paper subdir or no JSON/PDF papers exist
-                        if is_paper_subdir or (not has_primary_structured and not json_paths and not pdf_paths):
-                            text_paths.append(rp)
+                    try:
+                        probe = _load_jsonl_as_paper(rp) if suf == ".jsonl" else load_json(rp)
+                        looks_like_paper = _looks_like_paper_json(probe)
+                    except Exception:
+                        looks_like_paper = is_paper_subdir
+                    if looks_like_paper:
+                        json_paths.append(rp)
+                elif suf == ".xml" and rp not in xml_paths:
+                    xml_paths.append(rp)
+                elif suf == ".pdf" and rp not in pdf_paths:
+                    pdf_paths.append(rp)
+                elif suf in (".md", ".txt"):
+                    if low in CONTROL_TEXT_NAMES or rp in text_paths:
+                        continue
+                    if is_paper_subdir or (not has_primary_structured and not json_paths and not pdf_paths):
+                        text_paths.append(rp)
 
     if not (json_paths or xml_paths or text_paths or pdf_paths):
         errors.append("No primary-material.json, secondary-material.json, material.json, or other readable paper materials found")
@@ -850,13 +970,32 @@ def build_index(input_dir, explicit_materials, include_extra_formats=True):
             missing_materials.append({"source_id": manifest_file_map.get(key), "expected_path": str(path), "reason": "File does not exist"})
             continue
         try:
-            data = load_json(path)
+            data = _load_jsonl_as_paper(path) if path.suffix.lower() == ".jsonl" else load_json(path)
             metadata = top_level_metadata(data)
             default_source = record_source_id(metadata) or manifest_file_map.get(key)
             doi = canonical_doi(record_doi(metadata))
             if not default_source and doi:
                 default_source = by_doi.get(doi)
+            if not default_source and not doi and not manifest_records and path.name.lower() != "material.json":
+                if not (isinstance(data, dict) and any(k in data for k in ("documents", "papers"))):
+                    default_source = path.stem
             extracted, skipped = extract_paragraphs(data, default_source, by_doi)
+            has_unindexed_text = any("no explicit paragraph_id" in s.get("reason", "") for s in skipped)
+            if (not extracted or has_unindexed_text) and default_source and isinstance(data, dict) and not any(
+                "doi" in s.get("reason", "").lower() for s in skipped
+            ):
+                fallback = _fallback_extract_sections(data, default_source)
+                if fallback:
+                    existing_texts = {r["text"] for r in extracted}
+                    existing_pids = {r["paragraph_id"] for r in extracted}
+                    for fb in fallback:
+                        if fb["text"] not in existing_texts:
+                            while fb["paragraph_id"] in existing_pids:
+                                fb["paragraph_id"] += "-fb"
+                            extracted.append(fb)
+                            existing_texts.add(fb["text"])
+                            existing_pids.add(fb["paragraph_id"])
+                    skipped = [s for s in skipped if "no explicit paragraph_id" not in s.get("reason", "")]
             for record in extracted:
                 record["material_path"] = str(path)
                 indexed_source_formats[record["source_id"]] = "json"
@@ -1025,18 +1164,21 @@ def build_index(input_dir, explicit_materials, include_extra_formats=True):
             )
             warnings.append(f"PDF parse_failure for {path}: {exc}")
 
-    # Collapse only identical serializations. Preserve every conflicting text
-    # variant so either supplied version remains inspectable and quotable.
+    # Collapse identical text serializations regardless of section differences.
+    # Preserve every genuinely conflicting text variant so both remain inspectable and quotable.
     variants = {}
     pair_keys = {}
     for record in paragraphs:
         pair = (record["source_id"], record["paragraph_id"])
-        fingerprint = (record["text"], record.get("section"))
-        key = (pair[0], pair[1], fingerprint[0], fingerprint[1])
+        key = (pair[0], pair[1], record["text"])
         pair_keys.setdefault(pair, set()).add(key)
         if key not in variants:
             variants[key] = dict(record)
             variants[key]["occurrences"] = []
+        else:
+            for opt_field in ("section", "locator_type", "page", "table_or_figure"):
+                if not variants[key].get(opt_field) and record.get(opt_field):
+                    variants[key][opt_field] = record[opt_field]
         variants[key]["occurrences"].append(
             {"material_path": record["material_path"], "json_path": record["json_path"]}
         )
@@ -1045,7 +1187,7 @@ def build_index(input_dir, explicit_materials, include_extra_formats=True):
     for pair, keys in sorted(pair_keys.items()):
         if len(keys) <= 1:
             continue
-        variant_records = [variants[key] for key in sorted(keys, key=lambda k: (k[2], k[3] or ""))]
+        variant_records = [variants[key] for key in sorted(keys, key=lambda k: k[2])]
         duplicate_conflicts.append(
             {
                 "source_id": pair[0],

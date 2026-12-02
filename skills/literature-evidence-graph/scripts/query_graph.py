@@ -100,6 +100,45 @@ def _predicate_matches(edge, predicate, predicates):
     return True
 
 
+def _summarize_match_snippet(match):
+    if match.get("record_type"):
+        rec = match.get("record") or {}
+        rid = rec.get("conflict_id") or rec.get("uncertainty_id") or rec.get("alignment_id") or ""
+        desc = rec.get("description") or rec.get("rationale") or ""
+        return f"[{match['record_type']}:{rid}] {desc[:90]}"
+    if match.get("attribute"):
+        attr = match["attribute"]
+        unit = f" {attr['unit']}" if attr.get("unit") else ""
+        ev0 = (attr.get("evidence") or [{}])[0]
+        loc = f"{ev0.get('source_id', attr.get('source_id', '?'))}/{ev0.get('paragraph_id', '?')}"
+        return f"{attr.get('name')}={attr.get('value')}{unit} (cond: {attr.get('conditions')}; [{loc}])"
+    edges = match.get("edges") or []
+    nodes = match.get("nodes") or []
+    n_by_id = {n["node_id"]: n.get("canonical_name", n["node_id"]) for n in nodes if isinstance(n, dict)}
+    if edges:
+        if len(edges) > 1:
+            chain = " -> ".join(
+                f"{n_by_id.get(e['subject'], e['subject'])} --{e.get('predicate_label') if e.get('predicate') == 'other' else e.get('predicate')}--> {n_by_id.get(e['object'], e['object'])}"
+                for e in edges[:3]
+            )
+            locs = ",".join(
+                f"{(e.get('evidence') or [{}])[0].get('source_id', '?')}/{(e.get('evidence') or [{}])[0].get('paragraph_id', '?')}"
+                for e in edges[:3]
+            )
+            return f"{chain} [{locs}]"
+        e = edges[0]
+        pred = e.get("predicate_label") if e.get("predicate") == "other" else e.get("predicate")
+        ev0 = (e.get("evidence") or [{}])[0]
+        loc = f"{ev0.get('source_id', '?')}/{ev0.get('paragraph_id', '?')}"
+        return f"{n_by_id.get(e['subject'], e['subject'])} --{pred}--> {n_by_id.get(e['object'], e['object'])} (cond: {e.get('conditions')}; {e.get('claim_type')}; [{loc}])"
+    if nodes:
+        n = nodes[0]
+        ev0 = (n.get("evidence") or [{}])[0]
+        loc = f"{ev0.get('source_id', '?')}/{ev0.get('paragraph_id', '?')}"
+        return f"{n.get('canonical_name')} ({n.get('type')}, {n.get('scope')}; [{loc}])"
+    return ""
+
+
 def _build_answer_summary(result):
     status = result["status"]
     qtype = result["type"]
@@ -119,22 +158,24 @@ def _build_answer_summary(result):
     caveat = ""
     if conflict_n or unc_n:
         caveat = f" Related flags: {conflict_n} conflict(s), {unc_n} uncertainty record(s)."
+    snippets = [s for s in (_summarize_match_snippet(m) for m in matches[:4]) if s]
+    detail_str = (" Highlights: " + "; ".join(snippets) + ".") if snippets else ""
 
     if qtype == "compare":
         comp = result.get("comparison") or {}
         return (
             f"Comparison status '{comp.get('comparison_status')}' across {comp.get('source_count', 0)} source(s) "
-            f"[{src_str}] with {len(matches)} statement match(es); statements remain source-scoped.{caveat}"
+            f"[{src_str}] with {len(matches)} statement match(es); statements remain source-scoped.{detail_str}{caveat}"
         )
     if qtype == "path":
         lengths = [len(m.get("edge_ids", [])) for m in matches]
-        return f"Found {len(matches)} shortest path(s) (hop count: {min(lengths) if lengths else 0}) across source(s) [{src_str}].{caveat}"
+        return f"Found {len(matches)} shortest path(s) (hop count: {min(lengths) if lengths else 0}) across source(s) [{src_str}].{detail_str}{caveat}"
     if qtype == "conflicts_and_uncertainties":
-        return f"Returned {len(matches)} conflict/uncertainty/unresolved-alignment record(s) across source(s) [{src_str}]."
+        return f"Returned {len(matches)} conflict/uncertainty/unresolved-alignment record(s) across source(s) [{src_str}].{detail_str}"
     if qtype == "subgraph":
         sg = result.get("subgraph") or {}
         return f"Extracted evidence subgraph with {sg.get('node_count', 0)} node(s) and {sg.get('edge_count', 0)} edge(s) from [{src_str}].{caveat}"
-    return f"Found {len(matches)} grounded match(es) supported by {len(result.get('evidence', []))} quote(s) from [{src_str}].{caveat}"
+    return f"Found {len(matches)} grounded match(es) supported by {len(result.get('evidence', []))} quote(s) from [{src_str}].{detail_str}{caveat}"
 
 
 def execute_query(spec, node_map, edge_map, alignments, conflicts=None, uncertainties=None):

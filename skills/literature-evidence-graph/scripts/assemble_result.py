@@ -161,15 +161,23 @@ def assemble_result(case, graph, query_payload, graph_validation, output_dir, dr
             uncertainties.append(extra)
 
     all_evidence = collect_graph_evidence(graph)
+    status_reason = (
+        f"Run status '{status}' based on {len(graph.get('sources', []))} indexed source(s), "
+        f"{len(graph.get('nodes', []))} node(s), {len(graph.get('edges', []))} edge(s), "
+        f"{len(uncertainties)} uncertainty record(s), and validation.valid={graph_validation.get('valid')}."
+    )
     canonical_values = {
         "case_id": case_id,
         "topic": graph.get("topic", ""),
         "status": status,
         "run_status": status,
+        "status_reason": status_reason,
         "answer": answer_text,
         "summary": answer_text,
         "final_answer": answer_text,
         "sources": copy.deepcopy(graph.get("sources", [])),
+        "papers": copy.deepcopy(graph.get("sources", [])),
+        "documents": copy.deepcopy(graph.get("sources", [])),
         "graph": copy.deepcopy(graph),
         "knowledge_graph": copy.deepcopy(graph),
         "knowledgeGraph": copy.deepcopy(graph),
@@ -177,9 +185,16 @@ def assemble_result(case, graph, query_payload, graph_validation, output_dir, dr
         "entities": copy.deepcopy(graph.get("nodes", [])),
         "edges": copy.deepcopy(graph.get("edges", [])),
         "relations": copy.deepcopy(graph.get("edges", [])),
+        "relationships": copy.deepcopy(graph.get("edges", [])),
+        "triples": copy.deepcopy(graph.get("edges", [])),
         "alignments": copy.deepcopy(graph.get("alignments", [])),
+        "entity_alignments": copy.deepcopy(graph.get("alignments", [])),
+        "merged_entities": copy.deepcopy(graph.get("alignments", [])),
         "conflicts": copy.deepcopy(graph.get("conflicts", [])),
+        "contradictions": copy.deepcopy(graph.get("conflicts", [])),
+        "discrepancies": copy.deepcopy(graph.get("conflicts", [])),
         "evidence": all_evidence,
+        "supporting_evidence": all_evidence,
         "citations": all_evidence,
         "provenance": all_evidence,
         "evidence_list": all_evidence,
@@ -189,6 +204,8 @@ def assemble_result(case, graph, query_payload, graph_validation, output_dir, dr
         "answers": copy.deepcopy(query_payload.get("queries", [])),
         "uncertainties": uncertainties,
         "limitations": uncertainties,
+        "boundaries": uncertainties,
+        "unreported": uncertainties,
         "change_records": copy.deepcopy(graph.get("change_log", [])),
         "change_log": copy.deepcopy(graph.get("change_log", [])),
         "artifacts": artifacts,

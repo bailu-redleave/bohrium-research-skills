@@ -1673,6 +1673,194 @@ class WorkflowTest(unittest.TestCase):
         data = json.loads(proc.stdout)
         self.assertEqual(data["total"], data["passed"])
 
+    def test_material_index_identical_text_different_section_has_no_duplicate_conflict(self):
+        sub_dir = self.root / "dup_sec_case"
+        self.write_json(
+            sub_dir / "primary-material.json",
+            {
+                "source_id": "demo-x",
+                "doi": "10.0000/dx",
+                "title": "Section Test",
+                "paragraphs": [{"paragraph_id": "p1", "section": "Results", "text": "Identical text across serializations."}],
+            },
+        )
+        self.write_json(
+            sub_dir / "material.json",
+            {
+                "documents": [
+                    {
+                        "source_id": "demo-x",
+                        "doi": "10.0000/dx",
+                        "paragraphs": [{"paragraph_id": "p1", "text": "Identical text across serializations."}],
+                    }
+                ]
+            },
+        )
+        idx = material_index.build_index(sub_dir, None)
+        self.assertEqual([], idx["errors"])
+        self.assertEqual([], idx["duplicate_conflicts"])
+        self.assertEqual(1, len(idx["paragraphs"]))
+        self.assertEqual("Results", idx["paragraphs"][0]["section"])
+
+    def test_material_index_non_jats_section_fallback_and_recursive_subdir(self):
+        sub_dir = self.root / "non_jats_case"
+        nested = sub_dir / "archive" / "sub"
+        nested.mkdir(parents=True, exist_ok=True)
+        self.write_json(
+            nested / "study_alpha.json",
+            {
+                "title": "Non-JATS Section Study",
+                "sections": [
+                    {"heading": "Introduction", "text": "Section fallback extracts unlabeled section text cleanly."},
+                    {"heading": "Methods", "paragraphs": ["Paragraph one in methods.", "Paragraph two in methods."]},
+                ],
+            },
+        )
+        idx = material_index.build_index(sub_dir, None)
+        self.assertEqual([], idx["errors"])
+        self.assertEqual(["study_alpha"], [s["source_id"] for s in idx["sources"]])
+        self.assertEqual(3, len(idx["paragraphs"]))
+
+    def test_prepare_fragment_snaps_jats_subscript_and_superscript_spacing(self):
+        sub_dir = self.root / "jats_snap_case"
+        self.write_json(
+            sub_dir / "primary-material.json",
+            {
+                "source_id": "js1",
+                "doi": "10.0000/js1",
+                "title": "JATS Spacing",
+                "paragraphs": [
+                    {
+                        "paragraph_id": "p1",
+                        "section": "Results",
+                        "text": "The CO 2 reduction catalyst achieved 240 mV at 10 mA cm \u22122 in Ref. [ 12 , 15 ].",
+                    }
+                ],
+            },
+        )
+        idx = material_index.build_index(sub_dir, None)
+        draft = {
+            "case_id": "jats-snap",
+            "topic": "JATS spacing snap",
+            "nodes": [
+                {
+                    "node_id": "n1",
+                    "type": "Material",
+                    "canonical_name": "CO 2 reduction catalyst",
+                    "scope": "concept",
+                    "evidence": [
+                        {"source_id": "js1", "paragraph_id": "p1", "quote": "The CO2 reduction catalyst achieved 240 mV at 10 mA cm-2 in Ref. [12, 15]."}
+                    ],
+                }
+            ],
+            "edges": [],
+        }
+        frag, report = prepare_fragment.prepare_fragment(draft, idx, source_ids=["js1"])
+        self.assertEqual("success", report["status"])
+        self.assertEqual("snapped_jats_spacing", report["snapped_quotes"][0]["before"] and "snapped_jats_spacing")
+        errors, _, _ = validate_graph.validate(frag, idx, None, None, "jats-snap", True)
+        self.assertEqual([], errors, msg=json.dumps(errors, ensure_ascii=False))
+
+    def test_suggest_alignments_suppresses_distinct_numbers_and_demotes_jaccard(self):
+        ev_a = ev("demo-a", "a-p1", "Alpha is a method for classifying spectra.")
+        ev_b = ev("demo-b", "b-p1", "The Alpha method classifies spectra")
+        p = {
+            "nodes": [
+                node("p-r18", "Method", "ResNet-18", "concept", "demo-a", ev_a),
+                node("p-res1", "Result", "240 mV at 10 mA cm-2", "study_instance", "demo-a", ev_a),
+                node("p-j1", "Concept", "electrochemical oxygen evolution rate", "concept", "demo-a", ev_a),
+            ]
+        }
+        s = {
+            "nodes": [
+                node("s-r50", "Method", "ResNet-50", "concept", "demo-b", ev_b),
+                node("s-res2", "Result", "215 mV at 10 mA cm-2", "study_instance", "demo-b", ev_b),
+                node("s-j2", "Concept", "electrochemical oxygen evolution kinetics", "concept", "demo-b", ev_b),
+            ]
+        }
+        cand = suggest_alignments.suggest(p, s)
+        self.assertEqual([], cand["candidates"])
+        self.assertEqual(1, cand["advisory_count"])
+        self.assertEqual(("p-j1", "s-j2"), (cand["advisory_candidates"][0]["primary_node_id"], cand["advisory_candidates"][0]["secondary_node_id"]))
+
+    def test_kg_engine_init_creates_starter_spec_with_paper_and_researcher(self):
+        work = self.root / "starter_work"
+        out = self.root / "starter_out"
+        case_path = self.root / "starter_case.json"
+        self.write_json(case_path, {"case_id": "synthetic-demo", "title": "Starter Demo"})
+        proc = subprocess.run(
+            [sys.executable, "-B", str(SCRIPTS / "kg_engine.py"), "init",
+             "--case", str(case_path), "--input", str(self.input_dir), "--work", str(work), "--output", str(out)],
+            capture_output=True, text=True, encoding="utf-8",
+        )
+        self.assertEqual(0, proc.returncode, msg=proc.stdout + proc.stderr)
+        starter = json.loads((work / "kg-spec.starter.json").read_text(encoding="utf-8"))
+        self.assertIn("demo-a", starter["sources"])
+        types_a = {n["type"] for n in starter["sources"]["demo-a"]["nodes"]}
+        self.assertEqual({"Paper", "Researcher"}, types_a)
+        self.assertEqual("authored_by", starter["sources"]["demo-a"]["edges"][0]["p"])
+
+    def test_kg_engine_answer_file_and_cross_source_compare_rescue(self):
+        work = self.root / "rescue_work"
+        out = self.root / "rescue_out"
+        case_path = self.root / "rescue_case.json"
+        self.write_json(case_path, {"case_id": "synthetic-demo"})
+        subprocess.run(
+            [sys.executable, "-B", str(SCRIPTS / "kg_engine.py"), "init",
+             "--case", str(case_path), "--input", str(self.input_dir), "--work", str(work), "--output", str(out)],
+            check=True, capture_output=True, text=True, encoding="utf-8",
+        )
+        ans_path = work / "answer.md"
+        ans_path.write_text("# Detailed Answer\n\nAlpha uses Beta transform (demo-a/a-p1) and classifies spectra (demo-b/b-p1).", encoding="utf-8")
+        spec = {
+            "case_id": "synthetic-demo",
+            "topic": "Compare rescue & answer file",
+            "sources": {
+                "demo-a": {
+                    "nodes": [
+                        {"id": "p-alpha", "type": "Method", "name": "Alpha", "scope": "concept", "ev": [{"p": "a-p1", "q": "Alpha is a method for classifying spectra."}]},
+                        {"id": "p-beta", "type": "Method", "name": "Beta transform", "scope": "concept", "ev": [{"p": "a-p1", "q": "Alpha uses the Beta transform."}]},
+                    ],
+                    "edges": [
+                        {"id": "p-e1", "s": "p-alpha", "p": "uses", "o": "p-beta", "cond": "Synthetic A", "claim": "author_result", "ev": [{"p": "a-p1", "q": "Alpha uses the Beta transform."}]}
+                    ],
+                },
+                "demo-b": {
+                    "nodes": [
+                        {"id": "s-alpha", "type": "Method", "name": "Alpha method", "scope": "concept", "aliases": ["Alpha"], "ev": [{"p": "b-p1", "q": "The Alpha method classifies spectra"}]},
+                        {"id": "s-sample", "type": "Sample", "name": "Gamma sample", "scope": "study_instance", "ev": [{"p": "b-p2", "q": "The Gamma sample was synthesized only in synthetic paper B."}]},
+                    ],
+                    "edges": [
+                        {"id": "s-e1", "s": "s-alpha", "p": "applied_to", "o": "s-sample", "cond": "Synthetic B", "claim": "author_result", "ev": [{"p": "b-p1", "q": "The Alpha method classifies spectra"}]}
+                    ],
+                },
+            },
+            "alignments": [{"primary": "p-alpha", "secondary": "s-alpha", "decision": "merged", "rationale": "Same Alpha method."}],
+            "queries": [
+                # Deliberately compare a single-source node (p-beta) so rescue must trigger
+                {"query_id": "q1", "question": "Compare Beta transform", "type": "compare", "node": "p-beta"},
+                {"query_id": "q2", "question": "What does Alpha use?", "type": "relation", "subject": "p-alpha", "predicate": "uses"},
+                {"query_id": "q3", "question": "Any contradicts?", "type": "relation", "predicate": "contradicts"},
+            ],
+        }
+        self.write_json(work / "kg-spec.json", spec)
+        proc = subprocess.run(
+            [sys.executable, "-B", str(SCRIPTS / "kg_engine.py"), "build",
+             "--spec", str(work / "kg-spec.json"), "--answer-file", str(ans_path),
+             "--case", str(case_path), "--index", str(work / "material-index.json"),
+             "--work", str(work), "--output", str(out)],
+            capture_output=True, text=True, encoding="utf-8",
+        )
+        self.assertEqual(0, proc.returncode, msg=proc.stdout + proc.stderr)
+        rep = json.loads(proc.stdout)
+        self.assertTrue(rep["valid"])
+        self.assertTrue(rep["auto_added_queries"])
+        res_doc = json.loads((out / "result.json").read_text(encoding="utf-8"))
+        self.assertIn("Detailed Answer", res_doc["answer"])
+        q0_summary = res_doc["queries"][1]["answer_summary"]
+        self.assertIn("Beta transform", q0_summary)
+        self.assertIn("demo-a/a-p1", q0_summary)
+
 
 if __name__ == "__main__":
     unittest.main()

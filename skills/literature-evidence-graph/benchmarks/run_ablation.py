@@ -282,13 +282,93 @@ def run_benchmark():
             {
                 "scenario": "5. 2-Command Unified Pipeline + Strict Custom Contract (additionalProperties=false)",
                 "naive_baseline": "12 separate scripts / ~20+ CLI calls; manual 40KB result.json embedding",
-                "v3_engine": f"2 commands (init rc={rc_init}, build rc={rc_build}), valid={val5['valid']}, object_artifacts={isinstance(res5['artifacts'][0], dict)}, evidence_items={len(res5['evidence'])}",
+                "v4_engine": f"2 commands (init rc={rc_init}, build rc={rc_build}), valid={val5['valid']}, object_artifacts={isinstance(res5['artifacts'][0], dict)}, evidence_items={len(res5['evidence'])}",
                 "pass": rc_init == 0 and rc_build == 0 and val5["valid"] and isinstance(res5["artifacts"][0], dict),
             }
         )
 
+        # 6. JATS spacing quote snap + distinct numeric non-blocking + single-source compare rescue
+        s6_in = root / "s6_in"
+        s6_work = root / "s6_work"
+        s6_out = root / "s6_out"
+        _write_json(s6_in / "case.json", {"case_id": "ab-jats"})
+        _write_json(
+            s6_in / "primary-material.json",
+            {
+                "source_id": "ja", "doi": "10.0000/ja", "title": "Paper JA",
+                "paragraphs": [{"paragraph_id": "p1", "section": "Results", "text": "The CO 2 reduction catalyst achieved 240 mV at 10 mA cm −2 using ResNet-18."}],
+            },
+        )
+        _write_json(
+            s6_in / "secondary-material.json",
+            {
+                "source_id": "jb", "doi": "10.0000/jb", "title": "Paper JB",
+                "paragraphs": [{"paragraph_id": "p2", "section": "Results", "text": "The CO 2 reduction catalyst achieved 215 mV at 10 mA cm −2 using ResNet-50."}],
+            },
+        )
+        with contextlib.redirect_stdout(io.StringIO()):
+            kg_engine.main(["init", "--case", str(s6_in / "case.json"), "--input", str(s6_in), "--work", str(s6_work), "--output", str(s6_out)])
+        spec6 = {
+            "case_id": "ab-jats",
+            "topic": "JATS spacing & compare rescue",
+            "sources": {
+                "ja": {
+                    "nodes": [
+                        {"id": "ja-co2", "type": "Material", "name": "CO2 reduction catalyst", "scope": "concept",
+                         "ev": [{"p": "p1", "q": "CO2 reduction catalyst achieved 240 mV at 10 mA cm-2"}]},
+                        {"id": "ja-res", "type": "Result", "name": "240 mV at 10 mA cm-2", "scope": "study_instance",
+                         "ev": [{"p": "p1", "q": "240 mV at 10 mA cm-2"}]},
+                        {"id": "ja-m", "type": "Method", "name": "ResNet-18", "scope": "concept",
+                         "ev": [{"p": "p1", "q": "using ResNet-18."}]},
+                    ],
+                    "edges": [
+                        {"id": "ja-e1", "s": "ja-co2", "p": "has_result", "o": "ja-res", "cond": "10 mA cm-2", "claim": "author_result",
+                         "ev": [{"p": "p1", "q": "The CO2 reduction catalyst achieved 240 mV at 10 mA cm-2"}]},
+                        {"id": "ja-e2", "s": "ja-co2", "p": "uses", "o": "ja-m", "cond": "ResNet-18", "claim": "author_result",
+                         "ev": [{"p": "p1", "q": "The CO2 reduction catalyst achieved 240 mV at 10 mA cm-2 using ResNet-18."}]},
+                    ],
+                },
+                "jb": {
+                    "nodes": [
+                        {"id": "jb-co2", "type": "Material", "name": "CO2 reduction catalyst", "scope": "concept",
+                         "ev": [{"p": "p2", "q": "CO2 reduction catalyst achieved 215 mV at 10 mA cm-2"}]},
+                        {"id": "jb-res", "type": "Result", "name": "215 mV at 10 mA cm-2", "scope": "study_instance",
+                         "ev": [{"p": "p2", "q": "215 mV at 10 mA cm-2"}]},
+                        {"id": "jb-m", "type": "Method", "name": "ResNet-50", "scope": "concept",
+                         "ev": [{"p": "p2", "q": "using ResNet-50."}]},
+                    ],
+                    "edges": [
+                        {"id": "jb-e1", "s": "jb-co2", "p": "has_result", "o": "jb-res", "cond": "10 mA cm-2", "claim": "author_result",
+                         "ev": [{"p": "p2", "q": "The CO2 reduction catalyst achieved 215 mV at 10 mA cm-2"}]}
+                    ],
+                },
+            },
+            "alignments": [
+                {"primary": "ja-co2", "secondary": "jb-co2", "decision": "merged", "rationale": "Same CO2 reduction catalyst concept."}
+            ],
+            # Deliberately put a single-source compare to test automatic cross-source compare rescue
+            "queries": [
+                {"query_id": "q1", "question": "Compare ResNet-18", "type": "compare", "node": "ja-m"},
+                {"query_id": "q2", "question": "All has_result", "type": "relation", "predicate": "has_result"},
+                {"query_id": "q3", "question": "Any contradicts", "type": "relation", "predicate": "contradicts"},
+            ],
+            "answer": "CO2 reduction catalyst achieves 240 mV (ja/p1) vs 215 mV (jb/p2).",
+        }
+        _write_json(s6_work / "kg-spec.json", spec6)
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc6 = kg_engine.main(["build", "--spec", str(s6_work / "kg-spec.json"), "--case", str(s6_in / "case.json"), "--index", str(s6_work / "material-index.json"), "--work", str(s6_work), "--output", str(s6_out)])
+        rep6 = json.loads((s6_work / "build-report.json").read_text(encoding="utf-8"))
+        results.append(
+            {
+                "scenario": "6. JATS Subscript Spacing Snap + Numeric Non-Blocking + Compare Rescue",
+                "naive_baseline": "Fails verbatim quote check on 'CO 2'/'10 mA cm −2'; blocks on '240 vs 215'; fails query_cross_source",
+                "v4_engine": f"build rc={rc6}, valid={rep6['valid']}, rescued_queries={rep6['auto_added_queries']}",
+                "pass": rc6 == 0 and rep6["valid"] and bool(rep6["auto_added_queries"]),
+            }
+        )
+
     summary = {
-        "benchmark": "literature-evidence-graph v3.0 offline ablation",
+        "benchmark": "literature-evidence-graph v4.0 offline ablation",
         "passed": sum(1 for r in results if r["pass"]),
         "total": len(results),
         "results": results,

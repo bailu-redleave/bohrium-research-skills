@@ -563,10 +563,7 @@ def render_png(path, graph, positions, edges, width, height):
 def render_preview(path, svg_content, graph, positions, edges, width, height):
     try:
         with contextlib.redirect_stdout(sys.stderr):
-            try:
-                import pymupdf
-            except ImportError:
-                import fitz as pymupdf
+            import pymupdf
         with pymupdf.open(stream=svg_content.encode("utf-8"), filetype="svg") as document:
             document[0].get_pixmap(alpha=False).save(str(path))
         return "pymupdf_svg"

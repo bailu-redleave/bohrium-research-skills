@@ -78,7 +78,7 @@ def singularize_phrase(value):
 
 
 def split_parentheticals(raw_labels):
-    """Extract both outer phrase and inner abbreviation from 'Long Form (ABBR)'."""
+    """Extract outer phrase and inner abbreviation from 'Long Form (ABBR)' without splitting numeric qualifiers."""
     expanded = []
     for label in raw_labels:
         if not label:
@@ -87,9 +87,9 @@ def split_parentheticals(raw_labels):
         match = PAREN_RE.match(str(label).strip())
         if match:
             outer, inner = match.group(1).strip(), match.group(2).strip()
-            if outer:
-                expanded.append(outer)
-            if inner:
+            if inner and not inner[0].isdigit() and any(ch.isalpha() for ch in inner):
+                if outer:
+                    expanded.append(outer)
                 expanded.append(inner)
     return expanded
 
@@ -131,9 +131,24 @@ def parse_researcher_name(name):
     return (surname, first_initial, full_given)
 
 
+NON_CONCEPT_EXACT_ONLY_TYPES = {"Paper", "Result", "Condition"}
+
+
 def labels(node):
     raw = [node.get("canonical_name", "")] + list(node.get("aliases", [])) + list(node.get("surface_forms", []))
-    return split_parentheticals([item for item in raw if item])
+    cleaned = [item for item in raw if item]
+    if node.get("type") in NON_CONCEPT_EXACT_ONLY_TYPES:
+        return cleaned
+    return split_parentheticals(cleaned)
+
+
+def _number_tokens(labels_list):
+    nums = set()
+    for lbl in labels_list or []:
+        nfkc = unicodedata.normalize("NFKC", str(lbl))
+        for m in re.findall(r"\d+(?:\.\d+)?", nfkc):
+            nums.add(m)
+    return nums
 
 
 def _corpus_abbr_lookup(hints):
@@ -159,10 +174,12 @@ def suggest(primary, secondary, hints=None):
     second_nodes = secondary.get("nodes", [])
     abbr_to_longs, homonym_abbrs = _corpus_abbr_lookup(hints)
     candidates = []
+    advisory_candidates = []
 
     for first in first_nodes:
         first_labels = labels(first)
         first_norm = {normalize_label(label) for label in first_labels if normalize_label(label)}
+        first_nums = _number_tokens([first.get("canonical_name", "")])
         first_formula = {
             normalize_formula(label)
             for label in first_labels
@@ -186,6 +203,8 @@ def suggest(primary, secondary, hints=None):
         for second in second_nodes:
             second_labels = labels(second)
             second_norm = {normalize_label(label) for label in second_labels if normalize_label(label)}
+            second_nums = _number_tokens([second.get("canonical_name", "")])
+            numbers_conflict = bool(first_nums and second_nums and first_nums != second_nums)
             second_formula = {
                 normalize_formula(label)
                 for label in second_labels
@@ -207,8 +226,8 @@ def suggest(primary, secondary, hints=None):
             )
 
             exact = sorted(first_norm & second_norm)
-            formula_match = sorted((first_formula & second_formula)) if not exact else []
-            singular_match = sorted(first_sing & second_sing) if not exact else []
+            formula_match = sorted(first_formula & second_formula) if (not exact and not numbers_conflict) else []
+            singular_match = sorted(first_sing & second_sing) if (not exact and not numbers_conflict) else []
             abbreviation = sorted(
                 (second_norm & first_acronyms) | (first_norm & second_acronyms)
             )
@@ -231,22 +250,27 @@ def suggest(primary, secondary, hints=None):
                     elif len(first_person[2]) == 1 or len(second_person[2]) == 1:
                         researcher_signal = "researcher_initial_match_requires_disambiguation"
 
-            # High token Jaccard overlap for multi-word scientific phrases
+            # High token Jaccard overlap for multi-word scientific phrases (advisory unless backed by strong signal)
             jaccard_score = 0.0
-            if not exact and len(first_tokens) >= 2 and len(second_tokens) >= 2:
+            if not exact and not numbers_conflict and len(first_tokens) >= 2 and len(second_tokens) >= 2:
                 inter = first_tokens & second_tokens
                 union = first_tokens | second_tokens
                 if len(inter) >= 2 and union:
                     jaccard_score = len(inter) / len(union)
 
-            if not (
-                exact
-                or formula_match
-                or singular_match
-                or abbreviation
-                or corpus_abbr_hits
-                or researcher_signal
-                or jaccard_score >= 0.67
+            has_strong_signal = bool(
+                exact or formula_match or singular_match or abbreviation or corpus_abbr_hits or researcher_signal
+            )
+            has_jaccard = jaccard_score >= 0.60
+
+            if not (has_strong_signal or has_jaccard):
+                continue
+
+            # Paper / Result / Condition nodes only trigger mandatory candidates on exact normalized label match
+            if (
+                first.get("type") in NON_CONCEPT_EXACT_ONLY_TYPES
+                and second.get("type") in NON_CONCEPT_EXACT_ONLY_TYPES
+                and not exact
             ):
                 continue
 
@@ -270,7 +294,7 @@ def suggest(primary, secondary, hints=None):
                 reasons.append(researcher_signal)
                 if "disambiguation" in researcher_signal:
                     homonym_risk = True
-            if jaccard_score >= 0.67:
+            if has_jaccard:
                 reasons.append(f"token_jaccard_match: {jaccard_score:.2f}")
 
             # Check corpus-level homonym collision on matched abbreviation
@@ -289,34 +313,38 @@ def suggest(primary, secondary, hints=None):
 
             primary_ev = copy.deepcopy((first.get("evidence") or [])[:2])
             secondary_ev = copy.deepcopy((second.get("evidence") or [])[:2])
-            candidates.append(
-                {
-                    "primary_node_id": first["node_id"],
-                    "secondary_node_id": second["node_id"],
-                    "primary_name": first.get("canonical_name"),
-                    "secondary_name": second.get("canonical_name"),
-                    "primary_aliases": list(first.get("aliases", [])),
-                    "secondary_aliases": list(second.get("aliases", [])),
-                    "primary_type": first.get("type"),
-                    "secondary_type": second.get("type"),
-                    "primary_scope": first.get("scope"),
-                    "secondary_scope": second.get("scope"),
-                    "match_reasons": reasons,
-                    "homonym_risk": homonym_risk,
-                    "homonym_details": homonym_details,
-                    "primary_evidence": primary_ev,
-                    "secondary_evidence": secondary_ev,
-                    "decision_required": True,
-                    "automatic_merge": False,
-                    "required_evidence": "One exact quotation from each source, plus identity/scope reasoning",
-                }
-            )
+            entry = {
+                "primary_node_id": first["node_id"],
+                "secondary_node_id": second["node_id"],
+                "primary_name": first.get("canonical_name"),
+                "secondary_name": second.get("canonical_name"),
+                "primary_aliases": list(first.get("aliases", [])),
+                "secondary_aliases": list(second.get("aliases", [])),
+                "primary_type": first.get("type"),
+                "secondary_type": second.get("type"),
+                "primary_scope": first.get("scope"),
+                "secondary_scope": second.get("scope"),
+                "match_reasons": reasons,
+                "homonym_risk": homonym_risk,
+                "homonym_details": homonym_details,
+                "primary_evidence": primary_ev,
+                "secondary_evidence": secondary_ev,
+                "decision_required": has_strong_signal,
+                "automatic_merge": False,
+                "required_evidence": "One exact quotation from each source, plus identity/scope reasoning",
+            }
+            if has_strong_signal:
+                candidates.append(entry)
+            else:
+                advisory_candidates.append(entry)
 
     return {
         "status": "candidates_only",
         "candidate_count": len(candidates),
+        "advisory_count": len(advisory_candidates),
         "homonym_risk_count": sum(1 for c in candidates if c["homonym_risk"]),
         "candidates": candidates,
+        "advisory_candidates": advisory_candidates,
         "warning": (
             "Label, formula, or acronym similarity is not identity evidence. Create explicit merged, "
             "kept_distinct, or candidate_unresolved decisions after reading both passages."
@@ -328,13 +356,14 @@ def render_review_markdown(result):
     lines = [
         "# Cross-Paper Alignment Candidate Review Sheet",
         "",
-        f"- Total candidates: **{result['candidate_count']}**",
+        f"- Mandatory candidates: **{result['candidate_count']}**",
+        f"- Advisory (fuzzy Jaccard) candidates: **{result.get('advisory_count', 0)}**",
         f"- High-risk / protected candidates (homonym, type mismatch, or study_instance): **{result['homonym_risk_count']}**",
         "",
-        "Review every candidate below against both source quotations before filling `alignment-decisions.json`.",
+        "Review every mandatory candidate below against both source quotations before filling `alignment-decisions.json`.",
         "",
     ]
-    if not result["candidates"]:
+    if not result["candidates"] and not result.get("advisory_candidates"):
         lines.append("No automatic lexical candidates found. Manually inspect both graphs for semantic or translated aliases.")
         return "\n".join(lines) + "\n"
 
@@ -359,6 +388,15 @@ def render_review_markdown(result):
         lines.append("- **Secondary evidence**:")
         for ev in cand.get("secondary_evidence") or []:
             lines.append(f"  - `{ev['source_id']}/{ev['paragraph_id']}`: “{ev['quote']}”")
+        lines.append("")
+
+    if result.get("advisory_candidates"):
+        lines.extend(["## Optional Advisory Candidates (Fuzzy Token Overlap — Not Blocking)", ""])
+        for idx, cand in enumerate(result["advisory_candidates"], 1):
+            lines.append(
+                f"- **Advisory {idx}**: `{cand['primary_node_id']}` (**{cand['primary_name']}**, {cand['primary_type']}) "
+                f"vs `{cand['secondary_node_id']}` (**{cand['secondary_name']}**, {cand['secondary_type']}) — `{'; '.join(cand['match_reasons'])}`"
+            )
         lines.append("")
     return "\n".join(lines)
 
