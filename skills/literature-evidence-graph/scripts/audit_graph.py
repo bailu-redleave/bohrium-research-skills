@@ -84,6 +84,88 @@ def entity_grounded_in_quotes(node, source_map=None):
     return False
 
 
+def build_comparison_matrix(graph):
+    """Build deterministic cross-paper comparison matrix for multi-source, aligned, and conflicting entities."""
+    nodes = graph.get("nodes", [])
+    edges = graph.get("edges", [])
+    alignments = graph.get("alignments", [])
+    conflicts = graph.get("conflicts", [])
+    node_map = {n["node_id"]: n for n in nodes}
+
+    candidate_ids = {n["node_id"] for n in nodes if len(n.get("source_ids", [])) >= 2}
+    for a in alignments:
+        if a.get("canonical_node_id") in node_map:
+            candidate_ids.add(a["canonical_node_id"])
+        for mid in a.get("member_node_ids") or []:
+            if mid in node_map:
+                candidate_ids.add(mid)
+    for c in conflicts:
+        for nid in c.get("related_node_ids") or []:
+            if nid in node_map:
+                candidate_ids.add(nid)
+
+    matrix = []
+    for nid in sorted(candidate_ids):
+        node = node_map[nid]
+        by_source = defaultdict(lambda: {"attributes": [], "relations": []})
+        for attr in node.get("attributes") or []:
+            sid = attr.get("source_id")
+            if not sid:
+                continue
+            ev0 = (attr.get("evidence") or [{}])[0]
+            loc = f"{ev0.get('source_id', sid)}/{ev0.get('paragraph_id', '?')}"
+            by_source[sid]["attributes"].append(
+                {
+                    "name": attr.get("name"),
+                    "value": attr.get("value"),
+                    "unit": attr.get("unit"),
+                    "conditions": attr.get("conditions"),
+                    "locator": loc,
+                }
+            )
+        for edge in edges:
+            if edge.get("subject") != nid and edge.get("object") != nid:
+                continue
+            pred = edge.get("predicate_label") if edge.get("predicate") == "other" else edge.get("predicate")
+            other_id = edge["object"] if edge["subject"] == nid else edge["subject"]
+            other_name = node_map.get(other_id, {}).get("canonical_name", other_id)
+            direction = "out" if edge["subject"] == nid else "in"
+            for sid in edge.get("source_ids") or []:
+                ev_match = next((ev for ev in (edge.get("evidence") or []) if ev.get("source_id") == sid), (edge.get("evidence") or [{}])[0])
+                loc = f"{ev_match.get('source_id', sid)}/{ev_match.get('paragraph_id', '?')}"
+                by_source[sid]["relations"].append(
+                    {
+                        "direction": direction,
+                        "predicate": pred,
+                        "other_node_id": other_id,
+                        "other_name": other_name,
+                        "conditions": edge.get("conditions"),
+                        "claim_type": edge.get("claim_type"),
+                        "locator": loc,
+                    }
+                )
+        for sid in node.get("source_ids") or []:
+            by_source.setdefault(sid, {"attributes": [], "relations": []})
+
+        related_conflicts = [
+            {"conflict_id": c.get("conflict_id"), "kind": c.get("kind"), "resolution": c.get("resolution")}
+            for c in conflicts
+            if nid in (c.get("related_node_ids") or [])
+        ]
+        matrix.append(
+            {
+                "node_id": nid,
+                "canonical_name": node.get("canonical_name"),
+                "type": node.get("type"),
+                "scope": node.get("scope"),
+                "source_ids": list(node.get("source_ids") or []),
+                "by_source": {sid: by_source[sid] for sid in sorted(by_source)},
+                "conflict_flags": related_conflicts,
+            }
+        )
+    return matrix
+
+
 def audit_graph(graph):
     nodes = graph.get("nodes", [])
     edges = graph.get("edges", [])
@@ -232,6 +314,33 @@ def audit_graph(graph):
     predicate_counts = dict(sorted(Counter(e.get("predicate") for e in edges).items()))
     claim_counts = dict(sorted(Counter(e.get("claim_type") for e in edges).items()))
     missing_core_types = [t for t in CORE_ENTITY_TYPES if type_counts.get(t, 0) == 0]
+    comparison_matrix = build_comparison_matrix(graph)
+
+    total_nodes = len(nodes)
+    total_edges = len(edges)
+    cross_aligned = sum(1 for n in nodes if len(n.get("source_ids", [])) >= 2)
+    grounding_rate = round((total_nodes - len(ungrounded_nodes)) / total_nodes, 4) if total_nodes else 1.0
+    direct_edges = [e for e in edges if e.get("claim_type") == "author_result" and e.get("evidence_strength") == "direct"]
+    attr_purity = round((len(direct_edges) - len(attribution_alerts)) / len(direct_edges), 4) if direct_edges else 1.0
+    core_present = len(CORE_ENTITY_TYPES) - len(missing_core_types)
+    core_cov_rate = round(core_present / len(CORE_ENTITY_TYPES), 4)
+    if opposing_relation_alerts:
+        captured = sum(1 for a in opposing_relation_alerts if a.get("already_in_conflicts"))
+        conflict_capture_rate = round(captured / len(opposing_relation_alerts), 4)
+    else:
+        conflict_capture_rate = 1.0
+
+    quality_metrics = {
+        "total_sources": len(graph.get("sources", [])),
+        "total_nodes": total_nodes,
+        "total_edges": total_edges,
+        "cross_paper_aligned_nodes": cross_aligned,
+        "entity_grounding_rate": grounding_rate,
+        "attribution_purity_rate": attr_purity,
+        "core_types_present": core_present,
+        "core_type_coverage_rate": core_cov_rate,
+        "conflict_capture_rate": conflict_capture_rate,
+    }
 
     return {
         "case_id": graph.get("case_id"),
@@ -249,12 +358,14 @@ def audit_graph(graph):
             "attribution_alerts": len(attribution_alerts),
             "isolated_nodes": len(isolated_nodes),
         },
+        "quality_metrics": quality_metrics,
         "coverage": {
             "entity_types": type_counts,
             "missing_core_entity_types": missing_core_types,
             "predicates": predicate_counts,
             "claim_types": claim_counts,
         },
+        "comparison_matrix": comparison_matrix,
         "opposing_relation_alerts": opposing_relation_alerts,
         "parallel_condition_diffs": parallel_condition_diffs,
         "attribute_discrepancies": attribute_discrepancies,
@@ -266,16 +377,24 @@ def audit_graph(graph):
 
 def render_audit_markdown(audit):
     s = audit["summary"]
+    qm = audit.get("quality_metrics") or {}
     lines = [
         f"# Graph Quality & Discrepancy Audit: {audit.get('case_id')}",
         "",
         "## Overview",
         "",
         f"- Sources: **{s['sources']}** | Nodes: **{s['nodes']}** | Edges: **{s['edges']}** | Alignments: **{s['alignments']}** | Conflicts: **{s['conflicts']}** | Uncertainties: **{s['uncertainties']}**",
+        f"- Provenance Scorecard: grounding={qm.get('entity_grounding_rate', 1.0):.1%}, attribution_purity={qm.get('attribution_purity_rate', 1.0):.1%}, core_type_coverage={qm.get('core_type_coverage_rate', 0.0):.1%}, cross_aligned_nodes={qm.get('cross_paper_aligned_nodes', 0)}, conflict_capture={qm.get('conflict_capture_rate', 1.0):.1%}",
         f"- Entity type distribution: `{json.dumps(audit['coverage']['entity_types'], ensure_ascii=False)}`",
         f"- Claim type distribution: `{json.dumps(audit['coverage']['claim_types'], ensure_ascii=False)}`",
         "",
     ]
+    if audit.get("comparison_matrix"):
+        lines.extend(["## Cross-Paper Comparison Matrix", ""])
+        for row in audit["comparison_matrix"][:20]:
+            srcs = ", ".join(row["source_ids"])
+            lines.append(f"- `{row['node_id']}` **{row['canonical_name']}** ({row['type']}; sources: {srcs})")
+        lines.append("")
     if audit["opposing_relation_alerts"]:
         lines.extend(["## Opposing Relation Alerts (Check for Conflicts)", ""])
         for item in audit["opposing_relation_alerts"]:

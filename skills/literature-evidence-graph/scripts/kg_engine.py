@@ -256,10 +256,216 @@ def render_case_brief(case_id, case_mode, index, hints, seeds, contract_summary,
     return "\n".join(lines)
 
 
-def _build_starter_spec(case_id, case_title, index, seeds, task_questions):
-    """Build a ready-to-extend kg-spec.starter.json with pre-verified Paper & Researcher anchors."""
+NODE_TYPE_ALIASES = {
+    "researcher": "Researcher",
+    "researchers": "Researcher",
+    "author": "Researcher",
+    "authors": "Researcher",
+    "scientist": "Researcher",
+    "investigator": "Researcher",
+    "paper": "Paper",
+    "article": "Paper",
+    "study": "Paper",
+    "publication": "Paper",
+    "document": "Paper",
+    "source": "Paper",
+    "material": "Material",
+    "materials": "Material",
+    "catalyst": "Material",
+    "electrocatalyst": "Material",
+    "compound": "Material",
+    "chemical": "Material",
+    "molecule": "Material",
+    "protein": "Material",
+    "gene": "Material",
+    "drug": "Material",
+    "substrate": "Material",
+    "electrode": "Material",
+    "reagent": "Material",
+    "polymer": "Material",
+    "nanomaterial": "Material",
+    "method": "Method",
+    "methods": "Method",
+    "methodology": "Method",
+    "algorithm": "Method",
+    "model": "Method",
+    "architecture": "Method",
+    "framework": "Method",
+    "technique": "Method",
+    "protocol": "Method",
+    "approach": "Method",
+    "pipeline": "Method",
+    "assay": "Method",
+    "task": "Task",
+    "tasks": "Task",
+    "benchmark": "Task",
+    "application": "Task",
+    "problem": "Task",
+    "objective": "Task",
+    "metric": "Metric",
+    "metrics": "Metric",
+    "indicator": "Metric",
+    "measurement": "Metric",
+    "measure": "Metric",
+    "score": "Metric",
+    "property": "Metric",
+    "result": "Result",
+    "results": "Result",
+    "finding": "Result",
+    "findings": "Result",
+    "conclusion": "Result",
+    "conclusions": "Result",
+    "outcome": "Result",
+    "performance": "Result",
+    "observation": "Result",
+    "sample": "Sample",
+    "specimen": "Sample",
+    "cohort": "Sample",
+    "dataset": "Dataset",
+    "corpus": "Dataset",
+    "benchmark_dataset": "Dataset",
+    "condition": "Condition",
+    "conditions": "Condition",
+    "parameter": "Condition",
+    "environment": "Condition",
+    "setting": "Condition",
+    "concept": "Concept",
+    "mechanism": "Concept",
+    "theory": "Concept",
+    "phenomenon": "Concept",
+    "other": "Other",
+}
+
+PREDICATE_ALIASES = {
+    "uses": "uses",
+    "use": "uses",
+    "employs": "uses",
+    "utilizes": "uses",
+    "adopts": "uses",
+    "requires": "uses",
+    "investigates": "investigates",
+    "investigate": "investigates",
+    "studies": "investigates",
+    "analyzes": "investigates",
+    "explores": "investigates",
+    "examines": "investigates",
+    "evaluates": "evaluates",
+    "evaluate": "evaluates",
+    "tests": "evaluates",
+    "tested_on": "evaluates",
+    "evaluated_on": "evaluates",
+    "benchmarked_on": "evaluates",
+    "measures": "measures",
+    "measure": "measures",
+    "quantifies": "measures",
+    "reports": "reports",
+    "report": "reports",
+    "presents": "reports",
+    "shows": "reports",
+    "demonstrates": "reports",
+    "achieves": "reports",
+    "yields": "reports",
+    "exhibits": "reports",
+    "compares_with": "compares_with",
+    "compare_with": "compares_with",
+    "compared_with": "compares_with",
+    "compared_to": "compares_with",
+    "outperforms": "outperforms",
+    "outperform": "outperforms",
+    "beats": "outperforms",
+    "exceeds": "outperforms",
+    "surpasses": "outperforms",
+    "superior_to": "outperforms",
+    "supports": "supports",
+    "support": "supports",
+    "confirms": "supports",
+    "corroborates": "supports",
+    "validates": "supports",
+    "contradicts": "contradicts",
+    "contradict": "contradicts",
+    "refutes": "contradicts",
+    "conflicts_with": "contradicts",
+    "disagrees_with": "contradicts",
+    "has_result": "has_result",
+    "has_value": "has_value",
+    "has_condition": "has_condition",
+    "applied_to": "applied_to",
+    "targets": "applied_to",
+    "trained_on": "applied_to",
+    "part_of": "part_of",
+    "component_of": "part_of",
+    "belongs_to": "part_of",
+    "authored_by": "authored_by",
+    "written_by": "authored_by",
+    "causes": "causes",
+    "cause": "causes",
+    "leads_to": "causes",
+    "results_in": "causes",
+    "induces": "causes",
+    "increases": "increases",
+    "increase": "increases",
+    "improves": "increases",
+    "enhances": "increases",
+    "raises": "increases",
+    "boosts": "increases",
+    "decreases": "decreases",
+    "decrease": "decreases",
+    "reduces": "decreases",
+    "lowers": "decreases",
+    "inhibits": "decreases",
+    "suppresses": "decreases",
+    "other": "other",
+}
+
+
+def _normalize_node_type(raw_type):
+    if raw_type in validate_graph.NODE_TYPES:
+        return raw_type, None
+    key = re.sub(r"[\s\-]+", "_", str(raw_type or "").strip().lower())
+    if key in NODE_TYPE_ALIASES:
+        return NODE_TYPE_ALIASES[key], f"Normalized node type from '{raw_type}' to '{NODE_TYPE_ALIASES[key]}'"
+    if raw_type:
+        return "Other", f"Preserved custom entity type '{raw_type}'"
+    return "Concept", None
+
+
+def _normalize_predicate(raw_pred, raw_label=None):
+    if raw_pred in validate_graph.PREDICATES:
+        return raw_pred, raw_label
+    key = re.sub(r"[\s\-]+", "_", str(raw_pred or "").strip().lower())
+    if key in PREDICATE_ALIASES:
+        return PREDICATE_ALIASES[key], raw_label
+    if raw_pred:
+        return "other", raw_label or str(raw_pred).strip()
+    return "other", raw_label or "related_to"
+
+
+def _normalize_claim_type(raw_claim):
+    if raw_claim in validate_graph.VALID_CLAIM_TYPES:
+        return raw_claim
+    key = re.sub(r"[\s\-]+", "_", str(raw_claim or "").strip().lower())
+    mapping = {
+        "direct": "author_result",
+        "direct_result": "author_result",
+        "empirical": "author_result",
+        "finding": "author_result",
+        "interpretation": "author_interpretation",
+        "hypothesis": "author_hypothesis",
+        "speculation": "author_hypothesis",
+        "tentative": "author_hypothesis",
+        "cited": "cited_report",
+        "citation": "cited_report",
+        "literature": "cited_report",
+        "secondary": "cited_report",
+    }
+    return mapping.get(key, "author_result")
+
+
+def _build_starter_spec(case_id, case_title, index, seeds, task_questions, hints=None):
+    """Build a ready-to-extend kg-spec.starter.json with pre-verified Paper, Researcher anchors & alignment hints."""
     sources_block = {}
     seed_by_sid = {s["source_id"]: s for s in (seeds.get("paper_and_author_seeds") or [])}
+    author_nodes_by_norm = {}
     for idx, src in enumerate(index.get("sources", []), 1):
         sid = src["source_id"]
         prefix = f"p{idx}"
@@ -286,7 +492,7 @@ def _build_starter_spec(case_id, case_title, index, seeds, task_questions):
                         "id": auth_id,
                         "type": "Researcher",
                         "name": author,
-                        "scope": "study_instance",
+                        "scope": "concept",
                         "ev": ev_anchor,
                     }
                 )
@@ -301,7 +507,43 @@ def _build_starter_spec(case_id, case_title, index, seeds, task_questions):
                         "ev": ev_anchor,
                     }
                 )
+                na = re.sub(r"[^a-z0-9\u4e00-\u9fff]+", "", str(author).casefold())
+                if na:
+                    author_nodes_by_norm.setdefault(na, []).append({"source_id": sid, "node_id": auth_id, "name": author})
         sources_block[sid] = {"nodes": nodes, "edges": edges}
+
+    pre_cands = []
+    for _, hits in sorted(author_nodes_by_norm.items()):
+        if len({h["source_id"] for h in hits}) >= 2:
+            pre_cands.append(
+                {
+                    "kind": "shared_author",
+                    "primary": hits[0]["node_id"],
+                    "secondary": hits[1]["node_id"],
+                    "name": hits[0]["name"],
+                    "recommended_decision": "merged",
+                }
+            )
+    for m in (hints or {}).get("cross_paper_abbreviation_matches") or []:
+        pre_cands.append(
+            {
+                "kind": "shared_abbreviation",
+                "abbreviation": m.get("abbreviation"),
+                "shared_expansion": m.get("shared_expansion"),
+                "sources": m.get("sources"),
+                "recommended_decision": "merged",
+            }
+        )
+    for h in (hints or {}).get("homonym_alerts") or []:
+        pre_cands.append(
+            {
+                "kind": "homonym_collision",
+                "abbreviation": h.get("abbreviation"),
+                "expansions_by_source": h.get("expansions_by_source"),
+                "recommended_decision": "kept_distinct",
+                "note": "Must keep distinct and add 'identity' conflict!",
+            }
+        )
 
     return {
         "case_id": case_id or "",
@@ -309,6 +551,7 @@ def _build_starter_spec(case_id, case_title, index, seeds, task_questions):
         "_starter_notes": {
             "instructions": "Extend each source's nodes/edges with domain entities (Material, Method, Task, Metric, Result, Sample, Dataset, Condition) and relations, add alignment decisions, conflicts, uncertainties, and >=3 queries (including cross-paper compare). Pass rich answer via --answer-file /app/work/answer.md.",
             "task_questions_detected": task_questions,
+            "pre_detected_cross_paper_candidates": pre_cands,
         },
         "sources": sources_block,
         "alignments": [],
@@ -376,7 +619,7 @@ def cmd_init(args):
     task_questions = extract_task_questions(Path(args.input) / "task.md")
     starter_path = work_dir / "kg-spec.starter.json"
     case_title = case.get("title") if isinstance(case, dict) else None
-    write_json_atomic(starter_path, _build_starter_spec(case_id, case_title, index, seeds, task_questions))
+    write_json_atomic(starter_path, _build_starter_spec(case_id, case_title, index, seeds, task_questions, hints=hints))
 
     brief_path = work_dir / "case-brief.md"
     brief_path.write_text(
@@ -482,16 +725,22 @@ def _expand_source_fragment(sid, src_block, case_id, topic):
             if a_ev:
                 attr_obj["evidence"] = a_ev
             attrs.append(attr_obj)
+        norm_type, type_note = _normalize_node_type(raw_n.get("type", "Concept"))
+        scope_val = raw_n.get("scope", "concept")
+        if scope_val not in ("concept", "study_instance"):
+            scope_val = "study_instance" if norm_type in ("Paper", "Result", "Sample") else "concept"
         node_obj = {
             "node_id": nid,
-            "type": raw_n.get("type", "Concept"),
+            "type": norm_type,
             "canonical_name": raw_n.get("canonical_name") or raw_n.get("name") or "",
-            "scope": raw_n.get("scope", "concept"),
+            "scope": scope_val,
             "aliases": list(raw_n.get("aliases") or []),
             "source_ids": list(raw_n.get("source_ids") or [sid]),
             "attributes": attrs,
             "evidence": ev,
         }
+        if type_note and not raw_n.get("definition_note"):
+            node_obj["definition_note"] = type_note
         for opt in ("surface_forms", "attribution", "definition_note"):
             if raw_n.get(opt) is not None:
                 node_obj[opt] = raw_n[opt]
@@ -500,15 +749,23 @@ def _expand_source_fragment(sid, src_block, case_id, topic):
     edges = []
     for raw_e in src_block.get("edges") or []:
         eid = raw_e.get("edge_id") or raw_e.get("id")
-        claim = raw_e.get("claim_type") or raw_e.get("claim") or "author_result"
+        claim = _normalize_claim_type(raw_e.get("claim_type") or raw_e.get("claim") or "author_result")
         strength = raw_e.get("evidence_strength") or raw_e.get("strength")
-        if not strength:
-            strength = "secondary" if claim == "cited_report" else "tentative" if claim == "author_hypothesis" else "direct"
+        if claim == "cited_report":
+            strength = "secondary"
+        elif claim == "author_hypothesis":
+            strength = "tentative"
+        elif strength not in validate_graph.VALID_STRENGTHS:
+            strength = "direct"
         ev = _expand_evidence(raw_e.get("evidence") or raw_e.get("ev"), sid, strength)
+        norm_pred, norm_pred_label = _normalize_predicate(
+            raw_e.get("predicate") or raw_e.get("p"),
+            raw_e.get("predicate_label"),
+        )
         edge_obj = {
             "edge_id": eid,
             "subject": raw_e.get("subject") or raw_e.get("s"),
-            "predicate": raw_e.get("predicate") or raw_e.get("p"),
+            "predicate": norm_pred,
             "object": raw_e.get("object") or raw_e.get("o"),
             "conditions": raw_e.get("conditions") or raw_e.get("cond") or "所供正文未报告",
             "claim_type": claim,
@@ -516,8 +773,8 @@ def _expand_source_fragment(sid, src_block, case_id, topic):
             "source_ids": list(raw_e.get("source_ids") or [sid]),
             "evidence": ev,
         }
-        if raw_e.get("predicate_label"):
-            edge_obj["predicate_label"] = raw_e["predicate_label"]
+        if norm_pred == "other" or norm_pred_label:
+            edge_obj["predicate_label"] = norm_pred_label or str(raw_e.get("predicate") or raw_e.get("p") or "related_to")
         if raw_e.get("metric_context"):
             edge_obj["metric_context"] = raw_e["metric_context"]
         edges.append(edge_obj)
@@ -831,16 +1088,29 @@ def cmd_build(args):
     fragment_errors = {}
 
     for sid, block in sources_spec.items():
-        raw_frag = _expand_source_fragment(sid, block, case_id, topic)
-        frag, prep = prepare_fragment.prepare_fragment(
-            raw_frag,
-            index,
-            source_ids=[sid],
-            case_id=case_id,
-            topic=topic,
-            auto_relocate=True,
-            sync_index_issues=True,
-        )
+        try:
+            raw_frag = _expand_source_fragment(sid, block, case_id, topic)
+            frag, prep = prepare_fragment.prepare_fragment(
+                raw_frag,
+                index,
+                source_ids=[sid],
+                case_id=case_id,
+                topic=topic,
+                auto_relocate=True,
+                sync_index_issues=True,
+            )
+        except Exception as exc:
+            report = {
+                "status": "needs_fix",
+                "stage": "per_source_preparation",
+                "source_id": sid,
+                "error": str(exc),
+            }
+            write_json_atomic(work_dir / "build-report.json", report)
+            first_valid = next((f for k_sid, f in fragments.items() if k_sid not in fragment_errors and f.get("nodes")), None)
+            _write_progressive_partial(case, output_dir, first_valid, f"Per-source preparation error ({sid}): {exc}", index)
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            return 1
         fragments[sid] = frag
         prep_reports[sid] = prep
         write_json_atomic(work_dir / f"graph-{re.sub(r'[^A-Za-z0-9._-]+', '_', sid)}.json", frag)
@@ -867,8 +1137,12 @@ def cmd_build(args):
 
     # 2. Sequential N-paper incremental merge (or incremental update onto --base-graph)
     raw_alignments = list(spec.get("alignments") or [])
+    strict_alignments = bool(getattr(args, "strict_alignments", False))
     candidate_docs = []
     undecided_all = []
+    deferred_all = []
+    merge_safety_downgrades = []
+    auto_deferred_uncertainties = []
     seen_undecided_pairs = set()
     global_id_remap = {}
 
@@ -881,6 +1155,17 @@ def cmd_build(args):
         incoming_sids = ordered_sids[1:]
 
     unmerged_frags = []
+    decision_norm_map = {
+        "merge": "merged",
+        "merged": "merged",
+        "keep_distinct": "kept_distinct",
+        "kept_distinct": "kept_distinct",
+        "distinct": "kept_distinct",
+        "separate": "kept_distinct",
+        "unresolved": "candidate_unresolved",
+        "defer": "candidate_unresolved",
+        "candidate_unresolved": "candidate_unresolved",
+    }
     for step_idx, next_sid in enumerate(incoming_sids, 1):
         incoming = fragments[next_sid]
         cand_doc = suggest_alignments.suggest(current, incoming, hints=hints)
@@ -916,6 +1201,33 @@ def cmd_build(args):
                     decided_pairs.add((p_id, s_id))
                 continue
 
+            raw_action = str(raw_d.get("decision") or "").strip().lower()
+            action = decision_norm_map.get(raw_action, raw_d.get("decision") or "candidate_unresolved")
+            rationale = str(raw_d.get("rationale") or "").strip()
+            allow_inst = raw_d.get("allow_instance_merge") is True
+
+            # Safety guard: prevent type/scope/study_instance ValueError crashes during merge
+            p_node = cur_nodes[p_id]
+            s_node = inc_nodes[s_id]
+            if action == "merged":
+                if p_node.get("type") == "Researcher" and s_node.get("type") == "Researcher" and p_node.get("scope") == s_node.get("scope") == "study_instance":
+                    allow_inst = True
+                elif p_node.get("type") != s_node.get("type") or p_node.get("scope") != s_node.get("scope") or (
+                    p_node.get("scope") == "study_instance" and not allow_inst
+                ):
+                    reason = (
+                        f"Auto-downgraded 'merged' to 'kept_distinct' to protect distinct type/scope/study_instance "
+                        f"({p_node.get('type')}/{p_node.get('scope')} vs {s_node.get('type')}/{s_node.get('scope')})."
+                    )
+                    action = "kept_distinct"
+                    rationale = f"{rationale} [{reason}]".strip() if rationale else reason
+                    merge_safety_downgrades.append(
+                        {"step": step_idx, "primary_node_id": p_id, "secondary_node_id": s_id, "reason": reason}
+                    )
+
+            if not rationale:
+                rationale = f"Explicit decision '{action}' comparing {p_node.get('canonical_name')} and {s_node.get('canonical_name')}."
+
             ev = _expand_evidence(raw_d.get("evidence") or raw_d.get("ev"), None, "direct")
             if ev:
                 _snap_ev_quotes(ev, para_map)
@@ -928,11 +1240,13 @@ def cmd_build(args):
             dec_obj = {
                 "primary_node_id": p_id,
                 "secondary_node_id": s_id,
-                "decision": raw_d.get("decision"),
-                "rationale": raw_d.get("rationale") or "",
+                "decision": action,
+                "rationale": rationale,
                 "evidence": ev,
             }
-            for opt in ("alignment_id", "allow_instance_merge", "match_signals", "homonym_risk"):
+            if allow_inst:
+                dec_obj["allow_instance_merge"] = True
+            for opt in ("alignment_id", "match_signals", "homonym_risk"):
                 if opt in raw_d:
                     dec_obj[opt] = raw_d[opt]
             step_decisions.append(dec_obj)
@@ -943,7 +1257,7 @@ def cmd_build(args):
             if (c["primary_node_id"], c["secondary_node_id"]) not in decided_pairs
             and (c["secondary_node_id"], c["primary_node_id"]) not in decided_pairs
         ]
-        if missing_cands or undecided_all:
+        if strict_alignments and (missing_cands or undecided_all):
             for c in missing_cands:
                 pair_k = (c["primary_node_id"], c["secondary_node_id"])
                 if pair_k in seen_undecided_pairs:
@@ -969,13 +1283,81 @@ def cmd_build(args):
             unmerged_frags.append(incoming)
             continue
 
+        # Default v5.0 non-blocking mode: conservatively record any unreviewed candidates as candidate_unresolved + unresolved_identity
+        if missing_cands:
+            for c in missing_cands:
+                pid_c = c["primary_node_id"]
+                sid_c = c["secondary_node_id"]
+                if (pid_c, sid_c) in decided_pairs or (sid_c, pid_c) in decided_pairs:
+                    continue
+                if pid_c not in cur_nodes or sid_c not in inc_nodes:
+                    continue
+                ev_pair = []
+                if cur_nodes[pid_c].get("evidence"):
+                    ev_pair.append(copy.deepcopy(cur_nodes[pid_c]["evidence"][0]))
+                if inc_nodes[sid_c].get("evidence"):
+                    ev_pair.append(copy.deepcopy(inc_nodes[sid_c]["evidence"][0]))
+                if len({e.get("source_id") for e in ev_pair}) < 2:
+                    continue
+                reasons_str = ", ".join(c.get("match_reasons") or []) or "heuristic candidate"
+                rat = (
+                    f"Auto-deferred unreviewed cross-paper candidate ({reasons_str}"
+                    f"{'; HOMONYM RISK' if c.get('homonym_risk') else ''}) as conservative candidate_unresolved."
+                )
+                step_decisions.append(
+                    {
+                        "primary_node_id": pid_c,
+                        "secondary_node_id": sid_c,
+                        "decision": "candidate_unresolved",
+                        "auto_deferred": True,
+                        "homonym_risk": bool(c.get("homonym_risk")),
+                        "match_signals": list(c.get("match_reasons") or []),
+                        "rationale": rat,
+                        "evidence": ev_pair,
+                    }
+                )
+                decided_pairs.add((pid_c, sid_c))
+                deferred_all.append(
+                    {
+                        "step": step_idx,
+                        "primary_node_id": pid_c,
+                        "primary_name": c["primary_name"],
+                        "secondary_node_id": sid_c,
+                        "secondary_name": c["secondary_name"],
+                        "homonym_risk": bool(c.get("homonym_risk")),
+                        "match_reasons": list(c.get("match_reasons") or []),
+                    }
+                )
+                auto_deferred_uncertainties.append(
+                    {
+                        "id": f"u-defer-{len(auto_deferred_uncertainties) + 1:03d}",
+                        "kind": "unresolved_identity",
+                        "nodes": [pid_c, sid_c],
+                        "ev": ev_pair,
+                        "description": f"Identity between {pid_c} ({c['primary_name']}) and {sid_c} ({c['secondary_name']}) conservatively deferred as candidate_unresolved ({reasons_str}).",
+                    }
+                )
+
         for d in step_decisions:
             if d["decision"] == "merged":
                 global_id_remap[d["secondary_node_id"]] = d["primary_node_id"]
 
-        current = merge_graphs.merge_graphs(current, incoming, {"decisions": step_decisions, "conflicts": []})
+        try:
+            current = merge_graphs.merge_graphs(current, incoming, {"decisions": step_decisions, "conflicts": []})
+        except Exception as exc:
+            report = {
+                "status": "needs_fix",
+                "stage": "cross_paper_merge",
+                "step": step_idx,
+                "source_id": next_sid,
+                "error": str(exc),
+            }
+            write_json_atomic(work_dir / "build-report.json", report)
+            _write_progressive_partial(case, output_dir, current, f"Cross-paper merge error at step {step_idx} ({next_sid}): {exc}", index)
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            return 1
 
-    if undecided_all:
+    if strict_alignments and undecided_all:
         write_json_atomic(work_dir / "undecided-candidates.json", {"undecided_candidates": undecided_all})
         report = {
             "status": "needs_alignment_review",
@@ -1010,7 +1392,8 @@ def cmd_build(args):
         )
 
     existing_uids = {u["uncertainty_id"] for u in current.get("uncertainties", [])}
-    for i, raw_u in enumerate(spec.get("uncertainties") or [], 1):
+    all_raw_uncertainties = list(spec.get("uncertainties") or []) + auto_deferred_uncertainties
+    for i, raw_u in enumerate(all_raw_uncertainties, 1):
         u_obj = _expand_uncertainty(raw_u, i, global_id_remap)
         _snap_ev_quotes(u_obj.get("evidence"), para_map)
         while u_obj["uncertainty_id"] in existing_uids:
@@ -1058,19 +1441,39 @@ def cmd_build(args):
     write_json_atomic(work_dir / "graph-audit.json", audit)
     (work_dir / "graph-audit.md").write_text(audit_graph.render_audit_markdown(audit), encoding="utf-8", newline="\n")
 
-    # 5. Execute deterministic queries (auto-remapping retired merged secondary IDs in query params!)
+    # 5. Execute deterministic queries (auto-remapping retired IDs + self-healing canonical names -> node_id!)
     allow_incomplete = bool(index.get("missing_materials") or index.get("parse_failures") or len(current["sources"]) < len(index.get("sources", [])))
     raw_queries = copy.deepcopy(spec.get("queries") or [])
-    for q in raw_queries:
-        for field in ("node", "subject", "object", "from", "to"):
-            if isinstance(q.get(field), str) and q[field] in global_id_remap:
-                q[field] = global_id_remap[q[field]]
-        if isinstance(q.get("nodes"), list):
-            q["nodes"] = [global_id_remap.get(x, x) for x in q["nodes"]]
-    final_queries, auto_added_qids = _auto_augment_queries(raw_queries, current)
-
     node_map = {n["node_id"]: n for n in current["nodes"]}
     edge_map = {e["edge_id"]: e for e in current["edges"]}
+    label_to_node_ids = {}
+    for nid, nobj in node_map.items():
+        for lbl in [nobj.get("canonical_name")] + list(nobj.get("aliases") or []):
+            nl = str(lbl or "").strip().casefold()
+            if nl:
+                label_to_node_ids.setdefault(nl, [])
+                if nid not in label_to_node_ids[nl]:
+                    label_to_node_ids[nl].append(nid)
+
+    def _heal_node_ref(val):
+        if not isinstance(val, str):
+            return val
+        remapped = global_id_remap.get(val, val)
+        if remapped in node_map:
+            return remapped
+        cands = label_to_node_ids.get(remapped.strip().casefold(), [])
+        return cands[0] if len(cands) == 1 else remapped
+
+    for q in raw_queries:
+        if q.get("type") == "find_entity" and not q.get("name") and q.get("node"):
+            q["name"] = q["node"]
+        for field in ("node", "subject", "object", "from", "to"):
+            if isinstance(q.get(field), str):
+                q[field] = _heal_node_ref(q[field])
+        if isinstance(q.get("nodes"), list):
+            q["nodes"] = [_heal_node_ref(x) for x in q["nodes"]]
+    final_queries, auto_added_qids = _auto_augment_queries(raw_queries, current)
+
     q_results = [
         query_graph.execute_query(q, node_map, edge_map, current["alignments"], current["conflicts"], current["uncertainties"])
         for q in final_queries
@@ -1110,12 +1513,18 @@ def cmd_build(args):
     write_json_atomic(q_res_path, q_payload)
     q_md_path.write_text(query_graph.markdown_report(q_payload), encoding="utf-8", newline="\n")
 
-    # 6. Export GraphML, Markdown dashboard, SVG, and optional PNG
+    # 6. Export GraphML, Markdown dashboard, SVG, interactive HTML, CSV tables, and optional PNG
     positions, edges_sorted, width, height = export_graph.layout(current)
     (output_dir / "knowledge-graph.graphml").write_text(export_graph.graphml(current), encoding="utf-8", newline="\n")
     (output_dir / "knowledge-graph.md").write_text(export_graph.markdown(current), encoding="utf-8", newline="\n")
     svg_content = export_graph.svg(current, positions, edges_sorted, width, height)
     (output_dir / "knowledge-graph.svg").write_text(svg_content, encoding="utf-8", newline="\n")
+    (output_dir / "knowledge-graph.html").write_text(
+        export_graph.interactive_html(current, query_payload=q_payload, audit=audit, positions=positions, width=width, height=height),
+        encoding="utf-8",
+        newline="\n",
+    )
+    export_graph.export_csv_tables(current, output_dir, "knowledge-graph")
     png_renderer = None
     png_warning = None
     try:
@@ -1146,9 +1555,15 @@ def cmd_build(args):
     g_val_path = output_dir / "validation.json"
     write_json_atomic(g_val_path, g_val_report)
 
+    # Emit standalone executive Markdown report before result.json artifact discovery
+    final_answer = answer_override or spec.get("answer")
+    exec_report_md = export_graph.executive_report_markdown(
+        current, query_payload=q_payload, audit=audit, validation=g_val_report, answer_text=final_answer
+    )
+    (output_dir / "knowledge-graph-report.md").write_text(exec_report_md, encoding="utf-8", newline="\n")
+
     # 8. Assemble result.json strictly honoring output_contract & run validate_result
     draft_for_result = dict(spec.get("extra_contract_fields") or {})
-    final_answer = answer_override or spec.get("answer")
     if final_answer:
         draft_for_result["answer"] = final_answer
         draft_for_result.setdefault("summary", final_answer)
@@ -1157,7 +1572,15 @@ def cmd_build(args):
         draft_for_result["status"] = spec["status"]
 
     result_obj = assemble_result.assemble_result(
-        case, current, q_payload, g_val_report, output_dir, draft=draft_for_result, index=index
+        case,
+        current,
+        q_payload,
+        g_val_report,
+        output_dir,
+        draft=draft_for_result,
+        index=index,
+        audit=audit,
+        report_md=exec_report_md,
     )
     result_path = output_dir / "result.json"
     write_json_atomic(result_path, result_obj)
@@ -1192,6 +1615,9 @@ def cmd_build(args):
         "preview_renderer": png_renderer,
         "png_warning": png_warning,
         "auto_added_queries": auto_added_qids,
+        "deferred_alignment_candidates": deferred_all,
+        "merge_safety_downgrades": merge_safety_downgrades,
+        "quality_metrics": audit.get("quality_metrics", {}),
         "audit_summary": audit["summary"],
         "graph_errors": g_errors,
         "graph_warnings": g_warnings,
@@ -1200,6 +1626,10 @@ def cmd_build(args):
         "outputs": {
             "result": str(result_path),
             "graph": str(graph_path),
+            "html": str(output_dir / "knowledge-graph.html"),
+            "report_md": str(output_dir / "knowledge-graph-report.md"),
+            "nodes_csv": str(output_dir / "knowledge-graph-nodes.csv"),
+            "edges_csv": str(output_dir / "knowledge-graph-edges.csv"),
             "queries": str(q_res_path),
             "validation": str(g_val_path),
             "result_validation": str(r_val_path),
@@ -1265,6 +1695,7 @@ def main(argv=None):
     p_build.add_argument("--hints", type=Path)
     p_build.add_argument("--base-graph", type=Path, help="Optional existing knowledge-graph.json for incremental update")
     p_build.add_argument("--answer-file", type=Path, help="Optional Markdown/text file containing the full point-by-point scientific answer")
+    p_build.add_argument("--strict-alignments", action="store_true", help="Block build with exit code 1 if any alignment candidate is omitted")
     p_build.add_argument("--work", default="/app/work", type=Path)
     p_build.add_argument("--output", default="/app/output", type=Path)
 

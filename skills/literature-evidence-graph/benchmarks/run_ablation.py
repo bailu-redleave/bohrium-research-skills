@@ -362,13 +362,115 @@ def run_benchmark():
             {
                 "scenario": "6. JATS Subscript Spacing Snap + Numeric Non-Blocking + Compare Rescue",
                 "naive_baseline": "Fails verbatim quote check on 'CO 2'/'10 mA cm −2'; blocks on '240 vs 215'; fails query_cross_source",
-                "v4_engine": f"build rc={rc6}, valid={rep6['valid']}, rescued_queries={rep6['auto_added_queries']}",
+                "v5_engine": f"build rc={rc6}, valid={rep6['valid']}, rescued_queries={rep6['auto_added_queries']}",
                 "pass": rc6 == 0 and rep6["valid"] and bool(rep6["auto_added_queries"]),
             }
         )
 
+        # 7. v5.0 1-Pass Resilient Convergence: Ontology Aliases + 5-Tier Ellipsis/Sentence Snap + Non-Blocking Alignment + Shared Author Merge + Metadata-Heavy Contract + Interactive HTML/CSV/Report
+        s7_in = root / "s7_in"
+        s7_work = root / "s7_work"
+        s7_out = root / "s7_out"
+        _write_json(
+            s7_in / "case.json",
+            {
+                "case_id": "ab-v5-resilient",
+                "output_contract": {
+                    "format": "json",
+                    "output_file": "/app/output/result.json",
+                    "notes": "Cite verbatim locators",
+                    "required_fields": ["case_id", "status", "answer", "knowledge_graph", "queries", "provenance_audit", "artifacts"],
+                },
+            },
+        )
+        _write_json(
+            s7_in / "paper_alpha.json",
+            {
+                "doi": "10.0000/v5a",
+                "title": "Catalyst Study Alpha",
+                "authors": ["Wei Lin"],
+                "paragraphs": [
+                    {
+                        "paragraph_id": "p1",
+                        "section": "Results",
+                        "text": "Our Catalyst Net model uses CO 2 photoreduction and achieves 94% selectivity under visible light.",
+                    }
+                ],
+            },
+        )
+        _write_json(
+            s7_in / "paper_beta.json",
+            {
+                "doi": "10.0000/v5b",
+                "title": "Catalyst Study Beta",
+                "authors": ["Wei Lin"],
+                "paragraphs": [
+                    {
+                        "paragraph_id": "p2",
+                        "section": "Results",
+                        "text": "Benchmarking confirms Catalyst Net achieves 91% selectivity while standard TiO2 trails at 62%.",
+                    }
+                ],
+            },
+        )
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc7_init = kg_engine.main(["init", "--case", str(s7_in / "case.json"), "--input", str(s7_in), "--work", str(s7_work), "--output", str(s7_out)])
+        starter7 = json.loads((s7_work / "kg-spec.starter.json").read_text(encoding="utf-8"))
+        sids7 = list(starter7["sources"].keys())
+        starter7["sources"][sids7[0]]["nodes"].extend(
+            [
+                {"id": "a-net", "type": "Model", "name": "Catalyst Net", "scope": "concept", "ev": [{"p": "p1", "q": "Our Catalyst Net model ... 94% selectivity"}]},
+                {"id": "a-co2", "type": "Catalyst", "name": "CO2 photoreduction", "scope": "concept", "ev": [{"p": "p1", "q": "CO2 photoreduction"}]},
+                {"id": "a-res", "type": "Conclusion", "name": "94% selectivity", "scope": "study_instance", "ev": [{"p": "p1", "q": "Catalyst Net model CO2 photoreduction achieves 94% selectivity"}]},
+            ]
+        )
+        starter7["sources"][sids7[0]]["edges"].extend(
+            [
+                {"id": "a-e1", "s": "a-net", "p": "employs", "o": "a-co2", "cond": "visible light", "claim": "direct_result", "ev": [{"p": "p1", "q": "Catalyst Net model uses CO2 photoreduction"}]},
+                {"id": "a-e2", "s": "a-net", "p": "achieves", "o": "a-res", "cond": "visible light", "claim": "author_result", "ev": [{"p": "p1", "q": "achieves 94% selectivity under visible light."}]},
+            ]
+        )
+        starter7["sources"][sids7[1]]["nodes"].extend(
+            [
+                {"id": "b-net", "type": "Architecture", "name": "Catalyst Net", "scope": "concept", "ev": [{"p": "p2", "q": "Benchmarking confirms Catalyst Net achieves 91% selectivity"}]},
+                {"id": "b-res", "type": "Outcome", "name": "91% selectivity", "scope": "study_instance", "ev": [{"p": "p2", "q": "achieves 91% selectivity"}]},
+            ]
+        )
+        starter7["sources"][sids7[1]]["edges"].append(
+            {"id": "b-e1", "s": "b-net", "p": "yields", "o": "b-res", "cond": "benchmarking", "claim": "author_result", "ev": [{"p": "p2", "q": "Catalyst Net achieves 91% selectivity"}]}
+        )
+        # Merge shared author (p1-auth1 & p2-auth1) cleanly, omit a-net/b-net alignment to verify non-blocking deferral
+        starter7["alignments"] = [
+            {"primary": "p1-auth1", "secondary": "p2-auth1", "decision": "merged", "rationale": "Same author Wei Lin."}
+        ]
+        starter7["queries"] = [
+            {"query_id": "q1", "question": "What does Catalyst Net employ?", "type": "relation", "subject": "Catalyst Net", "predicate": "uses"},
+            {"query_id": "q2", "question": "Compare Catalyst Net", "type": "compare", "node": "a-net"},
+            {"query_id": "q3", "question": "List unresolved items", "type": "conflicts_and_uncertainties"},
+        ]
+        starter7["answer"] = "Catalyst Net reaches 94% selectivity in Alpha (p1) vs 91% in Beta (p2)."
+        _write_json(s7_work / "kg-spec.json", starter7)
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc7 = kg_engine.main(["build", "--spec", str(s7_work / "kg-spec.json"), "--case", str(s7_in / "case.json"), "--index", str(s7_work / "material-index.json"), "--work", str(s7_work), "--output", str(s7_out)])
+        rep7 = json.loads((s7_work / "build-report.json").read_text(encoding="utf-8"))
+        res7 = json.loads((s7_out / "result.json").read_text(encoding="utf-8"))
+        has_rich_artifacts = (
+            (s7_out / "knowledge-graph.html").is_file()
+            and (s7_out / "knowledge-graph-nodes.csv").is_file()
+            and (s7_out / "knowledge-graph-edges.csv").is_file()
+            and (s7_out / "knowledge-graph-report.md").is_file()
+        )
+        results.append(
+            {
+                "scenario": "7. 1-Pass Resilient Convergence (No-Manifest DOI + Ontology Aliases + 5-Tier Snap + Deferred Alignment + HTML/CSV/Report)",
+                "naive_baseline": "Drops no-manifest DOI JSON; rejects Model/employs/CO2/...; crashes Researcher merge; blocks build on undecided candidates",
+                "v5_engine": f"init rc={rc7_init}, build rc={rc7}, valid={rep7['valid']}, deferred={len(rep7['deferred_alignment_candidates'])}, grounding={rep7['quality_metrics'].get('entity_grounding_rate')}, html_csv_report={has_rich_artifacts}",
+                "pass": rc7_init == 0 and rc7 == 0 and rep7["valid"] and len(rep7["deferred_alignment_candidates"]) >= 1 and "notes" not in res7 and has_rich_artifacts,
+            }
+        )
+
     summary = {
-        "benchmark": "literature-evidence-graph v4.0 offline ablation",
+        "benchmark": "literature-evidence-graph v5.0 offline ablation",
         "passed": sum(1 for r in results if r["pass"]),
         "total": len(results),
         "results": results,

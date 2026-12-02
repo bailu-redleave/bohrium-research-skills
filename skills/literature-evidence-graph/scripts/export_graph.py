@@ -3,10 +3,13 @@
 
 import argparse
 import contextlib
+import csv
+import hashlib
 import html
 import json
 import math
 import random
+import re
 import sys
 import textwrap
 from collections import Counter, defaultdict
@@ -575,16 +578,495 @@ def render_preview(path, svg_content, graph, positions, edges, width, height):
             raise RuntimeError(f"PyMuPDF: {svg_error}. Matplotlib: {plot_error}") from plot_error
 
 
+def export_csv_tables(graph, output_dir, basename="knowledge-graph"):
+    """Write node and edge provenance tables as UTF-8 CSV files."""
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    nodes_path = output_dir / f"{basename}-nodes.csv"
+    edges_path = output_dir / f"{basename}-edges.csv"
+
+    node_cols = [
+        "node_id", "type", "canonical_name", "scope", "source_ids",
+        "aliases", "attributes_summary", "evidence_locators", "evidence_quotes",
+    ]
+    with nodes_path.open("w", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=node_cols)
+        writer.writeheader()
+        for n in graph.get("nodes", []):
+            attrs = []
+            for a in n.get("attributes") or []:
+                unit = f" {a['unit']}" if a.get("unit") else ""
+                attrs.append(f"{a.get('name')}={a.get('value')}{unit} [{a.get('source_id')}; {a.get('conditions')}]")
+            locs = [f"{ev.get('source_id')}/{ev.get('paragraph_id')}" for ev in (n.get("evidence") or [])]
+            quotes = [str(ev.get("quote") or "") for ev in (n.get("evidence") or [])]
+            writer.writerow(
+                {
+                    "node_id": n.get("node_id", ""),
+                    "type": n.get("type", ""),
+                    "canonical_name": n.get("canonical_name", ""),
+                    "scope": n.get("scope", ""),
+                    "source_ids": "; ".join(n.get("source_ids") or []),
+                    "aliases": "; ".join(n.get("aliases") or []),
+                    "attributes_summary": " | ".join(attrs),
+                    "evidence_locators": "; ".join(locs),
+                    "evidence_quotes": " | ".join(quotes),
+                }
+            )
+
+    edge_cols = [
+        "edge_id", "subject", "predicate", "object", "conditions",
+        "claim_type", "evidence_strength", "source_ids", "evidence_locators", "evidence_quotes",
+    ]
+    with edges_path.open("w", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=edge_cols)
+        writer.writeheader()
+        for e in graph.get("edges", []):
+            pred = e.get("predicate_label") if e.get("predicate") == "other" else e.get("predicate", "")
+            locs = [f"{ev.get('source_id')}/{ev.get('paragraph_id')}" for ev in (e.get("evidence") or [])]
+            quotes = [str(ev.get("quote") or "") for ev in (e.get("evidence") or [])]
+            writer.writerow(
+                {
+                    "edge_id": e.get("edge_id", ""),
+                    "subject": e.get("subject", ""),
+                    "predicate": pred,
+                    "object": e.get("object", ""),
+                    "conditions": e.get("conditions", ""),
+                    "claim_type": e.get("claim_type", ""),
+                    "evidence_strength": e.get("evidence_strength", ""),
+                    "source_ids": "; ".join(e.get("source_ids") or []),
+                    "evidence_locators": "; ".join(locs),
+                    "evidence_quotes": " | ".join(quotes),
+                }
+            )
+    return {"nodes_csv": nodes_path, "edges_csv": edges_path}
+
+
+def interactive_html(graph, query_payload=None, audit=None, positions=None, width=1600, height=1040):
+    """Build a self-contained offline interactive HTML knowledge-graph & provenance explorer."""
+    if positions is None:
+        positions, _, width, height = layout(graph)
+    payload = {
+        "graph": graph,
+        "positions": positions,
+        "width": width,
+        "height": height,
+        "colors": COLORS,
+        "queries": (query_payload or {}).get("queries") or [],
+        "quality_metrics": (audit or {}).get("quality_metrics") or {},
+    }
+    embedded_json = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
+    title_text = html.escape(f"{graph.get('topic') or 'Literature Evidence Graph'} ({graph.get('case_id') or ''})")
+
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title_text}</title>
+<style>
+  :root {{
+    --bg: #0f172a; --panel: #111827; --card: #1e293b; --border: #334155;
+    --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8; --gold: #f59e0b; --danger: #ef4444;
+  }}
+  * {{ box-sizing: border-box; }}
+  body {{ margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }}
+  header {{ padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }}
+  header h1 {{ margin: 0; font-size: 15px; font-weight: 600; }}
+  .pills {{ display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }}
+  .pill {{ background: var(--card); border: 1px solid var(--border); padding: 3px 8px; border-radius: 999px; color: var(--muted); }}
+  .pill strong {{ color: var(--text); }}
+  .toolbar {{ padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; }}
+  .toolbar input, .toolbar select, .toolbar button {{ background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; font-size: 12px; }}
+  .toolbar label {{ display: flex; align-items: center; gap: 4px; color: var(--muted); cursor: pointer; }}
+  .toolbar button {{ cursor: pointer; }}
+  .toolbar button:hover {{ border-color: var(--accent); }}
+  .main {{ flex: 1; display: grid; grid-template-columns: 1fr 390px; min-height: 0; }}
+  .canvas-wrap {{ position: relative; background: radial-gradient(circle at top, #172033, #0b1120); overflow: hidden; cursor: grab; }}
+  .canvas-wrap:active {{ cursor: grabbing; }}
+  svg {{ width: 100%; height: 100%; display: block; }}
+  .inspector {{ background: var(--panel); border-left: 1px solid var(--border); overflow-y: auto; padding: 14px; font-size: 13px; line-height: 1.5; }}
+  .inspector h2 {{ margin: 0 0 8px 0; font-size: 14px; color: var(--accent); }}
+  .badge {{ display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 11px; margin-right: 4px; background: #1e293b; border: 1px solid var(--border); }}
+  .quote-box {{ background: var(--card); border-left: 3px solid var(--accent); padding: 8px 10px; margin: 6px 0; border-radius: 4px; font-size: 12px; }}
+  .conflict-box {{ background: #2c1418; border-left: 3px solid var(--danger); padding: 8px 10px; margin: 6px 0; border-radius: 4px; font-size: 12px; }}
+  .query-chip {{ display: inline-block; margin: 3px 4px 3px 0; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-size: 11px; cursor: pointer; }}
+  .query-chip.active {{ border-color: var(--accent); background: #0c4a6e; }}
+  .node-g {{ cursor: pointer; }}
+  .edge-g {{ cursor: pointer; }}
+  .dimmed {{ opacity: 0.14; }}
+  @media (max-width: 900px) {{ .main {{ grid-template-columns: 1fr; grid-template-rows: 1fr 280px; }} .inspector {{ border-left: none; border-top: 1px solid var(--border); }} }}
+</style>
+</head>
+<body>
+<header>
+  <h1>{title_text}</h1>
+  <div class="pills" id="stats-pills"></div>
+</header>
+<div class="toolbar">
+  <input id="search-box" type="search" placeholder="Search entity, alias, quote, condition..." style="min-width:220px">
+  <select id="type-filter"><option value="">All Types</option></select>
+  <select id="source-filter"><option value="">All Sources</option></select>
+  <select id="claim-filter"><option value="">All Claims</option></select>
+  <label><input type="checkbox" id="merged-only"> Cross-Paper Merged</label>
+  <label><input type="checkbox" id="conflict-only"> Conflicts Only</label>
+  <label><input type="checkbox" id="edge-labels" checked> Edge Labels</label>
+  <button id="reset-btn" type="button">Reset View</button>
+</div>
+<div class="main">
+  <div class="canvas-wrap" id="canvas-wrap">
+    <svg id="kg-svg" viewBox="0 0 {width} {height}">
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8"/>
+        </marker>
+      </defs>
+      <g id="viewport"></g>
+    </svg>
+  </div>
+  <aside class="inspector" id="inspector">
+    <h2>Provenance Inspector</h2>
+    <p style="color:var(--muted)">Click any node or directed edge to inspect aliases, attributes, conditions, claim type, and verbatim source quotes. Use query pills below to highlight verified subgraphs.</p>
+    <div id="query-list"></div>
+    <div id="detail-body"></div>
+  </aside>
+</div>
+<script id="kg-data" type="application/json">{embedded_json}</script>
+<script>
+(function() {{
+  const DATA = JSON.parse(document.getElementById("kg-data").textContent);
+  const G = DATA.graph || {{}};
+  const POS = DATA.positions || {{}};
+  const nodes = G.nodes || [];
+  const edges = G.edges || [];
+  const conflicts = G.conflicts || [];
+  const alignments = G.alignments || [];
+  const queries = DATA.queries || [];
+  const qm = DATA.quality_metrics || {{}};
+
+  const conflictNodes = new Set();
+  const conflictEdges = new Set();
+  conflicts.forEach(c => {{
+    (c.related_node_ids || []).forEach(id => conflictNodes.add(id));
+    (c.related_edge_ids || []).forEach(id => conflictEdges.add(id));
+  }});
+
+  const pills = document.getElementById("stats-pills");
+  [
+    ["Sources", (G.sources || []).length],
+    ["Nodes", nodes.length],
+    ["Edges", edges.length],
+    ["Alignments", alignments.length],
+    ["Conflicts", conflicts.length],
+    ["Grounding", qm.entity_grounding_rate != null ? Math.round(qm.entity_grounding_rate * 100) + "%" : "—"]
+  ].forEach(([k, v]) => {{
+    const span = document.createElement("span");
+    span.className = "pill";
+    span.innerHTML = k + ": <strong>" + v + "</strong>";
+    pills.appendChild(span);
+  }});
+
+  const typeSel = document.getElementById("type-filter");
+  [...new Set(nodes.map(n => n.type))].sort().forEach(t => {{
+    const opt = document.createElement("option"); opt.value = t; opt.textContent = t; typeSel.appendChild(opt);
+  }});
+  const srcSel = document.getElementById("source-filter");
+  (G.sources || []).forEach(s => {{
+    const opt = document.createElement("option"); opt.value = s.source_id; opt.textContent = s.source_id; srcSel.appendChild(opt);
+  }});
+  const claimSel = document.getElementById("claim-filter");
+  [...new Set(edges.map(e => e.claim_type))].sort().forEach(c => {{
+    const opt = document.createElement("option"); opt.value = c; opt.textContent = c; claimSel.appendChild(opt);
+  }});
+
+  let activeQuery = null;
+  const qWrap = document.getElementById("query-list");
+  if (queries.length) {{
+    const h = document.createElement("div");
+    h.style.marginBottom = "10px";
+    h.innerHTML = "<strong style='font-size:12px;color:var(--muted)'>Highlight Executed Query Subgraph:</strong><br>";
+    queries.forEach(q => {{
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "query-chip";
+      btn.textContent = q.query_id + " (" + q.type + ")";
+      btn.title = q.question || "";
+      btn.onclick = () => {{
+        activeQuery = (activeQuery && activeQuery.query_id === q.query_id) ? null : q;
+        document.querySelectorAll(".query-chip").forEach(el => el.classList.remove("active"));
+        if (activeQuery) btn.classList.add("active");
+        renderGraph();
+        if (activeQuery) showQuery(activeQuery);
+      }};
+      h.appendChild(btn);
+    }});
+    qWrap.appendChild(h);
+  }}
+
+  function esc(s) {{
+    return String(s == null ? "" : s).replace(/[&<>"]/g, ch => ({{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}})[ch]);
+  }}
+
+  function renderEvidence(evs) {{
+    if (!evs || !evs.length) return "<p style='color:var(--muted)'>No evidence attached.</p>";
+    return evs.map(ev => `<div class="quote-box"><strong>${{esc(ev.source_id)}} / ${{esc(ev.paragraph_id)}}</strong> <span class="badge">${{esc(ev.strength || "direct")}}</span><br>“${{esc(ev.quote)}}”</div>`).join("");
+  }}
+
+  function showQuery(q) {{
+    document.getElementById("detail-body").innerHTML =
+      `<h3>Query: ${{esc(q.query_id)}}</h3>` +
+      `<p><strong>${{esc(q.question)}}</strong></p>` +
+      `<p><span class="badge">${{esc(q.type)}}</span><span class="badge">${{esc(q.status)}}</span></p>` +
+      `<p>${{esc(q.answer_summary || "")}}</p>` +
+      `<h4>Evidence (${{(q.evidence || []).length}})</h4>` + renderEvidence(q.evidence || []);
+  }}
+
+  function showNode(n) {{
+    const attrs = (n.attributes || []).map(a =>
+      `<li><strong>${{esc(a.name)}}</strong> = ${{esc(a.value)}} ${{esc(a.unit || "")}} <span class="badge">${{esc(a.source_id)}}</span><br><span style="color:var(--muted)">cond: ${{esc(a.conditions)}}</span></li>`
+    ).join("");
+    const relC = conflicts.filter(c => (c.related_node_ids || []).includes(n.node_id));
+    const cHtml = relC.map(c => `<div class="conflict-box"><strong>${{esc(c.conflict_id)}}</strong> (${{esc(c.kind)}} / ${{esc(c.resolution)}}): ${{esc(c.description)}}</div>`).join("");
+    document.getElementById("detail-body").innerHTML =
+      `<h3>${{esc(n.canonical_name)}}</h3>` +
+      `<p><span class="badge">${{esc(n.node_id)}}</span><span class="badge">${{esc(n.type)}}</span><span class="badge">${{esc(n.scope)}}</span></p>` +
+      `<p><strong>Sources:</strong> ${{esc((n.source_ids || []).join(", "))}}</p>` +
+      (n.aliases && n.aliases.length ? `<p><strong>Aliases:</strong> ${{esc(n.aliases.join(", "))}}</p>` : "") +
+      (attrs ? `<h4>Attributes</h4><ul>${{attrs}}</ul>` : "") +
+      (cHtml ? `<h4>Linked Conflicts</h4>${{cHtml}}` : "") +
+      `<h4>Verbatim Evidence</h4>` + renderEvidence(n.evidence || []);
+  }}
+
+  function showEdge(e) {{
+    const pred = e.predicate === "other" ? (e.predicate_label || "other") : e.predicate;
+    const relC = conflicts.filter(c => (c.related_edge_ids || []).includes(e.edge_id));
+    const cHtml = relC.map(c => `<div class="conflict-box"><strong>${{esc(c.conflict_id)}}</strong>: ${{esc(c.description)}}</div>`).join("");
+    document.getElementById("detail-body").innerHTML =
+      `<h3>${{esc(e.subject)}} —${{esc(pred)}}→ ${{esc(e.object)}}</h3>` +
+      `<p><span class="badge">${{esc(e.edge_id)}}</span><span class="badge">${{esc(e.claim_type)}}</span><span class="badge">${{esc(e.evidence_strength)}}</span></p>` +
+      `<p><strong>Conditions:</strong> ${{esc(e.conditions)}}</p>` +
+      `<p><strong>Sources:</strong> ${{esc((e.source_ids || []).join(", "))}}</p>` +
+      (cHtml ? `<h4>Linked Conflicts</h4>${{cHtml}}` : "") +
+      `<h4>Verbatim Evidence</h4>` + renderEvidence(e.evidence || []);
+  }}
+
+  const vp = document.getElementById("viewport");
+  const svgNS = "http://www.w3.org/2000/svg";
+  function svgEl(tag, attrs) {{
+    const el = document.createElementNS(svgNS, tag);
+    Object.entries(attrs || {{}}).forEach(([k, v]) => el.setAttribute(k, v));
+    return el;
+  }}
+
+  function renderGraph() {{
+    vp.innerHTML = "";
+    const q = (document.getElementById("search-box").value || "").trim().toLowerCase();
+    const tf = typeSel.value;
+    const sf = srcSel.value;
+    const cf = claimSel.value;
+    const mergedOnly = document.getElementById("merged-only").checked;
+    const conflictOnly = document.getElementById("conflict-only").checked;
+    const showLabels = document.getElementById("edge-labels").checked;
+    const subNodes = activeQuery && activeQuery.subgraph ? new Set(activeQuery.subgraph.node_ids || []) : null;
+    const subEdges = activeQuery && activeQuery.subgraph ? new Set(activeQuery.subgraph.edge_ids || []) : null;
+
+    const visibleNodes = new Set();
+    nodes.forEach(n => {{
+      let ok = true;
+      if (tf && n.type !== tf) ok = false;
+      if (sf && !(n.source_ids || []).includes(sf)) ok = false;
+      if (mergedOnly && (n.source_ids || []).length < 2) ok = false;
+      if (conflictOnly && !conflictNodes.has(n.node_id)) ok = false;
+      if (subNodes && !subNodes.has(n.node_id)) ok = false;
+      if (q) {{
+        const hay = [n.node_id, n.canonical_name, ...(n.aliases || []), ...(n.evidence || []).map(x => x.quote || "")].join(" ").toLowerCase();
+        if (!hay.includes(q)) ok = false;
+      }}
+      if (ok) visibleNodes.add(n.node_id);
+    }});
+
+    edges.forEach(e => {{
+      const p1 = POS[e.subject], p2 = POS[e.object];
+      if (!p1 || !p2) return;
+      let ok = visibleNodes.has(e.subject) && visibleNodes.has(e.object);
+      if (sf && !(e.source_ids || []).includes(sf)) ok = false;
+      if (cf && e.claim_type !== cf) ok = false;
+      if (conflictOnly && !conflictEdges.has(e.edge_id)) ok = false;
+      if (subEdges && !subEdges.has(e.edge_id)) ok = false;
+      const g = svgEl("g", {{ class: "edge-g" + (ok ? "" : " dimmed") }});
+      const color = e.predicate === "contradicts" ? "#ef4444" : e.predicate === "outperforms" ? "#10b981" : e.claim_type === "cited_report" ? "#94a3b8" : "#60a5fa";
+      const dash = e.evidence_strength === "secondary" ? "6,4" : e.evidence_strength === "tentative" ? "2,4" : "";
+      const lineAttrs = {{ x1: p1[0], y1: p1[1], x2: p2[0], y2: p2[1], stroke: color, "stroke-width": 2, "marker-end": "url(#arrow)" }};
+      if (dash) lineAttrs["stroke-dasharray"] = dash;
+      g.appendChild(svgEl("line", lineAttrs));
+      if (showLabels) {{
+        const pred = e.predicate === "other" ? (e.predicate_label || "other") : e.predicate;
+        const t = svgEl("text", {{ x: (p1[0] + p2[0]) / 2, y: (p1[1] + p2[1]) / 2 - 5, fill: "#cbd5e1", "font-size": 10, "text-anchor": "middle" }});
+        t.textContent = pred;
+        g.appendChild(t);
+      }}
+      g.onclick = () => showEdge(e);
+      vp.appendChild(g);
+    }});
+
+    nodes.forEach(n => {{
+      const pos = POS[n.node_id];
+      if (!pos) return;
+      const ok = visibleNodes.has(n.node_id);
+      const g = svgEl("g", {{ class: "node-g" + (ok ? "" : " dimmed") }});
+      if ((n.source_ids || []).length >= 2) {{
+        g.appendChild(svgEl("circle", {{ cx: pos[0], cy: pos[1], r: 32, fill: "none", stroke: "#f59e0b", "stroke-width": 3 }}));
+      }}
+      g.appendChild(svgEl("circle", {{ cx: pos[0], cy: pos[1], r: 27, fill: DATA.colors[n.type] || "#475569", stroke: conflictNodes.has(n.node_id) ? "#ef4444" : "#f8fafc", "stroke-width": 2 }}));
+      const lbl = svgEl("text", {{ x: pos[0], y: pos[1] + 4, fill: "#ffffff", "font-size": 10, "font-weight": 600, "text-anchor": "middle" }});
+      lbl.textContent = (n.canonical_name || "").slice(0, 16);
+      g.appendChild(lbl);
+      const sub = svgEl("text", {{ x: pos[0], y: pos[1] + 44, fill: "#94a3b8", "font-size": 10, "text-anchor": "middle" }});
+      sub.textContent = n.node_id + " (" + n.type + ")";
+      g.appendChild(sub);
+      g.onclick = () => showNode(n);
+      vp.appendChild(g);
+    }});
+  }}
+
+  ["search-box", "type-filter", "source-filter", "claim-filter", "merged-only", "conflict-only", "edge-labels"].forEach(id => {{
+    document.getElementById(id).addEventListener("input", renderGraph);
+    document.getElementById(id).addEventListener("change", renderGraph);
+  }});
+
+  let tx = 0, ty = 0, scale = 1, dragging = false, sx = 0, sy = 0;
+  function applyTransform() {{ vp.setAttribute("transform", `translate(${{tx}},${{ty}}) scale(${{scale}})`); }}
+  const wrap = document.getElementById("canvas-wrap");
+  wrap.addEventListener("mousedown", ev => {{ if (ev.target.closest(".node-g,.edge-g")) return; dragging = true; sx = ev.clientX - tx; sy = ev.clientY - ty; }});
+  window.addEventListener("mousemove", ev => {{ if (!dragging) return; tx = ev.clientX - sx; ty = ev.clientY - sy; applyTransform(); }});
+  window.addEventListener("mouseup", () => {{ dragging = false; }});
+  wrap.addEventListener("wheel", ev => {{
+    ev.preventDefault();
+    const factor = ev.deltaY < 0 ? 1.12 : 0.89;
+    scale = Math.max(0.25, Math.min(4.0, scale * factor));
+    applyTransform();
+  }}, {{ passive: false }});
+  document.getElementById("reset-btn").onclick = () => {{
+    tx = 0; ty = 0; scale = 1; activeQuery = null;
+    document.querySelectorAll(".query-chip").forEach(el => el.classList.remove("active"));
+    applyTransform(); renderGraph();
+  }};
+
+  renderGraph();
+}})();
+</script>
+</body>
+</html>
+"""
+
+
+def executive_report_markdown(graph, query_payload=None, audit=None, validation=None, answer_text=None):
+    """Build a standalone, publication-grade Markdown executive evidence report."""
+    graph_sha = hashlib.sha256(
+        json.dumps(graph, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    lines = [
+        f"# Literature Evidence Knowledge Graph Report: {graph.get('topic', '')}",
+        "",
+        f"- **Case ID**: `{graph.get('case_id', '')}`",
+        f"- **Graph SHA-256**: `{graph_sha}`",
+    ]
+    if validation:
+        lines.append(
+            f"- **Validation Status**: `valid={validation.get('valid')}` (`mode={validation.get('mode', 'complete')}`, "
+            f"errors={len(validation.get('errors') or [])}, warnings={len(validation.get('warnings') or [])})"
+        )
+    qm = (audit or {}).get("quality_metrics") or {}
+    if qm:
+        lines.append(
+            f"- **Provenance Scorecard**: Grounding={qm.get('entity_grounding_rate', 1.0):.1%} | "
+            f"Attribution Purity={qm.get('attribution_purity_rate', 1.0):.1%} | "
+            f"Core Types={qm.get('core_types_present', 0)}/6 ({qm.get('core_type_coverage_rate', 0.0):.1%}) | "
+            f"Cross-Paper Aligned={qm.get('cross_paper_aligned_nodes', 0)} | "
+            f"Conflict Capture={qm.get('conflict_capture_rate', 1.0):.1%}"
+        )
+    lines.append("")
+
+    if answer_text and str(answer_text).strip():
+        lines.extend(["## 1. Executive Scientific Answer", "", str(answer_text).strip(), ""])
+
+    lines.extend(["## 2. Source Registry & Graph Inventory", "", "| source_id | DOI | Title | Paragraphs |", "|---|---|---|---:|"])
+    for s in graph.get("sources", []):
+        lines.append(
+            f"| `{s.get('source_id', '')}` | {s.get('doi') or 'none'} | {md_cell(s.get('title', ''))} | {s.get('paragraph_count', 0)} |"
+        )
+    lines.append("")
+
+    matrix = (audit or {}).get("comparison_matrix") or []
+    if matrix:
+        lines.extend(["## 3. Cross-Paper Comparison Matrix", "", "| Node | Type | Scope | Sources | Per-Source Findings (Attributes & Relations) | Conflicts |", "|---|---|---|---|---|---|"])
+        for row in matrix:
+            per_src_parts = []
+            for sid, info in (row.get("by_source") or {}).items():
+                bits = []
+                for a in info.get("attributes") or []:
+                    u = f" {a['unit']}" if a.get("unit") else ""
+                    bits.append(f"{a['name']}={a['value']}{u} ({a['conditions']}; [{a['locator']}])")
+                for r in info.get("relations") or []:
+                    arrow = f"--{r['predicate']}--> {r['other_name']}" if r["direction"] == "out" else f"<--{r['predicate']}-- {r['other_name']}"
+                    bits.append(f"{arrow} [{r['locator']}]")
+                per_src_parts.append(f"**{sid}**: " + ("; ".join(bits) if bits else "referenced"))
+            c_txt = ", ".join(f"{c['conflict_id']} ({c['kind']})" for c in (row.get("conflict_flags") or [])) or "—"
+            lines.append(
+                f"| `{row['node_id']}` **{md_cell(row['canonical_name'])}** | {row['type']} | {row['scope']} | "
+                f"{md_cell(', '.join(row['source_ids']))} | {md_cell('<br>'.join(per_src_parts))} | {md_cell(c_txt)} |"
+            )
+        lines.append("")
+
+    if graph.get("alignments"):
+        lines.extend(["## 4. Entity Alignments & Homonym Boundaries", "", "| Alignment ID | Decision | Members | Rationale | Evidence |", "|---|---|---|---|---|"])
+        for a in graph["alignments"]:
+            lines.append(
+                f"| `{a.get('alignment_id')}` | `{a.get('decision')}` | {md_cell(', '.join(a.get('member_node_ids') or []))} | "
+                f"{md_cell(a.get('rationale', ''))} | {evidence_cell(a.get('evidence') or [])} |"
+            )
+        lines.append("")
+
+    if graph.get("conflicts") or graph.get("uncertainties"):
+        lines.extend(["## 5. Conflicts & Unreported Boundaries", ""])
+        for c in graph.get("conflicts", []):
+            lines.append(f"- **Conflict `{c.get('conflict_id')}`** ({c.get('kind')}; `{c.get('resolution')}`): {c.get('description', '')}")
+        for u in graph.get("uncertainties", []):
+            lines.append(f"- **Uncertainty `{u.get('uncertainty_id')}`** (`{u.get('kind')}`): {u.get('description', '')}")
+        lines.append("")
+
+    queries = (query_payload or {}).get("queries") or []
+    if queries:
+        lines.extend(["## 6. Executed Queries & Evidence Proof Trace", ""])
+        for q in queries:
+            lines.append(f"### `{q.get('query_id')}` ({q.get('type')} — **{q.get('status')}**)")
+            lines.append(f"- **Question**: {q.get('question', '')}")
+            lines.append(f"- **Answer Summary**: {q.get('answer_summary', '')}")
+            evs = q.get("evidence") or []
+            if evs:
+                lines.append("- **Evidence**: " + " ; ".join(f"`{ev.get('source_id')}/{ev.get('paragraph_id')}` “{ev.get('quote')}”" for ev in evs[:5]))
+            lines.append("")
+    return "\n".join(lines)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--graph", required=True)
     parser.add_argument("--output-dir", required=True)
     parser.add_argument("--basename", default="knowledge-graph")
+    parser.add_argument("--queries", help="Optional query-results.json to embed in HTML explorer and executive report")
+    parser.add_argument("--audit", help="Optional graph-audit.json to embed scorecard and comparison matrix")
+    parser.add_argument("--validation", help="Optional validation.json for verification certificate")
+    parser.add_argument("--answer-file", help="Optional Markdown answer file for executive report")
     parser.add_argument("--require-png", action="store_true")
     args = parser.parse_args()
     if not args.basename or Path(args.basename).name != args.basename or args.basename in (".", ".."):
         parser.error("--basename must be a plain file stem")
     graph = load_json(args.graph)
+    query_payload = load_json(args.queries) if args.queries and Path(args.queries).is_file() else None
+    audit = load_json(args.audit) if args.audit and Path(args.audit).is_file() else None
+    validation = load_json(args.validation) if args.validation and Path(args.validation).is_file() else None
+    answer_text = Path(args.answer_file).read_text(encoding="utf-8-sig") if args.answer_file and Path(args.answer_file).is_file() else None
+
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     positions, edges, width, height = layout(graph)
@@ -592,6 +1074,8 @@ def main():
         "graphml": output_dir / f"{args.basename}.graphml",
         "markdown": output_dir / f"{args.basename}.md",
         "svg": output_dir / f"{args.basename}.svg",
+        "html": output_dir / f"{args.basename}.html",
+        "report": output_dir / f"{args.basename}-report.md",
         "png": output_dir / f"{args.basename}.png",
     }
     if Path(args.graph).resolve() in {path.resolve() for path in paths.values()}:
@@ -600,6 +1084,14 @@ def main():
     paths["markdown"].write_text(markdown(graph), encoding="utf-8", newline="\n")
     svg_content = svg(graph, positions, edges, width, height)
     paths["svg"].write_text(svg_content, encoding="utf-8", newline="\n")
+    paths["html"].write_text(interactive_html(graph, query_payload=query_payload, audit=audit, positions=positions, width=width, height=height), encoding="utf-8", newline="\n")
+    csv_paths = export_csv_tables(graph, output_dir, args.basename)
+    paths.update(csv_paths)
+    paths["report"].write_text(
+        executive_report_markdown(graph, query_payload=query_payload, audit=audit, validation=validation, answer_text=answer_text),
+        encoding="utf-8",
+        newline="\n",
+    )
     warning = None
     renderer = None
     try:

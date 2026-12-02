@@ -38,8 +38,9 @@ def write_json_atomic(path, payload):
 def _additional_properties_allowed(contract):
     if not isinstance(contract, dict):
         return True
-    if isinstance(contract.get("schema"), dict):
-        return _additional_properties_allowed(contract["schema"])
+    for wk in ("schema", "result_schema", "json_schema", "output_schema"):
+        if isinstance(contract.get(wk), dict):
+            return _additional_properties_allowed(contract[wk])
     return contract.get("additionalProperties", True) is not False
 
 
@@ -110,7 +111,18 @@ def default_answer_text(graph, query_payload, status):
     return "\n".join(lines)
 
 
-def assemble_result(case, graph, query_payload, graph_validation, output_dir, draft=None, index=None, result_filename="result.json"):
+def assemble_result(
+    case,
+    graph,
+    query_payload,
+    graph_validation,
+    output_dir,
+    draft=None,
+    index=None,
+    result_filename="result.json",
+    audit=None,
+    report_md=None,
+):
     draft = copy.deepcopy(draft) if isinstance(draft, dict) else {}
     contract = case.get("output_contract") if isinstance(case, dict) else None
     fields = contract_fields(contract) if contract else dict(DEFAULT_FIELDS)
@@ -181,6 +193,9 @@ def assemble_result(case, graph, query_payload, graph_validation, output_dir, dr
         "graph": copy.deepcopy(graph),
         "knowledge_graph": copy.deepcopy(graph),
         "knowledgeGraph": copy.deepcopy(graph),
+        "reading_result": copy.deepcopy(graph),
+        "extraction_result": copy.deepcopy(graph),
+        "kg": copy.deepcopy(graph),
         "nodes": copy.deepcopy(graph.get("nodes", [])),
         "entities": copy.deepcopy(graph.get("nodes", [])),
         "edges": copy.deepcopy(graph.get("edges", [])),
@@ -198,9 +213,15 @@ def assemble_result(case, graph, query_payload, graph_validation, output_dir, dr
         "citations": all_evidence,
         "provenance": all_evidence,
         "evidence_list": all_evidence,
+        "evidence_and_boundaries": {
+            "evidence": all_evidence,
+            "uncertainties": uncertainties,
+            "conflicts": copy.deepcopy(graph.get("conflicts", [])),
+        },
         "queries": copy.deepcopy(query_payload.get("queries", [])),
         "query_results": copy.deepcopy(query_payload.get("queries", [])),
         "query_answers": copy.deepcopy(query_payload.get("queries", [])),
+        "qa_results": copy.deepcopy(query_payload.get("queries", [])),
         "answers": copy.deepcopy(query_payload.get("queries", [])),
         "uncertainties": uncertainties,
         "limitations": uncertainties,
@@ -208,6 +229,12 @@ def assemble_result(case, graph, query_payload, graph_validation, output_dir, dr
         "unreported": uncertainties,
         "change_records": copy.deepcopy(graph.get("change_log", [])),
         "change_log": copy.deepcopy(graph.get("change_log", [])),
+        "provenance_audit": copy.deepcopy(audit) if audit is not None else {},
+        "quality_audit": copy.deepcopy(audit) if audit is not None else {},
+        "audit": copy.deepcopy(audit) if audit is not None else {},
+        "comparison_matrix": copy.deepcopy((audit or {}).get("comparison_matrix", [])),
+        "report": report_md or answer_text,
+        "report_markdown": report_md or answer_text,
         "artifacts": artifacts,
         "outputs": artifacts,
         "validation": copy.deepcopy(graph_validation),

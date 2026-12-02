@@ -33,11 +33,45 @@ def _write_json_atomic(path, payload):
     os.replace(str(tmp), str(path))
 
 
+CONTRACT_METADATA = {
+    "title",
+    "description",
+    "type",
+    "required",
+    "required_fields",
+    "additionalProperties",
+    "$schema",
+    "format",
+    "file",
+    "filename",
+    "path",
+    "output_file",
+    "result_file",
+    "output_path",
+    "version",
+    "schema_version",
+    "encoding",
+    "notes",
+    "instructions",
+    "deliverables",
+    "artifacts_required",
+    "example",
+    "examples",
+}
+SCHEMA_WRAPPERS = ("schema", "result_schema", "json_schema", "output_schema")
+
+
 def _schema_props(contract):
-    if isinstance(contract, dict) and isinstance(contract.get("schema"), dict):
-        return _schema_props(contract["schema"])
+    if isinstance(contract, dict):
+        for wk in SCHEMA_WRAPPERS:
+            if isinstance(contract.get(wk), dict):
+                return _schema_props(contract[wk])
     if isinstance(contract, dict) and isinstance(contract.get("properties"), dict):
-        return contract["properties"], list(contract.get("required", [])), contract.get("additionalProperties", True)
+        req = list(contract.get("required") or contract.get("required_fields") or [])
+        props = dict(contract["properties"])
+        for name in req:
+            props.setdefault(name, {})
+        return props, req, contract.get("additionalProperties", True)
     fields = contract.get("fields", contract) if isinstance(contract, dict) else contract
     props, req = {}, []
     if isinstance(fields, list):
@@ -50,8 +84,22 @@ def _schema_props(contract):
                 if item.get("required", True):
                     req.append(item["name"])
     elif isinstance(fields, dict):
-        props = dict(fields)
-        req = list(fields.keys())
+        if isinstance(contract, dict) and fields is contract:
+            req_list = list(contract.get("required") or contract.get("required_fields") or [])
+            if req_list:
+                for name in req_list:
+                    spec = contract.get(name)
+                    props[name] = spec if isinstance(spec, dict) else ({"type": spec} if isinstance(spec, str) else {})
+                for name, spec in contract.items():
+                    if name not in CONTRACT_METADATA and isinstance(spec, dict) and name not in props:
+                        props[name] = spec
+                req = req_list
+            else:
+                props = {k: v for k, v in contract.items() if k not in CONTRACT_METADATA}
+                req = list(props.keys())
+        else:
+            props = dict(fields)
+            req = list(fields.keys())
     return props, req, contract.get("additionalProperties", True) if isinstance(contract, dict) else True
 
 

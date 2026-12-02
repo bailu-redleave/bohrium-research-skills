@@ -1544,7 +1544,8 @@ class WorkflowTest(unittest.TestCase):
         self.write_json(work / "kg-spec.json", spec)
         proc = subprocess.run(
             [sys.executable, "-B", str(SCRIPTS / "kg_engine.py"), "build",
-             "--spec", str(work / "kg-spec.json"), "--case", str(case_path), "--index", str(work / "material-index.json"),
+             "--spec", str(work / "kg-spec.json"), "--strict-alignments",
+             "--case", str(case_path), "--index", str(work / "material-index.json"),
              "--work", str(work), "--output", str(out)],
             capture_output=True, text=True, encoding="utf-8",
         )
@@ -1860,6 +1861,187 @@ class WorkflowTest(unittest.TestCase):
         q0_summary = res_doc["queries"][1]["answer_summary"]
         self.assertIn("Beta transform", q0_summary)
         self.assertIn("demo-a/a-p1", q0_summary)
+
+    def test_kg_engine_default_non_blocking_defers_undecided_candidates_cleanly(self):
+        work = self.root / "defer_work"
+        out = self.root / "defer_out"
+        case_path = self.root / "defer_case.json"
+        self.write_json(case_path, {"case_id": "synthetic-demo"})
+        subprocess.run(
+            [sys.executable, "-B", str(SCRIPTS / "kg_engine.py"), "init",
+             "--case", str(case_path), "--input", str(self.input_dir), "--work", str(work), "--output", str(out)],
+            check=True, capture_output=True, text=True, encoding="utf-8",
+        )
+        spec = {
+            "case_id": "synthetic-demo",
+            "topic": "Non-blocking candidate deferral",
+            "sources": {
+                "demo-a": {
+                    "nodes": [
+                        {"id": "p-alpha", "type": "Method", "name": "Alpha", "scope": "concept", "ev": [{"p": "a-p1", "q": "Alpha is a method for classifying spectra."}]},
+                        {"id": "p-beta", "type": "Method", "name": "Beta transform", "scope": "concept", "ev": [{"p": "a-p1", "q": "Alpha uses the Beta transform."}]},
+                    ],
+                    "edges": [
+                        {"id": "p-e1", "s": "p-alpha", "p": "uses", "o": "p-beta", "cond": "Synthetic A", "claim": "author_result", "ev": [{"p": "a-p1", "q": "Alpha uses the Beta transform."}]}
+                    ],
+                },
+                "demo-b": {
+                    "nodes": [
+                        {"id": "s-alpha", "type": "Method", "name": "Alpha", "scope": "concept", "ev": [{"p": "b-p1", "q": "The Alpha method classifies spectra"}]},
+                        {"id": "s-spec", "type": "Task", "name": "spectra", "scope": "concept", "ev": [{"p": "b-p1", "q": "classifies spectra"}]},
+                    ],
+                    "edges": [
+                        {"id": "s-e1", "s": "s-alpha", "p": "applied_to", "o": "s-spec", "cond": "Synthetic B", "claim": "author_result", "ev": [{"p": "b-p1", "q": "The Alpha method classifies spectra"}]}
+                    ],
+                },
+            },
+            "alignments": [],
+            "queries": [
+                {"query_id": "q1", "question": "Uses edge?", "type": "relation", "predicate": "uses"},
+                {"query_id": "q2", "question": "Applied edge?", "type": "relation", "predicate": "applied_to"},
+                {"query_id": "q3", "question": "Compare Alpha", "type": "compare", "nodes": ["p-alpha", "s-alpha"]},
+            ],
+        }
+        self.write_json(work / "kg-spec.json", spec)
+        proc = subprocess.run(
+            [sys.executable, "-B", str(SCRIPTS / "kg_engine.py"), "build",
+             "--spec", str(work / "kg-spec.json"), "--case", str(case_path), "--index", str(work / "material-index.json"),
+             "--work", str(work), "--output", str(out)],
+            capture_output=True, text=True, encoding="utf-8",
+        )
+        self.assertEqual(0, proc.returncode, msg=proc.stdout + proc.stderr)
+        rep = json.loads(proc.stdout)
+        self.assertTrue(rep["valid"])
+        self.assertEqual(1, len(rep["deferred_alignment_candidates"]))
+        kg = json.loads((out / "knowledge-graph.json").read_text(encoding="utf-8"))
+        self.assertTrue(any(a["decision"] == "candidate_unresolved" for a in kg["alignments"]))
+        self.assertTrue(any(u["kind"] == "unresolved_identity" for u in kg["uncertainties"]))
+
+    def test_kg_engine_shared_author_merge_and_natural_ontology_aliases(self):
+        sub_in = self.root / "alias_in"
+        work = self.root / "alias_work"
+        out = self.root / "alias_out"
+        self.write_json(sub_in / "case.json", {"case_id": "alias-demo"})
+        self.write_json(
+            sub_in / "corpus-manifest.json",
+            {"papers": [{"source_id": "p1", "doi": "10.0000/al1"}, {"source_id": "p2", "doi": "10.0000/al2"}]},
+        )
+        self.write_json(
+            sub_in / "primary-material.json",
+            {"source_id": "p1", "doi": "10.0000/al1", "title": "Paper 1", "authors": ["Wei Lin"],
+             "paragraphs": [{"paragraph_id": "a1", "section": "Results", "text": "The VisionModel improves F1 on ChestX by 4%."}]},
+        )
+        self.write_json(
+            sub_in / "secondary-material.json",
+            {"source_id": "p2", "doi": "10.0000/al2", "title": "Paper 2", "authors": ["Wei Lin"],
+             "paragraphs": [{"paragraph_id": "b1", "section": "Results", "text": "VisionModel achieves strong recall while Brown et al. [4] reported 80%."}]},
+        )
+        subprocess.run(
+            [sys.executable, "-B", str(SCRIPTS / "kg_engine.py"), "init",
+             "--case", str(sub_in / "case.json"), "--input", str(sub_in), "--work", str(work), "--output", str(out)],
+            check=True, capture_output=True, text=True, encoding="utf-8",
+        )
+        starter = json.loads((work / "kg-spec.starter.json").read_text(encoding="utf-8"))
+        self.assertEqual("concept", starter["sources"]["p1"]["nodes"][1]["scope"])
+        self.assertTrue(any(c["kind"] == "shared_author" for c in starter["_starter_notes"]["pre_detected_cross_paper_candidates"]))
+        starter["sources"]["p1"]["nodes"].extend([
+            {"id": "m1", "type": "Model", "name": "VisionModel", "scope": "concept", "ev": [{"p": "a1", "q": "The VisionModel improves F1"}]},
+            {"id": "c1", "type": "Conclusion", "name": "F1 on ChestX", "scope": "study_instance", "ev": [{"p": "a1", "q": "F1 on ChestX by 4%."}]},
+        ])
+        starter["sources"]["p1"]["edges"].append(
+            {"id": "e1", "s": "m1", "p": "improves", "o": "c1", "cond": "ChestX", "claim": "direct_result", "ev": [{"p": "a1", "q": "The VisionModel improves F1 on ChestX by 4%."}]}
+        )
+        starter["sources"]["p2"]["nodes"].extend([
+            {"id": "m2", "type": "Architecture", "name": "VisionModel", "scope": "concept", "ev": [{"p": "b1", "q": "VisionModel achieves strong recall"}]},
+            {"id": "c2", "type": "Outcome", "name": "strong recall", "scope": "study_instance", "ev": [{"p": "b1", "q": "achieves strong recall"}]},
+        ])
+        starter["sources"]["p2"]["edges"].append(
+            {"id": "e2", "s": "m2", "p": "cites", "o": "c2", "cond": "Brown benchmark", "claim": "cited", "ev": [{"p": "b1", "q": "Brown et al. [4] reported 80%."}]}
+        )
+        starter["alignments"] = [
+            {"primary": "p1-auth1", "secondary": "p2-auth1", "decision": "merged", "rationale": "Same researcher Wei Lin."},
+            {"primary": "m1", "secondary": "m2", "decision": "merged", "rationale": "Same VisionModel architecture."},
+        ]
+        starter["queries"] = [
+            {"query_id": "q1", "question": "What does VisionModel improve?", "type": "relation", "subject": "VisionModel", "predicate": "increases"},
+            {"query_id": "q2", "question": "Compare VisionModel", "type": "compare", "node": "m1"},
+            {"query_id": "q3", "question": "Find Wei Lin", "type": "find_entity", "node": "Wei Lin"},
+        ]
+        self.write_json(work / "kg-spec.json", starter)
+        proc = subprocess.run(
+            [sys.executable, "-B", str(SCRIPTS / "kg_engine.py"), "build",
+             "--spec", str(work / "kg-spec.json"), "--case", str(sub_in / "case.json"), "--index", str(work / "material-index.json"),
+             "--work", str(work), "--output", str(out)],
+            capture_output=True, text=True, encoding="utf-8",
+        )
+        self.assertEqual(0, proc.returncode, msg=proc.stdout + proc.stderr)
+        rep = json.loads(proc.stdout)
+        self.assertTrue(rep["valid"])
+        kg = json.loads((out / "knowledge-graph.json").read_text(encoding="utf-8"))
+        e2 = next(e for e in kg["edges"] if e["edge_id"] == "e2")
+        self.assertEqual(("other", "cites", "cited_report", "secondary"), (e2["predicate"], e2["predicate_label"], e2["claim_type"], e2["evidence_strength"]))
+
+    def test_five_tier_quote_grounder_and_numeric_safety(self):
+        pf = load_module("prepare_fragment")
+        para = "First sentence covers Cu electrode stability. The CO 2 reduction catalyst achieved 240 mV at 10 mA cm −2 under 1 M KOH. Last note gives outlook."
+        s1, m1 = pf.snap_quote_in_text("CO2", para)
+        self.assertEqual(("CO 2", "snapped_jats_spacing"), (s1, m1))
+        s2, m2 = pf.snap_quote_in_text("First sentence covers ... 240 mV at 10 mA cm-2", para)
+        self.assertEqual("snapped_ellipsis_anchor", m2)
+        self.assertIn(s2, para)
+        s3, m3 = pf.snap_quote_in_text("The CO2 catalyst in 1 M KOH reached 240 mV overpotential at 10 mA cm-2", para)
+        self.assertEqual("snapped_sentence_anchor", m3)
+        self.assertIn("240 mV", s3)
+        s_bad, m_bad = pf.snap_quote_in_text("The CO2 catalyst in 1 M KOH reached 999 mV overpotential at 10 mA cm-2", para)
+        self.assertIsNone(s_bad)
+        self.assertEqual("not_found", m_bad)
+
+    def test_metadata_heavy_output_contract_and_no_manifest_doi_indexing(self):
+        case_obj = {
+            "case_id": "meta-contract",
+            "output_contract": {
+                "format": "json",
+                "output_file": "/app/output/result.json",
+                "notes": "Keep verbatim spans.",
+                "required_fields": ["case_id", "status", "answer", "knowledge_graph", "provenance_audit", "artifacts"],
+            },
+        }
+        fields = validate_result.contract_fields(case_obj["output_contract"])
+        self.assertNotIn("notes", fields)
+        self.assertNotIn("format", fields)
+        self.assertEqual({"case_id", "status", "answer", "knowledge_graph", "provenance_audit", "artifacts"}, set(fields.keys()))
+
+        no_man = self.root / "no_man_doi"
+        self.write_json(
+            no_man / "material.json",
+            {
+                "documents": [
+                    {"doi": "10.1000/nm-1", "title": "Alpha Doc", "authors": ["A. Kim"], "paragraphs": [{"paragraph_id": "d1p1", "text": "NiFe oxide reaches 250 mV."}]},
+                    {"doi": "10.1000/nm-2", "title": "Beta Doc", "authors": ["B. Chen"], "paragraphs": [{"paragraph_id": "d2p1", "text": "CoFe oxide reaches 270 mV."}]},
+                ]
+            },
+        )
+        idx = material_index.build_index(no_man, None)
+        self.assertEqual([], idx["errors"])
+        self.assertEqual(2, len(idx["sources"]))
+        self.assertEqual({"Alpha Doc", "Beta Doc"}, {s["title"] for s in idx["sources"]})
+
+    def test_v5_html_csv_report_and_audit_scorecard(self):
+        audit_mod = load_module("audit_graph")
+        out_dir = self.root / "v5_exports"
+        merged = merge_graphs.merge_graphs(self.primary, self.secondary, self.decisions)
+        audit_doc = audit_mod.audit_graph(merged)
+        self.assertIn("quality_metrics", audit_doc)
+        self.assertIn("comparison_matrix", audit_doc)
+        self.assertGreaterEqual(audit_doc["quality_metrics"]["entity_grounding_rate"], 0.8)
+        html_str = export_graph.interactive_html(merged, audit=audit_doc)
+        self.assertIn("<!DOCTYPE html>", html_str)
+        self.assertIn("Provenance Inspector", html_str)
+        csv_paths = export_graph.export_csv_tables(merged, out_dir, "kg")
+        self.assertTrue(csv_paths["nodes_csv"].is_file() and csv_paths["edges_csv"].is_file())
+        rep_md = export_graph.executive_report_markdown(merged, audit=audit_doc, answer_text="Detailed executive answer.")
+        self.assertIn("Cross-Paper Comparison Matrix", rep_md)
+        self.assertIn("Provenance Scorecard", rep_md)
 
 
 if __name__ == "__main__":

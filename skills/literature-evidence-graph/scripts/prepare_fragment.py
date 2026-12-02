@@ -99,16 +99,14 @@ def _compact_alnum_punct(text):
     return "".join(chars), orig_idx
 
 
-def snap_quote_in_text(quote, para_text):
-    """Return verbatim substring from para_text if exact, punctuation-canonical, or JATS-spacing match exists."""
-    nq = norm(quote)
-    np_text = norm(para_text)
+def _snap_exact_or_jats(nq, np_text):
+    """Tiers 1-3: exact, punctuation/case canonical, and whitespace-agnostic JATS span snapping."""
     if not nq:
         return None, "empty"
     if nq in np_text:
         return nq, "exact"
 
-    # Build character-level mapping from canonicalized normalized text back to np_text indices
+    # Tier 2: character-level mapping from canonicalized normalized text back to np_text indices
     cq = canon_punct(nq)
     cp_chars = []
     orig_indices = []
@@ -139,9 +137,10 @@ def snap_quote_in_text(quote, para_text):
             if snapped and snapped in np_text:
                 return snapped, "snapped_unicode_or_case"
 
-    # Fallback #3: whitespace-agnostic verbatim span snapping for JATS subscript/superscript spacing
+    # Tier 3: whitespace-agnostic verbatim span snapping for JATS subscript/superscript/citation spacing
     compact_quote, _ = _compact_alnum_punct(nq)
-    if len(compact_quote) >= 6:
+    min_compact_len = 3 if any(ch.isdigit() for ch in compact_quote) else 6
+    if len(compact_quote) >= min_compact_len:
         compact_para, orig_idx = _compact_alnum_punct(np_text)
         cpos = compact_para.find(compact_quote)
         if cpos != -1:
@@ -150,6 +149,59 @@ def snap_quote_in_text(quote, para_text):
                 snapped = np_text[orig_idx[cpos] : orig_idx[cend] + 1].strip()
                 if snapped and snapped in np_text:
                     return snapped, "snapped_jats_spacing"
+
+    return None, "not_found"
+
+
+def snap_quote_in_text(quote, para_text):
+    """Return verbatim substring from para_text across 5 lossless grounding tiers."""
+    nq = norm(quote)
+    np_text = norm(para_text)
+    if not nq:
+        return None, "empty"
+
+    snapped, mode = _snap_exact_or_jats(nq, np_text)
+    if snapped:
+        return snapped, mode
+
+    # Tier 4: ellipsis anchor snapping (e.g. 'first clause ... second clause' -> longest verbatim anchor >= 10 chars)
+    if "..." in nq or "…" in nq:
+        segments = sorted((s.strip() for s in re.split(r"\.{3,}|…+", nq) if s.strip()), key=len, reverse=True)
+        for seg in segments:
+            if len(seg) < 10:
+                continue
+            seg_snapped, _ = _snap_exact_or_jats(seg, np_text)
+            if seg_snapped:
+                return seg_snapped, "snapped_ellipsis_anchor"
+
+    # Tier 5: intra-paragraph sentence anchor snapping with strict numeric-token preservation
+    cq = canon_punct(nq)
+    raw_tokens = set(re.findall(r"[a-z0-9\u4e00-\u9fff]{3,}", cq.casefold()))
+    non_stop = raw_tokens - {"the", "and", "for", "with", "that", "this", "from", "were", "was", "are"}
+    q_tokens = non_stop if len(non_stop) >= 3 else raw_tokens
+    q_nums = re.findall(r"\d+(?:\.\d+)?", cq)
+    if len(q_tokens) >= 3:
+        sentences = [s.strip() for s in re.split(r"(?<=[.!?。！？;；])\s+", np_text) if s.strip()]
+        if not sentences:
+            sentences = [np_text]
+        best = None
+        for sent in sentences:
+            if sent not in np_text:
+                continue
+            cs = canon_punct(sent).casefold()
+            cs_compact = re.sub(r"[\s\-]+", "", cs)
+            if q_nums:
+                s_nums = set(re.findall(r"\d+(?:\.\d+)?", cs))
+                if not all(num in s_nums for num in q_nums):
+                    continue
+            matched = sum(1 for tok in q_tokens if tok in cs or tok in cs_compact)
+            ratio = matched / len(q_tokens)
+            if matched >= 3 and ratio >= 0.65:
+                score = (round(ratio, 4), matched, -len(sent))
+                if best is None or score > best[0]:
+                    best = (score, sent)
+        if best is not None:
+            return best[1], "snapped_sentence_anchor"
 
     return None, "not_found"
 
@@ -267,15 +319,32 @@ def prepare_fragment(
                     ev["page"] = matched_para["page"]
             else:
                 hits = find_quote_anywhere(quote, by_source_paras.get(sid, []))
-                if len(hits) == 1 and auto_relocate:
-                    new_pid, new_quote, _, new_para = hits[0]
-                    relocated_paragraphs.append(
-                        {
-                            "owner": f"{owner_label}.evidence[{pos}]",
-                            "from_paragraph_id": pid,
-                            "to_paragraph_id": new_pid,
-                        }
+                if hits and auto_relocate:
+                    mode_rank = {
+                        "exact": 0,
+                        "snapped_unicode_or_case": 1,
+                        "snapped_jats_spacing": 2,
+                        "snapped_ellipsis_anchor": 3,
+                        "snapped_sentence_anchor": 4,
+                    }
+                    pid_prefix = str(pid).split("-")[0] if pid else ""
+                    hits.sort(
+                        key=lambda h: (
+                            mode_rank.get(h[2], 9),
+                            0 if (pid_prefix and str(h[0]).startswith(pid_prefix)) else 1,
+                            len(h[3].get("text", "")),
+                            h[0],
+                        )
                     )
+                    new_pid, new_quote, _, new_para = hits[0]
+                    reloc_entry = {
+                        "owner": f"{owner_label}.evidence[{pos}]",
+                        "from_paragraph_id": pid,
+                        "to_paragraph_id": new_pid,
+                    }
+                    if len(hits) > 1:
+                        reloc_entry["ambiguous_relocation"] = True
+                    relocated_paragraphs.append(reloc_entry)
                     ev["paragraph_id"] = new_pid
                     ev["quote"] = new_quote
                     if not ev.get("section") and new_para.get("section"):

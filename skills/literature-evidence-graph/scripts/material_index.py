@@ -228,11 +228,13 @@ def linearize_table_record(record):
     return normalize_space(" ; ".join(p for p in parts if p))
 
 
-def extract_paragraphs(data, default_source=None, doi_to_source=None):
+def extract_paragraphs(data, default_source=None, doi_to_source=None, derived_doi_to_source=None, derived_meta=None):
     records = []
     skipped = []
     doi_to_source = doi_to_source or {}
     source_to_doi = {source: doi for doi, source in doi_to_source.items()}
+    if derived_doi_to_source is None:
+        derived_doi_to_source = {}
 
     def resolve_local_source(value, inherited_source, json_path):
         local_source = inherited_source
@@ -265,6 +267,22 @@ def extract_paragraphs(data, default_source=None, doi_to_source=None):
                     )
                     return None, True
                 local_source = explicit_source
+            elif not doi_to_source:
+                if own_doi not in derived_doi_to_source:
+                    slug = re.sub(r"[^a-z0-9]+", "-", own_doi.split("/")[-1].lower())[:24].strip("-") or "paper"
+                    candidate_sid = f"doi-{len(derived_doi_to_source) + 1}-{slug}"
+                    existing_sids = set(derived_doi_to_source.values())
+                    while candidate_sid in existing_sids:
+                        candidate_sid += "-x"
+                    derived_doi_to_source[own_doi] = candidate_sid
+                local_source = derived_doi_to_source[own_doi]
+                if derived_meta is not None:
+                    box = top_level_metadata(value)
+                    cur_m = derived_meta.setdefault(local_source, {"source_id": local_source, "doi": record_doi(value) or own_doi})
+                    if box.get("title") and not cur_m.get("title"):
+                        cur_m["title"] = box["title"]
+                    if box.get("authors") and not cur_m.get("authors"):
+                        cur_m["authors"] = box["authors"]
             else:
                 skipped.append(
                     {"json_path": json_path, "reason": f"document DOI {own_doi} has no manifest source_id; parent source not inherited"}
@@ -958,6 +976,8 @@ def build_index(input_dir, explicit_materials, include_extra_formats=True):
     document_metadata = []
     seen_materials = set()
     indexed_source_formats = {}
+    derived_doi_to_source = {}
+    derived_meta = {}
 
     # 1. Process JSON materials first (highest priority, JATS-anchored)
     for path in json_paths:
@@ -979,12 +999,13 @@ def build_index(input_dir, explicit_materials, include_extra_formats=True):
             if not default_source and not doi and not manifest_records and path.name.lower() != "material.json":
                 if not (isinstance(data, dict) and any(k in data for k in ("documents", "papers"))):
                     default_source = path.stem
-            extracted, skipped = extract_paragraphs(data, default_source, by_doi)
+            extracted, skipped = extract_paragraphs(data, default_source, by_doi, derived_doi_to_source, derived_meta)
             has_unindexed_text = any("no explicit paragraph_id" in s.get("reason", "") for s in skipped)
-            if (not extracted or has_unindexed_text) and default_source and isinstance(data, dict) and not any(
+            fb_source = default_source or (derived_doi_to_source.get(doi) if doi else None)
+            if (not extracted or has_unindexed_text) and fb_source and isinstance(data, dict) and not any(
                 "doi" in s.get("reason", "").lower() for s in skipped
             ):
-                fallback = _fallback_extract_sections(data, default_source)
+                fallback = _fallback_extract_sections(data, fb_source)
                 if fallback:
                     existing_texts = {r["text"] for r in extracted}
                     existing_pids = {r["paragraph_id"] for r in extracted}
@@ -1026,6 +1047,7 @@ def build_index(input_dir, explicit_materials, include_extra_formats=True):
         m_doi = canonical_doi(record_doi(by_source.get(sid, {})))
         if m_doi:
             already_indexed_dois.add(m_doi)
+    already_indexed_dois.update(derived_doi_to_source.keys())
 
     # 2. Process JATS XML materials (supplementary if already covered by JSON; primary otherwise)
     for path in xml_paths:
@@ -1227,6 +1249,8 @@ def build_index(input_dir, explicit_materials, include_extra_formats=True):
                 metadata = candidate
                 break
         combined = dict(manifest_record)
+        if source_id in derived_meta:
+            combined.update(derived_meta[source_id])
         combined.update(metadata)
         doi = record_doi(combined)
         if not doi:

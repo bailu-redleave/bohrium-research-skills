@@ -21,7 +21,32 @@ DEFAULT_FIELDS = {
     "artifacts": {"type": "array"},
     "validation": {"type": "object"},
 }
-CONTRACT_METADATA = {"title", "description", "type", "required", "required_fields", "additionalProperties", "$schema"}
+CONTRACT_METADATA = {
+    "title",
+    "description",
+    "type",
+    "required",
+    "required_fields",
+    "additionalProperties",
+    "$schema",
+    "format",
+    "file",
+    "filename",
+    "path",
+    "output_file",
+    "result_file",
+    "output_path",
+    "version",
+    "schema_version",
+    "encoding",
+    "notes",
+    "instructions",
+    "deliverables",
+    "artifacts_required",
+    "example",
+    "examples",
+}
+SCHEMA_WRAPPERS = ("schema", "result_schema", "json_schema", "output_schema")
 
 
 def load_json(path):
@@ -67,11 +92,12 @@ def contract_fields(contract):
         return fields
     if not isinstance(contract, dict):
         raise ValueError("output_contract must be an object or field list")
-    if isinstance(contract.get("schema"), dict):
-        return contract_fields(contract["schema"])
+    for wrapper_key in SCHEMA_WRAPPERS:
+        if isinstance(contract.get(wrapper_key), dict):
+            return contract_fields(contract[wrapper_key])
     if isinstance(contract.get("properties"), dict):
         fields = {name: normalize_field_spec(spec) for name, spec in contract["properties"].items()}
-        for name in contract.get("required", []):
+        for name in (contract.get("required") or contract.get("required_fields") or []):
             fields.setdefault(name, {})
         return fields
     if isinstance(contract.get("fields"), list):
@@ -83,21 +109,30 @@ def contract_fields(contract):
         for name in (contract.get("required") or contract.get("required_fields") or []):
             fields.setdefault(name, {})
         return fields
+    req_list = contract.get("required") or contract.get("required_fields") or []
+    if req_list:
+        fields = {}
+        for name in req_list:
+            spec = contract.get(name)
+            fields[name] = normalize_field_spec(spec) if isinstance(spec, (dict, str)) else {}
+        for name, spec in contract.items():
+            if name not in CONTRACT_METADATA and isinstance(spec, dict) and name not in fields:
+                fields[name] = normalize_field_spec(spec)
+        return fields
     fields = {
         name: normalize_field_spec(spec)
         for name, spec in contract.items()
         if name not in CONTRACT_METADATA
     }
-    for name in (contract.get("required") or contract.get("required_fields") or []):
-        fields.setdefault(name, {})
     return fields
 
 
 def _contract_meta(contract):
     if not isinstance(contract, dict):
         return None, True
-    if isinstance(contract.get("schema"), dict):
-        return _contract_meta(contract["schema"])
+    for wrapper_key in SCHEMA_WRAPPERS:
+        if isinstance(contract.get(wrapper_key), dict):
+            return _contract_meta(contract[wrapper_key])
     req = contract.get("required") or contract.get("required_fields")
     addl = contract.get("additionalProperties", True)
     return (set(req) if isinstance(req, list) else None), (addl is not False)

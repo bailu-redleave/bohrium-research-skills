@@ -501,7 +501,16 @@ def main():
             run_cmd([str(ENGINE), "verify", "--case", str(DEMO_DIR / "case.json"), "--index", str(output / "material-index.json"), "--output", str(output)])
         )
         assert ver_out["valid"] is True
-        print("Synthetic 3-paper v4.0 6-type 2-command demo completed successfully!")
+        for extra_file in (
+            "knowledge-graph.html",
+            "knowledge-graph-nodes.csv",
+            "knowledge-graph-edges.csv",
+            "knowledge-graph-report.md",
+        ):
+            fp = output / extra_file
+            assert fp.is_file() and fp.stat().st_size > 0, f"Missing v5 artifact: {extra_file}"
+        assert "quality_metrics" in build_out
+        print("Synthetic 3-paper v5.0 6-type 2-command demo completed successfully!")
     finally:
         if temp is not None:
             temp.cleanup()
