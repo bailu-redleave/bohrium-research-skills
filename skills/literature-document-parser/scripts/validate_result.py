@@ -18,9 +18,17 @@ import math
 import os
 import sys
 sys.dont_write_bytecode = True
+import unicodedata
 
 from pathlib import Path
 from typing import Any
+
+QUOTE_TRANSLATION = str.maketrans({
+    "\ufb00": "ff", "\ufb01": "fi", "\ufb02": "fl", "\ufb03": "ffi", "\ufb04": "ffl",
+    "\ufb05": "st", "\ufb06": "st",
+    "\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"',
+    "\u2013": "-", "\u2014": "-", "\u2212": "-",
+})
 
 PATH_KEYS = {
     "path", "file", "file_path", "artifact_path", "document_path",
@@ -215,6 +223,38 @@ def cmd_init(args: argparse.Namespace) -> int:
     return 0
 
 
+def _norm_quote(text: str) -> str:
+    val = text.replace("\u00ad", "")
+    val = unicodedata.normalize("NFC", val).translate(QUOTE_TRANSLATION)
+    return " ".join(val.split()).lower()
+
+
+def _is_cjk_char(ch: str) -> bool:
+    return bool(ch) and ("\u3400" <= ch <= "\u9fff" or "\uf900" <= ch <= "\ufaff" or "\u3000" <= ch <= "\u303f" or "\uff00" <= ch <= "\uffef")
+
+
+def _join_block_lines_for_grounding(lines: list[Any]) -> str:
+    raw_out = ""
+    rich_out = ""
+    for ln in lines:
+        if not isinstance(ln, dict):
+            continue
+        t = _norm_quote(str(ln.get("text") or ""))
+        rt = _norm_quote(str(ln.get("rich_text") or ""))
+        if t:
+            if not raw_out:
+                raw_out = t
+            elif raw_out.endswith("-") and not raw_out.endswith("--") and t[:1].isalpha():
+                raw_out = raw_out[:-1] + t
+            elif _is_cjk_char(raw_out[-1]) and _is_cjk_char(t[0]):
+                raw_out += t
+            else:
+                raw_out += " " + t
+        if rt and rt != t:
+            rich_out = (rich_out + " " + rt).strip()
+    return f"{raw_out}\n{rich_out}".strip()
+
+
 def _load_document_index(doc_paths: list[Path]) -> dict[str, Any]:
     valid_pages: set[int] = set()
     valid_blocks: set[str] = set()
@@ -223,6 +263,7 @@ def _load_document_index(doc_paths: list[Path]) -> dict[str, Any]:
     valid_formulas: set[str] = set()
     doc_hashes: dict[str, str] = {}
     pages_by_doc: dict[str, set[int]] = {}
+    page_text_blobs: dict[str, dict[int, str]] = {"__all__": {}}
 
     for dp in doc_paths:
         doc = read_strict_json(dp)
@@ -242,39 +283,68 @@ def _load_document_index(doc_paths: list[Path]) -> dict[str, Any]:
         for tid in doc.get("tables") or []:
             if isinstance(tid, str):
                 valid_tables.add(tid)
+
+        per_page_parts: dict[int, list[str]] = {}
         for p in doc["pages"]:
+            pno = int(p["page"])
+            parts = per_page_parts.setdefault(pno, [])
             for blk_list_key in ("blocks", "original_text_blocks_preserved"):
                 for blk in p.get(blk_list_key) or []:
                     if isinstance(blk, dict) and isinstance(blk.get("id"), str):
                         valid_blocks.add(blk["id"])
-                        for ln in blk.get("lines") or []:
+                        lines = blk.get("lines") or []
+                        if lines:
+                            parts.append(_join_block_lines_for_grounding(lines))
+                        elif blk.get("text"):
+                            parts.append(_norm_quote(str(blk["text"])))
+                        for ln in lines:
                             if isinstance(ln, dict) and isinstance(ln.get("id"), str):
                                 valid_lines.add(ln["id"])
-        # Also read sibling tables.json if present for logical table IDs
+        # Also read sibling tables.json if present for logical table IDs & table cell text grounding
         sib_tables = dp.parent / "tables.json"
         if sib_tables.exists():
             try:
                 tlist = read_strict_json(sib_tables)
                 if isinstance(tlist, list):
                     for t in tlist:
-                        if isinstance(t, dict) and isinstance(t.get("id"), str):
-                            valid_tables.add(t["id"])
+                        if isinstance(t, dict):
+                            if isinstance(t.get("id"), str):
+                                valid_tables.add(t["id"])
+                            tp = t.get("page")
+                            if type(tp) is int:
+                                t_parts = per_page_parts.setdefault(tp, [])
+                                for row in t.get("rows") or []:
+                                    if isinstance(row, list):
+                                        t_parts.append(_norm_quote(" ".join(str(c) for c in row if c is not None)))
             except Exception:
                 pass
         for lt in doc.get("logical_tables") or []:
             if isinstance(lt, dict) and isinstance(lt.get("logical_id"), str):
                 valid_tables.add(lt["logical_id"])
-        # Also read sibling formulas.json if present for formula_id verification
+        # Also read sibling formulas.json if present for formula_id verification & formula grounding
         sib_formulas = dp.parent / "formulas.json"
         if sib_formulas.exists():
             try:
                 flist = read_strict_json(sib_formulas)
                 if isinstance(flist, list):
                     for f in flist:
-                        if isinstance(f, dict) and isinstance(f.get("id"), str):
-                            valid_formulas.add(f["id"])
+                        if isinstance(f, dict):
+                            if isinstance(f.get("id"), str):
+                                valid_formulas.add(f["id"])
+                            fp = f.get("page")
+                            if type(fp) is int:
+                                f_parts = per_page_parts.setdefault(fp, [])
+                                f_parts.append(_norm_quote(" ".join(str(f.get(k) or "") for k in ("text", "rich_text", "latex_candidate"))))
             except Exception:
                 pass
+
+        doc_blobs = {pno: "\n".join(x for x in pts if x) for pno, pts in per_page_parts.items()}
+        page_text_blobs[fname] = doc_blobs
+        if isinstance(sha, str):
+            page_text_blobs[sha] = doc_blobs
+        for pno, blob in doc_blobs.items():
+            prev = page_text_blobs["__all__"].get(pno, "")
+            page_text_blobs["__all__"][pno] = (prev + "\n" + blob).strip() if prev else blob
 
     return {
         "valid_pages": valid_pages,
@@ -284,6 +354,7 @@ def _load_document_index(doc_paths: list[Path]) -> dict[str, Any]:
         "valid_formulas": valid_formulas,
         "doc_hashes": doc_hashes,
         "pages_by_doc": pages_by_doc,
+        "page_text_blobs": page_text_blobs,
     }
 
 
@@ -296,17 +367,43 @@ def walk_check(
     checked_paths: list[str],
     checked_pages: list[int],
     checked_anchors: list[str],
+    checked_quotes: list[str] | None = None,
+    unverified_quotes: list[dict[str, Any]] | None = None,
     prefix: str = "$",
 ) -> None:
+    if checked_quotes is None:
+        checked_quotes = []
+    if unverified_quotes is None:
+        unverified_quotes = []
     if isinstance(value, dict):
-        # If this dict specifies a source pdf or sha256, scope page checks to that specific document!
+        # If this dict specifies a source pdf or sha256, scope page and quote checks to that specific document!
         scoped_pages = index["valid_pages"] if index else None
+        scoped_blobs = index["page_text_blobs"]["__all__"] if index else None
         if index:
             for sk in ("sha256", "source_sha256", "pdf", "file_name", "source_file"):
                 sv = value.get(sk)
                 if isinstance(sv, str) and sv in index["pages_by_doc"]:
                     scoped_pages = index["pages_by_doc"][sv]
+                    scoped_blobs = index["page_text_blobs"].get(sv, scoped_blobs)
                     break
+
+        # Automatic quote-to-page grounding audit when dict pairs 'quote' with an integer page
+        if index and scoped_blobs and isinstance(value.get("quote"), str):
+            raw_q = value["quote"].strip()
+            cited_page = next((value[pk] for pk in ("pdf_page", "page", "page_number") if type(value.get(pk)) is int), None)
+            if cited_page is not None and len(raw_q) >= 6 and not (raw_q.startswith("<") and raw_q.endswith(">")):
+                nq = _norm_quote(raw_q)
+                if nq:
+                    checked_quotes.append(raw_q)
+                    page_blob = scoped_blobs.get(cited_page, "")
+                    if nq not in page_blob:
+                        other_pages = sorted(p for p, b in scoped_blobs.items() if p != cited_page and nq in b)
+                        if other_pages:
+                            msg = f"{prefix}.quote: quote not found on cited page {cited_page}; matched on page(s) {other_pages} — check page number!"
+                        else:
+                            msg = f"{prefix}.quote: quote not matched on page {cited_page} in extracted text — verify verbatim wording against rendered page."
+                        warnings.append(msg)
+                        unverified_quotes.append({"location": f"{prefix}.quote", "cited_page": cited_page, "matched_pages": other_pages})
 
         for k, v in value.items():
             loc = f"{prefix}.{k}"
@@ -382,10 +479,10 @@ def walk_check(
                         if item.strip() not in index["valid_formulas"]:
                             warnings.append(f"{loc}[{idx_a}]: cited formula_id '{item}' was not found in parsed formulas.json")
             else:
-                walk_check(v, output_dir, index, errors, warnings, checked_paths, checked_pages, checked_anchors, loc)
+                walk_check(v, output_dir, index, errors, warnings, checked_paths, checked_pages, checked_anchors, checked_quotes, unverified_quotes, loc)
     elif isinstance(value, list):
         for idx, item in enumerate(value):
-            walk_check(item, output_dir, index, errors, warnings, checked_paths, checked_pages, checked_anchors, f"{prefix}[{idx}]")
+            walk_check(item, output_dir, index, errors, warnings, checked_paths, checked_pages, checked_anchors, checked_quotes, unverified_quotes, f"{prefix}[{idx}]")
 
 
 def cmd_check(args: argparse.Namespace) -> int:
@@ -474,7 +571,12 @@ def cmd_check(args: argparse.Namespace) -> int:
     checked_paths: list[str] = []
     checked_pages: list[int] = []
     checked_anchors: list[str] = []
-    walk_check(result, output_dir, index, errors, warnings, checked_paths, checked_pages, checked_anchors)
+    checked_quotes: list[str] = []
+    unverified_quotes: list[dict[str, Any]] = []
+    walk_check(
+        result, output_dir, index, errors, warnings,
+        checked_paths, checked_pages, checked_anchors, checked_quotes, unverified_quotes,
+    )
 
     if not checked_pages and index is not None:
         warnings.append("No integer pdf_page/page fields found in result.json; verify evidence page anchors manually.")
@@ -490,6 +592,8 @@ def cmd_check(args: argparse.Namespace) -> int:
         "checked_artifact_count": len(checked_paths),
         "checked_page_count": len(checked_pages),
         "checked_anchor_count": len(checked_anchors),
+        "checked_quote_count": len(checked_quotes),
+        "unverified_quote_count": len(unverified_quotes),
         "errors": errors,
         "warnings": warnings,
     }

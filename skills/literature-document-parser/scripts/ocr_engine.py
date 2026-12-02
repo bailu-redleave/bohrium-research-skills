@@ -112,8 +112,33 @@ def tesseract_languages(executable: str) -> list[str]:
     return [line.strip() for line in result.stdout.splitlines()[1:] if line.strip() and not line.startswith("List of")]
 
 
-def resolve_ocr_language(requested: str, available: Sequence[str], pages: Sequence[dict[str, Any]], metadata: dict[str, Any] | None = None) -> tuple[str, list[str]]:
-    """Resolve '--ocr-lang auto' against installed Tesseract languages and document script hints."""
+def detect_script_osd(tesseract: str, image_path: Path) -> str | None:
+    """Use Tesseract OSD (--psm 0) on a rendered scan image to detect dominant script (e.g. Han vs Latin)."""
+    try:
+        res = subprocess.run(
+            [tesseract, str(image_path), "stdout", "--psm", "0"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    output = (res.stdout or "") + "\n" + (res.stderr or "")
+    m = re.search(r"Script:\s*([A-Za-z_]+)", output)
+    return m.group(1) if m else None
+
+
+def resolve_ocr_language(
+    requested: str,
+    available: Sequence[str],
+    pages: Sequence[dict[str, Any]],
+    metadata: dict[str, Any] | None = None,
+    osd_script: str | None = None,
+) -> tuple[str, list[str]]:
+    """Resolve '--ocr-lang auto' against installed Tesseract languages, document text, and OSD script."""
     if requested != "auto":
         req_parts = [p for p in requested.split("+") if p]
         missing = [p for p in req_parts if available and p not in available]
@@ -122,7 +147,7 @@ def resolve_ocr_language(requested: str, available: Sequence[str], pages: Sequen
     if not available:
         return "eng", []
 
-    # Check if document already exhibits CJK in other pages or PDF metadata
+    # Check if document already exhibits CJK in other pages, PDF metadata, or OSD script probe
     sample_text = " ".join(
         str(v) for v in (metadata or {}).values() if isinstance(v, str)
     )
@@ -132,7 +157,9 @@ def resolve_ocr_language(requested: str, available: Sequence[str], pages: Sequen
                 sample_text += " " + blk.get("text", "")[:200]
                 if len(sample_text) > 2000:
                     break
-    has_cjk = is_cjk(sample_text)
+    has_cjk = is_cjk(sample_text) or (
+        osd_script is not None and osd_script.lower() in ("han", "hans", "hant", "chinese", "japanese", "korean")
+    )
     if has_cjk and "chi_sim" in available and "eng" in available:
         return "chi_sim+eng", []
     if has_cjk and "chi_sim" in available:
@@ -446,7 +473,18 @@ def apply_ocr(
         }]
 
     available_languages = tesseract_languages(tesseract)
-    resolved_lang, missing = resolve_ocr_language(language, available_languages, pages, metadata)
+    osd_script: str | None = None
+    if language == "auto" and "chi_sim" in available_languages and candidates:
+        total_native = sum(int(p.get("character_count") or 0) for p in pages)
+        if total_native < 50:
+            try:
+                probe_dir = temporary_root / "ocr_pages" / "_osd_probe"
+                probe_dir.mkdir(parents=True, exist_ok=True)
+                probe_img = render_page(pdf_path, int(candidates[0]), min(200, dpi), probe_dir, fitz)
+                osd_script = detect_script_osd(tesseract, probe_img)
+            except Exception:
+                osd_script = None
+    resolved_lang, missing = resolve_ocr_language(language, available_languages, pages, metadata, osd_script=osd_script)
     if missing:
         for page in pages:
             if page["page"] in candidate_set:

@@ -517,10 +517,17 @@ def order_page_blocks(
     if not gutters:
         ordered = reading_order_xy_cut(eligible, page_width)
     else:
-        # Identify true spanning blocks (any block whose bbox genuinely crosses a detected column gutter)
+        # Identify true spanning blocks:
+        # - Titles, abstracts, captions, images, and front-matter span when crossing a gutter by > 6pt
+        # - Body/formula blocks must extend >= 24pt into BOTH sides so a 10-20pt overhanging Col-1 equation
+        #   never chops Col-2 in half.
+        body_span_margin = min(24.0, page_width * 0.045)
+
         def crosses_gutter(block: dict[str, Any]) -> bool:
             x0, _, x1, _ = [float(v) for v in block["bbox"]]
-            return any(x0 < g - 6.0 and x1 > g + 6.0 for g in gutters)
+            if block.get("type") == "image" or block.get("role") in ("title", "authors", "affiliation", "abstract", "keywords", "caption"):
+                return any(x0 < g - 6.0 and x1 > g + 6.0 for g in gutters)
+            return any((g - x0) >= body_span_margin and (x1 - g) >= body_span_margin for g in gutters)
 
         spanning = sorted(
             [b for b in eligible if crosses_gutter(b)],

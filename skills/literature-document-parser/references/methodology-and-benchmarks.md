@@ -1,6 +1,6 @@
 # 核心解析方法、技术边界与对照基准说明
 
-本文档说明 `literature-document-parser` v2.1.0 相对基础 PDF 文本提取（如直接调用 `PyMuPDF get_text()` 或朴素 XY-cut）的五项实质性方法改进，以及适用边界与可复现自测方法。
+本文档说明 `literature-document-parser` v2.2.0 相对基础 PDF 文本提取（如直接调用 `PyMuPDF get_text()` 或朴素 XY-cut）及历史版本的实质性方法改进，以及适用边界与可复现自测方法。
 
 ## 1. 五项核心方法改进
 
@@ -42,6 +42,19 @@
 - 无 PyMuPDF 时自动回退到 Poppler `pdftotext -bbox-layout`，此时缺失字号、基线、嵌入图与矢量规则（`qc_report.json["backend_capabilities"]` 会如实反映）。
 - 极复杂的无横线多嵌套不规则表格、复杂多行矩阵/积分上下限、手写公式与加密无密码 PDF 仍需 `render_inspect.py` 视觉确认或诚实标记 `partial` / `unreadable`。
 
-## 3. 可复现同输入对照基准
+## 3. 可复现 5 维同输入对照基准（本地合成测试集）
 
-运行 `python3 tests/benchmark_compare.py` 可在本地动态合成的多版式学术 PDF 集上复现定量对比（基础 `PyMuPDF get_text()` vs `literature-document-parser v2.0.0`），检验阅读顺序逆序率、三线表及续表提取率、上下标保真率、公式误报率与水印/页眉污染率。
+运行 `python3 tests/benchmark_compare.py` 可在本地动态合成的 5 类科研版式样例集（非正式比赛案例）上复现定量对比，亦可运行 `python3 examples/generate_samples.py --output-dir /tmp/samples` 一键生成可复用样例 PDF。以下为 `v2.2.0` 实测对照记录（Python 3.14 + PyMuPDF 1.28.2）：
+
+| 维度与指标 | Raw `PyMuPDF get_text()` | 历史基线 `#126354` | **`v2.2.0`** |
+|---|---:|---:|---:|
+| CLI 纯 JSON 标准输出 | True | False（stdout 提示污染） | **True** |
+| 1. 交错流双栏 + 越界公式阅读顺序准确率 | 85.71% | 85.71% | **100.00%** |
+| 1. 旋转水印/页眉隔离 & 页眉横线防假表 | False / True | False / False | **True / True** |
+| 2. Booktabs 三线表 & 多层合并表头（`colspan="2"`） | 0 / False | 0 / False | **2 / True** |
+| 2. 底纹表格 + 单元格紧邻换行合并 & 跨页续表合并 | False / False | False / False | **True / True** |
+| 2. 表格单元格关键值召回率 | 0.0% | 0.0% | **100.0%** |
+| 3. 跨栏/跨页合段 `structured_paper.json` & 参考文献切分 | False / 0 | False / 0 | **True / 2** |
+| 4. 上下标保真率（6 处）& 堆叠分式重建 | 0.0% / False | 0.0% / False | **100.0% / True** |
+| 4. 句末年份 `(2023)` 公式误报 & 混排字距保真 | — / True | True / True | **False / True** |
+| 5. 中文扫描 OSD 脚本探测 & 自动 `quote→page` 落盘核验 | False / False | False / False | **True / True** |

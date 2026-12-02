@@ -69,6 +69,14 @@ def extract_page_rules(page: Any, fitz: Any, rotation_matrix: Any) -> list[dict[
                     rules.append({"orientation": "horizontal", "bbox": rect, "width": round(rw, 3), "y": round((rect[1] + rect[3]) / 2.0, 3)})
                 elif rh >= 6.0 and rw <= 4.0:
                     rules.append({"orientation": "vertical", "bbox": rect, "height": round(rh, 3), "x": round((rect[0] + rect[2]) / 2.0, 3)})
+                elif rw >= 120.0 and 8.0 <= rh <= 38.0:
+                    # Shaded table header or alternating zebra-row band (non-white fill, common in Nature/Science/Elsevier)
+                    fill = d.get("fill")
+                    if fill and any(float(c) < 0.98 for c in fill):
+                        top_edge = bbox_round([rect[0], rect[1], rect[2], rect[1] + 0.5])
+                        bot_edge = bbox_round([rect[0], rect[3] - 0.5, rect[2], rect[3]])
+                        rules.append({"orientation": "horizontal", "bbox": top_edge, "width": round(rw, 3), "y": round(rect[1], 3), "from_shading": True})
+                        rules.append({"orientation": "horizontal", "bbox": bot_edge, "width": round(rw, 3), "y": round(rect[3], 3), "from_shading": True})
     return _deduplicate_rules(rules)
 
 
@@ -536,6 +544,35 @@ def extract_booktabs_tables(
 
         header_chunks = [_cluster_row_tokens(r) for r in header_rows]
         body_chunks = [_cluster_row_tokens(r) for r in body_rows]
+
+        # Merge wrapped single-column continuation sub-rows inside body rows (e.g., long wrapped model/method name
+        # on 2 tight lines where all other columns are empty), without touching rowspan rows where col 0 is empty.
+        if len(body_chunks) >= 2:
+            row_ys = [statistics.median(box_center(c["bbox"])[1] for c in rc) for rc in body_chunks if rc]
+            row_gaps = [row_ys[k + 1] - row_ys[k] for k in range(len(row_ys) - 1) if row_ys[k + 1] > row_ys[k]]
+            med_gap = statistics.median(row_gaps) if row_gaps else 16.0
+            merged_body: list[list[dict[str, Any]]] = [body_chunks[0]]
+            for rc in body_chunks[1:]:
+                prev_rc = merged_body[-1]
+                if len(rc) == 1 and len(prev_rc) >= 2:
+                    cur_y0 = float(rc[0]["bbox"][1])
+                    prev_y1 = max(float(c["bbox"][3]) for c in prev_rc)
+                    if cur_y0 - prev_y1 <= max(5.5, med_gap * 0.40):
+                        cx0, cx1 = float(rc[0]["bbox"][0]), float(rc[0]["bbox"][2])
+                        aligned = [
+                            c for c in prev_rc
+                            if min(cx1, float(c["bbox"][2])) - max(cx0, float(c["bbox"][0])) > 0
+                            or abs(cx0 - float(c["bbox"][0])) <= 12.0
+                        ]
+                        if aligned:
+                            target_c = min(aligned, key=lambda c: abs(cx0 - float(c["bbox"][0])))
+                            target_c["text"] = f"{target_c['text']} {rc[0]['text']}".strip()
+                            target_c["raw_text"] = f"{target_c['raw_text']} {rc[0]['raw_text']}".strip()
+                            target_c["bbox"] = bbox_union([target_c["bbox"], rc[0]["bbox"]])
+                            target_c["line_ids"] = list(dict.fromkeys(target_c["line_ids"] + rc[0]["line_ids"]))
+                            continue
+                merged_body.append(rc)
+            body_chunks = merged_body
 
         # Infer columns primarily from body rows (immune to multi-column spanning headers!)
         col_slots = _infer_column_intervals(body_chunks, x_left, x_right)
