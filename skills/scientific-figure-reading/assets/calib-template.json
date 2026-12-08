@@ -1,0 +1,28 @@
+{
+  "_comment": "Template for `figure_engine.py digitize` (synthetic template, NOT an official test case). Set mode to 'xy_axes' or 'scalebar'.",
+  "mode": "xy_axes",
+  "figure_id": "fig1_example",
+  "pixel_uncertainty_px": 0.75,
+  "x_axis": {
+    "scale": "linear",
+    "unit": "s",
+    "anchors": [
+      {"px": 100.0, "value": 0.0},
+      {"px": 300.0, "value": 10.0},
+      {"px": 500.0, "value": 20.0}
+    ]
+  },
+  "y_axis": {
+    "scale": "log10",
+    "unit": "mA cm-2",
+    "anchors": [
+      {"px": 400.0, "value": 0.01},
+      {"px": 300.0, "value": 0.1},
+      {"px": 200.0, "value": 1.0},
+      {"px": 100.0, "value": 10.0}
+    ]
+  },
+  "points": [
+    {"series": "catalyst_A", "label": "t=10s", "x_px": 300.0, "y_px": 250.0, "err_top_px": 240.0, "err_bot_px": 260.0}
+  ]
+}
