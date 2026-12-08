@@ -1,0 +1,5 @@
+{
+  "_comment": "Synthetic presentation spec template (NOT an official test case).",
+  "audience_types": ["group_meeting", "thesis_defense", "grant_review", "conference_talk", "cross_disciplinary"],
+  "recommended_arc": ["Title", "Problem & Gap", "Core Idea", "Method", "Main Result 1", "Main Result 2", "Limitations & Boundaries", "Takeaway & Outlook", "Backup Q&A"]
+}
