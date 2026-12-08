@@ -1,6 +1,6 @@
 # 科研文献研撰 Skills
 
-八个可独立使用的 Agent Skill，覆盖科研写作、PDF 阅读、文献翻译与证据管理。每个目录的 `SKILL.md` 说明适用任务、执行流程、依赖和交付约定。
+可独立使用的 Agent Skills 集合，覆盖科研写作、PDF 阅读、文献翻译、证据管理以及科研图表解析、数据绘图、学术汇报 PPT、多步数据分析与公式验算。每个目录的 `SKILL.md` 说明适用任务、执行流程、依赖和交付约定。
 
 | 赛题 | Skill | 用途 |
 |---|---|---|
@@ -12,6 +12,16 @@
 | 阅读03 文献翻译 | [traceable-literature-translation](skills/traceable-literature-translation/SKILL.md) | 按原文单元对齐的双语翻译与保真审计 |
 | 阅读14 Nanopublication | [nanopublication-evidence](skills/nanopublication-evidence/SKILL.md) | 科研原子断言与可回查的引文和来源 |
 | 阅读15 文献知识图谱构建 | [literature-evidence-graph](skills/literature-evidence-graph/SKILL.md) | 跨论文的实体、关系、段落证据和可复查查询 |
+
+### 跨赛道新增 Skills（2026-12）
+
+| 赛题 | Skill | 用途 |
+|---|---|---|
+| 阅读02 科研图表解析（`challenge-f35e4ca5`） | [scientific-figure-reading](skills/scientific-figure-reading/SKILL.md) | 科研图表/源表解析、`organizer_supplied_scope` 完备性守卫与 OLS 坐标标定 |
+| 科研数据绘图与改图（`challenge-1bd90d8a`） | [scientific-data-figure-studio](skills/scientific-data-figure-studio/SKILL.md) | 可编辑矢量图生成（`svg.fonttype='none'`）、SVG 原地 XML 改图与双向数值溯源 |
+| 循证学术汇报 PPT（`challenge-20870c35`） | [academic-presentation-architect](skills/academic-presentation-architect/SKILL.md) | OOXML 母版检查、结论式标题、讲稿防复读（Jaccard 门禁）与 Q&A 备答 |
+| 多步科研数据分析（`agent-6aefb2fd`） | [multistep-scientific-data-analysis](skills/multistep-scientific-data-analysis/SKILL.md) | 只读 SQLite 摄入、非静默清洗账本、Holm-Bonferroni 统计与 `{{metric}}` 单源回填 |
+| 论文公式解析与验算（`challenge-7c37626c`） | [paper-equation-checker](skills/paper-equation-checker/SKILL.md) | JATS MathML 转换、安全 AST 数值验算、SI 量纲校验与缺公式诚实降级 |
 
 ## 使用与复核
 
