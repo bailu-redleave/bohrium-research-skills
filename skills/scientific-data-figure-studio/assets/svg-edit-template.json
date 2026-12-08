@@ -1,0 +1,8 @@
+{
+  "_comment": "Synthetic SVG edit operations template (NOT an official test case) for `chart_engine.py edit-svg`.",
+  "edits": [
+    {"action": "replace_text", "id": "fig-title", "old": "Draft Title", "new": "Normalized Activity of BRCA1 Variants", "reason": "Fix draft title and gene symbol"},
+    {"action": "set_attr", "id": "p_a_s0_r0", "attr": "fill", "value": "#0072B2", "reason": "Switch to Okabe-Ito colorblind-safe blue"},
+    {"action": "add_text", "new_id": "sig_note", "x": 180, "y": 55, "font_size": 10, "text": "* p < 0.05 (n = 6)", "reason": "Add significance and sample size label"}
+  ]
+}
