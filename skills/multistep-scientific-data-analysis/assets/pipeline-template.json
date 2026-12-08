@@ -1,0 +1,15 @@
+{
+  "_comment": "Synthetic pipeline spec template (NOT an official test case).",
+  "case_id": "DEMO-DA",
+  "primary_source": {"type": "file", "file": "samples.csv"},
+  "cleaning_steps": [
+    {"op": "drop_exact_duplicates", "note": "Remove verbatim duplicate rows"},
+    {"op": "flag_outliers_iqr", "columns": ["strength_mpa"], "k": 1.5, "note": "Flag outliers without deletion"}
+  ],
+  "analyses": [
+    {"id": "DESC", "type": "describe", "columns": ["strength_mpa", "ratio"]},
+    {"id": "CMP", "type": "group_compare", "group_col": "batch", "value_col": "strength_mpa"},
+    {"id": "CORR", "type": "correlation", "x_col": "ratio", "y_col": "strength_mpa"},
+    {"id": "OLS", "type": "ols_regression", "y_col": "strength_mpa", "x_cols": ["ratio"]}
+  ]
+}
