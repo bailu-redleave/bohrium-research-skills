@@ -1,0 +1,10 @@
+{
+  "_comment": "Synthetic verification template (NOT an official test case) for `equation_engine.py verify`.",
+  "numeric_checks": [
+    {"check_id": "N1", "formula_id": "eq1", "expr": "0.5 * m * v^2", "variables": {"m": 2.0, "v": 3.0}, "reported_value": 9.0, "rel_tol": 0.01},
+    {"check_id": "N2_missing", "formula_id": "eq1", "expr": "0.5 * m * v^2", "variables": {"m": 2.0, "v": null}, "reported_value": 9.0}
+  ],
+  "dimension_checks": [
+    {"check_id": "D1", "formula_id": "eq1", "lhs_unit": "J", "rhs_unit": "kg*m^2/s^2"}
+  ]
+}
