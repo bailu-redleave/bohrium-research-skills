@@ -1,0 +1,69 @@
+{
+  "case_id": "SYNTHETIC_VAULT_DEMO_001",
+  "status": "answered",
+  "executive_summary": "Extracted 2 anchored annotations from synthetic reading notes, synthesized 2 structured knowledge notes with 1 justified method-finding link, and built multi-axis vault-index.json + search_vault.py.",
+  "annotations": [
+    {
+      "annotation_id": "A01",
+      "source_id": "paper_notes_v2.md",
+      "version_tag": "v2",
+      "page": 3,
+      "location": "Methods (p.3)",
+      "annot_type": "highlight",
+      "color_or_tag": "yellow_method",
+      "quote": "Using dual-stage annealing at 450 C eliminated pinhole defects across 98% of wafer area.",
+      "comment": "Key fabrication parameter reusable for thin-film runs."
+    },
+    {
+      "annotation_id": "A02",
+      "source_id": "paper_notes_v2.md",
+      "version_tag": "v2",
+      "page": 5,
+      "location": "Limitations (p.5)",
+      "annot_type": "margin_note",
+      "color_or_tag": "red_doubt",
+      "quote": "Throughput dropped 40% when wafer diameter exceeded 150 mm.",
+      "comment": "Verify scale-up bottleneck before adopting for 200 mm wafers."
+    }
+  ],
+  "structured_notes": [
+    {
+      "note_id": "N01",
+      "category": "method",
+      "topic": "thin-film annealing",
+      "tags": ["annealing", "defect-control"],
+      "entities": ["450 C", "wafer"],
+      "year": 2024,
+      "statement": "Dual-stage annealing at 450 C suppresses pinhole defects over 98% of wafer area.",
+      "linked_annotation_ids": ["A01"],
+      "source_id": "paper_notes_v2.md",
+      "location": "Methods (p.3)",
+      "quote": "Using dual-stage annealing at 450 C eliminated pinhole defects across 98% of wafer area."
+    },
+    {
+      "note_id": "N02",
+      "category": "limitation",
+      "topic": "wafer scale-up",
+      "tags": ["throughput", "scale-up"],
+      "entities": ["150 mm", "wafer"],
+      "year": 2024,
+      "statement": "Process throughput drops 40% above 150 mm wafer diameter, posing a scale-up constraint.",
+      "linked_annotation_ids": ["A02"],
+      "source_id": "paper_notes_v2.md",
+      "location": "Limitations (p.5)",
+      "quote": "Throughput dropped 40% when wafer diameter exceeded 150 mm."
+    }
+  ],
+  "knowledge_links": [
+    {
+      "from_id": "N01",
+      "to_id": "N02",
+      "relation": "constrained_by",
+      "justification": "Both notes originate from paper_notes_v2.md: dual-stage annealing achieves 98% defect-free area (N01) but suffers a 40% throughput penalty above 150 mm wafers (N02)."
+    }
+  ],
+  "version_relationships": [],
+  "exceptions": [],
+  "uncertainties": {"unreadable_files": [], "low_confidence_ocr": [], "human_confirmation_needed": []},
+  "change_log": [{"step": "build", "detail": "Built anchored annotation vault, structured notes, justified links & search_vault.py."}]
+}

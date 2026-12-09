@@ -1,0 +1,20 @@
+{
+  "case_id": "SYNTHETIC_VAULT_DEMO_001",
+  "title": "Synthetic Reading Annotation Vault Demo (Illustrative Only)",
+  "output_contract": {
+    "type": "object",
+    "required": ["case_id", "status", "summary", "annotations", "structured_notes", "knowledge_links", "sources", "uncertainties", "artifacts"],
+    "properties": {
+      "case_id": {"type": "string"},
+      "status": {"type": "string", "enum": ["answered", "partial", "insufficient_evidence", "input_error"]},
+      "summary": {"type": "string"},
+      "annotations": {"type": "array"},
+      "structured_notes": {"type": "array"},
+      "knowledge_links": {"type": "array"},
+      "sources": {"type": "array"},
+      "uncertainties": {"type": "object"},
+      "artifacts": {"type": "array"}
+    },
+    "additionalProperties": false
+  }
+}
