@@ -1,0 +1,21 @@
+{
+  "case_id": "SYNTHETIC_CURATOR_DEMO_001",
+  "title": "Synthetic Literature Library Curation Demo (Illustrative Only)",
+  "output_contract": {
+    "type": "object",
+    "required": ["case_id", "status", "summary", "manifest", "version_relationships", "operations", "exceptions", "sources", "uncertainties", "artifacts"],
+    "properties": {
+      "case_id": {"type": "string"},
+      "status": {"type": "string", "enum": ["answered", "partial", "insufficient_evidence", "input_error"]},
+      "summary": {"type": "string"},
+      "manifest": {"type": "array"},
+      "version_relationships": {"type": "array"},
+      "operations": {"type": "array"},
+      "exceptions": {"type": "array"},
+      "sources": {"type": "array"},
+      "uncertainties": {"type": "object"},
+      "artifacts": {"type": "array"}
+    },
+    "additionalProperties": false
+  }
+}

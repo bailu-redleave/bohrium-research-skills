@@ -1,0 +1,105 @@
+{
+  "case_id": "SYNTHETIC_CURATOR_DEMO_001",
+  "status": "answered",
+  "executive_summary": "Organized 4 synthetic files (2 primary documents, 1 exact SHA-256 duplicate archived non-destructively, 1 empty corrupt file quarantined) with 100% SHA-256 verification and reversible rollback.py.",
+  "naming_convention": "{FirstAuthor}_{Year}_{ShortTitle}_{VersionTag}.{ext} (missing fields degrade explicitly to UnknownAuthor/NoYear)",
+  "tag_taxonomy": {
+    "controlled_tags": ["catalyst", "journal_article", "preprint", "scan_or_unreadable"],
+    "synonym_merges": {"electrocatalyst": "catalyst"}
+  },
+  "items": [
+    {
+      "source_rel": "raw_paper_v2.md",
+      "action": "copy_primary",
+      "category_path": "catalyst/published",
+      "standardized_filename": "Chen_2024_Alkaline_Catalyst_Benchmark.md",
+      "doc_type": "journal_article",
+      "version_status": "published",
+      "title": "Alkaline Catalyst Benchmark",
+      "authors": "Alice Chen",
+      "year": 2024,
+      "venue": "Journal of Catalysis",
+      "doi": "10.1016/j.jcat.2024.100001",
+      "tags": ["catalyst", "journal_article"],
+      "classification_rationale": "Peer-reviewed journal version with DOI supersedes preprint.",
+      "missing_fields": []
+    },
+    {
+      "source_rel": "raw_paper_v2_copy.md",
+      "action": "archive_duplicate",
+      "category_path": "_archive/exact_duplicate",
+      "standardized_filename": "Chen_2024_Alkaline_Catalyst_Benchmark_dup.md",
+      "doc_type": "journal_article",
+      "version_status": "published",
+      "title": "Alkaline Catalyst Benchmark",
+      "authors": "Alice Chen",
+      "year": 2024,
+      "venue": "Journal of Catalysis",
+      "doi": "10.1016/j.jcat.2024.100001",
+      "tags": ["catalyst", "journal_article"],
+      "classification_rationale": "Byte-identical SHA-256 duplicate of raw_paper_v2.md; archived non-destructively.",
+      "missing_fields": []
+    },
+    {
+      "source_rel": "arxiv_preprint_v1.md",
+      "action": "archive_superseded",
+      "category_path": "_archive/preprint_superseded",
+      "standardized_filename": "Chen_2023_Alkaline_Catalyst_Benchmark_preprint.md",
+      "doc_type": "preprint",
+      "version_status": "preprint",
+      "title": "Alkaline Catalyst Benchmark",
+      "authors": "Alice Chen",
+      "year": 2023,
+      "venue": "arXiv preprint",
+      "doi": "",
+      "tags": ["catalyst", "preprint"],
+      "classification_rationale": "Earlier 2023 preprint superseded by 2024 published version; archived with lineage link.",
+      "missing_fields": ["doi"]
+    },
+    {
+      "source_rel": "corrupt_empty.txt",
+      "action": "quarantine_unreadable",
+      "category_path": "_quarantine",
+      "standardized_filename": "corrupt_empty.txt",
+      "doc_type": "scan_or_unreadable",
+      "version_status": "unknown",
+      "title": "UNKNOWN",
+      "authors": "UNKNOWN",
+      "year": null,
+      "venue": "UNKNOWN",
+      "doi": "",
+      "tags": ["scan_or_unreadable"],
+      "classification_rationale": "0-byte corrupt file; quarantined honestly without fabricating metadata.",
+      "missing_fields": ["title", "authors", "year", "venue", "doi"]
+    }
+  ],
+  "version_relationships": [
+    {
+      "relation_type": "exact_duplicate",
+      "primary_source_rel": "raw_paper_v2.md",
+      "related_source_rel": "raw_paper_v2_copy.md",
+      "evidence": "Byte-identical SHA-256 digest.",
+      "retention_decision": "Keep raw_paper_v2.md as primary; archive raw_paper_v2_copy.md under _archive/exact_duplicate."
+    },
+    {
+      "relation_type": "preprint_to_published",
+      "primary_source_rel": "raw_paper_v2.md",
+      "related_source_rel": "arxiv_preprint_v1.md",
+      "evidence": "Matching title and author; 2023 arXiv preprint superseded by 2024 published article with DOI.",
+      "retention_decision": "Keep published article as primary; preserve preprint under _archive/preprint_superseded."
+    }
+  ],
+  "exceptions": [
+    {
+      "source_rel": "corrupt_empty.txt",
+      "issue": "empty_0_byte_file",
+      "handling": "Quarantined non-destructively under library/_quarantine/; requires re-download or original scan recovery."
+    }
+  ],
+  "uncertainties": {
+    "unreadable_or_quarantined": ["corrupt_empty.txt"],
+    "missing_external_sources": [],
+    "human_confirmation_needed": []
+  },
+  "change_log": [{"step": "build", "detail": "Materialized curated library with SHA-256 audit and rollback.py."}]
+}
