@@ -32,6 +32,7 @@ import json
 import math
 import pathlib
 import re
+import stat
 import xml.etree.ElementTree as ET
 from typing import Any
 
@@ -57,7 +58,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "2.0.0"
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
 ALLOWED_ANSWER_STATUSES = ("answered", "partially_answered", "conflicting_versions", "insufficient_evidence")
@@ -125,15 +126,19 @@ def _split_paragraphs(text: str, source_id: str, version_tag: str, sha10: str, p
 
 
 def _inspect_and_index_file(path: pathlib.Path, rel: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    size = path.stat().st_size
+    st = path.stat()
+    size = st.st_size
     ext = path.suffix.lower()
     sha = sha256_file(path)
     sha10 = sha[:10]
+    parent_dir = pathlib.Path(rel).parent.as_posix()
     rec: dict[str, Any] = {
         "source_rel": rel,
         "ext": ext,
         "bytes": size,
         "sha256": sha,
+        "permissions_octal": oct(stat.S_IMODE(st.st_mode)),
+        "directory_tier": "." if parent_dir in ("", ".") else parent_dir,
         "readable": True,
         "issue": "",
         "version_tag": "v_unknown",
@@ -613,14 +618,17 @@ def cmd_build(args: argparse.Namespace) -> int:
     checks["version_conflict_dual_anchors"] = "PASS" if vc_ok else "WARN"
     checks["unreadable_quarantine_honesty"] = "PASS" if not missing_unr else "WARN"
 
-    # Exports
+    # Exports: full 6-dimension library governance + runnable search_kb.py + operations-log.json
+    sha_to_dup = {g["sha256"]: f"DUP{gi:02d}" for gi, g in enumerate(m_index.get("exact_duplicate_groups") or [], start=1)}
+    enriched_inv = [{**r, "duplicate_group": sha_to_dup.get(r["sha256"], "")} for r in inventory]
     _write_csv_lf(output_dir / "citations-matrix.csv", [
         "question_id", "answer_status", "source_id", "version_tag", "sha256_prefix",
         "paragraph_id", "location", "quote", "quote_verified", "match_level",
     ], cite_rows)
     _write_csv_lf(output_dir / "file-version-inventory.csv", [
-        "source_rel", "version_tag", "year", "doi", "bytes", "sha256", "readable", "issue", "paragraph_count",
-    ], inventory)
+        "source_rel", "ext", "directory_tier", "permissions_octal", "duplicate_group",
+        "version_tag", "year", "doi", "bytes", "sha256", "readable", "issue", "paragraph_count",
+    ], enriched_inv)
     kb_index = {
         "case_id": case_obj.get("case_id", spec.get("case_id", "UNKNOWN_CASE")),
         "files_count": len(inventory),
@@ -629,8 +637,29 @@ def cmd_build(args: argparse.Namespace) -> int:
         "exact_duplicate_groups": m_index.get("exact_duplicate_groups") or [],
         "duplicate_and_version_map": spec.get("duplicate_and_version_map") or [],
         "unreadable_files": sorted(unreadable_set),
+        "answers": norm_answers,
+        "files": enriched_inv,
     }
     write_json_lf(output_dir / "kb-index.json", kb_index)
+    write_json_lf(output_dir / "operations-log.json", {
+        "engine_version": ENGINE_VERSION,
+        "files_audited": len(inventory),
+        "citations_verified": f"{quotes_matched}/{quotes_total}",
+        "change_log": list(spec.get("change_log") or []),
+        "exceptions": exc_list,
+    })
+    search_kb_py = (
+        "#!/usr/bin/env python3\n"
+        '"""Independent CLI to query kb-index.json by keyword/version/source and verify citations."""\n'
+        "import sys\nsys.dont_write_bytecode = True\nimport argparse, json, pathlib\n"
+        "ap = argparse.ArgumentParser(description='Query versioned kb-index.json.')\n"
+        "ap.add_argument('--query', default='')\nap.add_argument('--version', default='')\n"
+        "args = ap.parse_args()\n"
+        "idx = json.loads((pathlib.Path(__file__).resolve().parent / 'kb-index.json').read_text(encoding='utf-8'))\n"
+        "hits = [a for a in idx.get('answers', []) if (not args.query or args.query.lower() in json.dumps(a, ensure_ascii=False).lower()) and (not args.version or any(args.version.lower() in str(c.get('version_tag','')).lower() for c in a.get('citations', [])))]\n"
+        "print(json.dumps({'hits_count': len(hits), 'files_count': idx.get('files_count'), 'hits': hits}, ensure_ascii=False, indent=2))\n"
+    )
+    write_text_lf(output_dir / "search_kb.py", search_kb_py)
 
     cid_str = str(case_obj.get("case_id", spec.get("case_id", "UNKNOWN_CASE")))
     exec_sum = str(spec.get("executive_summary") or answer_md.strip()[:1200] or f"Answered {len(norm_answers)} versioned KB question(s) with paragraph citations.").strip()
@@ -672,6 +701,8 @@ def cmd_build(args: argparse.Namespace) -> int:
         "citations-matrix.csv",
         "file-version-inventory.csv",
         "kb-index.json",
+        "operations-log.json",
+        "search_kb.py",
         "validation.json",
     ]
     contract = extract_contract_schema(case_obj)

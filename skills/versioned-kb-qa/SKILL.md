@@ -4,11 +4,11 @@ description: >-
   面向含多版本、重复副本、别名与行政版本记录的真实科研资料库，执行带精确文件版本、SHA-256 哈希与段落坐标引用的多文件科研知识库问答与证据回链：自动盘点文件/版本/重复/不可读异常，输出完整未截断语境与候选证据排序，强制每条回答逐句绑定 5 级无损原文短引与版本号，对知识库确无依据的问题诚实拒答（insufficient_evidence）并说明缺口，对跨版本冲突双锚并列且指明权威版本，交付可独立复核的 citations-matrix.csv、kb-index.json 与 result.json。不适用于脱离知识库的自由闲聊、全文翻译或论文润色。
 license: MIT
 metadata:
-  version: "1.0.0"
+  version: "2.0.0"
   compatibility: "Python 3.9+ stdlib core; optional silent PyMuPDF/python-docx with safe fallback"
 ---
 
-# 带版本与段落引用的科研知识库问答引擎（Versioned KB Q&A v1.0）
+# 带版本与段落引用的科研知识库问答引擎（Versioned KB Q&A v2.0）
 
 > **运行预算护栏**：单案例上限 **64 请求 / 900 秒 / 16,384 tokens**。坚持 **2 条核心命令（`init` → 精读全量语境与版本核对 → `build`）**，控制在 **6–12 步**内交付；stdout 仅输出精简摘要。
 
@@ -63,4 +63,4 @@ python3 "$SKILL_ROOT/scripts/kb_qa_engine.py" build \
 
 默认非阻断收敛（`rc=0`，问题写入 `warnings` 与 `validation.json`；严格模式加 `--strict`）。自动校验问题全覆盖、5 级原话对齐、版本号完备、诚实拒答守卫、跨版本冲突双锚、异常隔离与严格 `output_contract` 并清除 `.checkpoint_sha`。
 
-- **完整交付物（`/app/output/`）**：`result.json`、`kb-qa-report.md`、`citations-matrix.csv`、`file-version-inventory.csv`、`kb-index.json`、`validation.json`。**最终回复中直接给出带版本号与段落坐标的逐题答案、版本冲突/去重说明、知识库缺口拒答说明及 `/app/output/` 文件清单。**
+- **完整交付物（`/app/output/`）**：`result.json`、`kb-qa-report.md`、`citations-matrix.csv`、`file-version-inventory.csv`（含文件类型/元数据/目录层级/重复组/版本/权限六维）、`kb-index.json`、`operations-log.json`、`search_kb.py`、`validation.json`。**最终回复中直接给出带版本号与段落坐标的逐题答案、六维资料清单摘要、版本冲突/去重说明、知识库缺口拒答说明及 `/app/output/` 文件清单。**
