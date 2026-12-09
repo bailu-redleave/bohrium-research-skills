@@ -1,0 +1,4 @@
+record_id,year,venue,title,authors,findings
+P01,2021,Journal of Electrochemistry,Baseline Carbonate Stability Limits,Alice Chen,Baseline liquid carbonate cells degraded after 300 cycles.
+P02,2023,Advanced Energy Materials,Polymer-Ceramic Hybrid Electrolyte,Bob Lin,Composite polymer-ceramic hybrid achieved 1.2 mS/cm at 25 C.
+P03,2024,arXiv preprint,Preprint Interfacial Coating Protocol,Carol Wu,Low-temperature operation below -20 C remains unresolved in all tested cells.

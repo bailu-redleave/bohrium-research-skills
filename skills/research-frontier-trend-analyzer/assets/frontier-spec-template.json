@@ -1,0 +1,80 @@
+{
+  "case_id": "SYNTHETIC_FRONTIER_DEMO_001",
+  "status": "answered",
+  "executive_summary": "Bounded trend analysis across 3 synthetic battery electrolyte records (2021-2024) tracks a shift from liquid carbonates to solid polymer hybrids and documents an unresolved cycle-life gap at sub-zero temperatures.",
+  "protocol_and_scope": {
+    "research_question": "How have solid-state electrolyte designs evolved across 2021-2024 in the supplied records, and what durability gaps remain?",
+    "corpus_scope": "Bounded to 3 synthetic input records; neither global literature completeness/novelty nor completed physical experiments are claimed.",
+    "date_basis": "mixed",
+    "date_basis_caveat": "Includes 2 journal publications and 1 preprint; preprint date reflects posting year rather than peer-reviewed issue year.",
+    "inclusion_criteria": ["Solid or hybrid electrolyte studies inside /input/"],
+    "exclusion_criteria": ["Records outside supplied input corpus"]
+  },
+  "temporal_trends": {
+    "date_basis": "mixed",
+    "inflection_analysis": "Output rises from 1 record in 2021 to 2 records in 2023-2024, reflecting small-sample progression rather than a statistically large bibliometric inflection.",
+    "time_slices": [
+      {"window": "2021", "count": 1, "share": 0.3333, "growth_rate": null, "dominant_topics": ["Carbonate baselines"], "record_ids": ["P01"]},
+      {"window": "2023", "count": 1, "share": 0.3333, "growth_rate": 0.0, "dominant_topics": ["Polymer-ceramic hybrids"], "record_ids": ["P02"]},
+      {"window": "2024", "count": 1, "share": 0.3333, "growth_rate": 0.0, "dominant_topics": ["Interfacial coating"], "record_ids": ["P03"]}
+    ]
+  },
+  "topic_evolution": [
+    {
+      "topic_id": "T01",
+      "topic_name": "Polymer-ceramic hybrid electrolytes",
+      "phase": "2023-2024",
+      "status": "growing",
+      "transition_event": "emergence",
+      "terminology_notes": "Consolidates 'composite solid electrolyte' and 'polymer-ceramic hybrid' as synonymous terms.",
+      "record_ids": ["P02", "P03"],
+      "source_id": "corpus.csv",
+      "location": "Row 2 (P02)",
+      "quote": "Composite polymer-ceramic hybrid achieved 1.2 mS/cm at 25 C."
+    }
+  ],
+  "representative_works": [
+    {
+      "phase": "2021 baseline",
+      "record_id": "P01",
+      "title": "Baseline Carbonate Stability Limits",
+      "year": 2021,
+      "selection_criterion": "methodological_pioneer",
+      "why_representative": "Establishes the interfacial impedance protocol reused by later solid-state studies.",
+      "source_id": "corpus.csv",
+      "location": "Row 1 (P01)",
+      "quote": "Baseline liquid carbonate cells degraded after 300 cycles."
+    },
+    {
+      "phase": "2023-2024 frontier",
+      "record_id": "P03",
+      "title": "Preprint Interfacial Coating Protocol",
+      "year": 2024,
+      "selection_criterion": "benchmark_milestone",
+      "why_representative": "Demonstrates highest room-temperature retention while explicitly noting sub-zero failure.",
+      "source_id": "corpus.csv",
+      "location": "Row 3 (P03)",
+      "quote": "Low-temperature operation below -20 C remains unresolved in all tested cells."
+    }
+  ],
+  "research_gaps": [
+    {
+      "gap_id": "G01",
+      "gap_type": "scale_or_target_failure",
+      "description": "Sub-zero cycling durability below -20 C remains unverified across the polymer-ceramic hybrid records in this corpus.",
+      "exclusion_or_scope_evidence": "All 3 supplied records (2021-2024) were screened; P02 tested only at 25 C and P03 explicitly reported sub-zero operation below -20 C as unresolved.",
+      "supporting_record_ids": ["P02", "P03"],
+      "source_id": "corpus.csv",
+      "location": "Row 3 (P03)",
+      "quote": "Low-temperature operation below -20 C remains unresolved in all tested cells."
+    }
+  ],
+  "conflicts": [],
+  "uncertainties": {
+    "corpus_bounds": ["Restricted to 3 synthetic input records; global completeness not claimed."],
+    "missing_metadata": [],
+    "human_confirmation_needed": [],
+    "runtime_blocked": []
+  },
+  "change_log": [{"step": "build", "detail": "Synthesized bounded frontier report with 10 deterministic guardrails."}]
+}

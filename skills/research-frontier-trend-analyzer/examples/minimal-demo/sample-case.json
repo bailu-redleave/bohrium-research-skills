@@ -1,0 +1,21 @@
+{
+  "case_id": "SYNTHETIC_FRONTIER_DEMO_001",
+  "title": "Synthetic Multi-Source Frontier Trend Demo (Illustrative Only)",
+  "output_contract": {
+    "type": "object",
+    "required": ["case_id", "status", "summary", "temporal_trends", "topic_evolution", "representative_works", "research_gaps", "sources", "uncertainties", "artifacts"],
+    "properties": {
+      "case_id": {"type": "string"},
+      "status": {"type": "string", "enum": ["answered", "partial", "insufficient_evidence", "input_error"]},
+      "summary": {"type": "string"},
+      "temporal_trends": {"type": "object"},
+      "topic_evolution": {"type": "array"},
+      "representative_works": {"type": "array"},
+      "research_gaps": {"type": "array"},
+      "sources": {"type": "array"},
+      "uncertainties": {"type": "object"},
+      "artifacts": {"type": "array"}
+    },
+    "additionalProperties": false
+  }
+}
