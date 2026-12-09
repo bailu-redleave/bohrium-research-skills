@@ -1,0 +1,16 @@
+{
+  "case_id": "DEMO-ARCHIVE-01",
+  "workorder": "Ingest and archive all research materials under /input/ into /app/output/archive/ using <project_id>/<year>/<data_type>/<filename>, deduplicate exact content-hash copies, preserve v1->v2 lineage per admin_version_note.md, and quarantine empty/corrupt files without modifying /input/.",
+  "output_contract": {
+    "required": ["case_id", "status", "archive_entries", "version_lineages", "sources", "uncertainties", "artifacts"],
+    "properties": {
+      "case_id": {"type": "string"},
+      "status": {"type": "string", "enum": ["answered", "partial", "failed"]},
+      "archive_entries": {"type": "array"},
+      "version_lineages": {"type": "array"},
+      "sources": {"type": "array"},
+      "uncertainties": {"type": "array"},
+      "artifacts": {"type": "array"}
+    }
+  }
+}
