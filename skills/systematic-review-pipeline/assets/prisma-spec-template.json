@@ -1,0 +1,124 @@
+{
+  "case_id": "DEMO-PRISMA-01",
+  "status": "answered",
+  "scope_boundary": "Bounded 5-record synthetic snapshot paired with a prospective reproducible search protocol; neither global literature completeness nor completed experiments are claimed.",
+  "executive_summary": "Executed PRISMA two-stage screening across 5 records (1 duplicate removed -> 4 Stage-1 screened -> 1 Stage-1 excluded -> 3 Stage-2 assessed -> 1 Stage-2 no-fulltext excluded -> 2 included and quality-appraised). High-quality RCT SR-01 supports -0.62% HbA1c reduction while low-quality open-label pilot SR-03 reports non-significant -0.14%, weighting conclusions toward SR-01 while flagging small-sample heterogeneity.",
+  "search_protocol": {
+    "protocol_version": "1.0",
+    "rq_framework": {
+      "population_or_object": "Adults with Type 2 diabetes",
+      "intervention_or_method": "Continuous glucose monitoring (CGM)-guided coaching",
+      "comparator": "Standard self-monitoring blood glucose (SMBG)",
+      "outcome": "Change in HbA1c over >= 12 weeks"
+    },
+    "databases": ["Finite local snapshot (prospective protocol portable to PubMed, Embase, Cochrane CENTRAL)"],
+    "search_fields": ["Title", "Abstract", "MeSH/Keywords"],
+    "boolean_query": "(\"Type 2 diabetes\" OR \"T2DM\") AND (\"continuous glucose monitoring\" OR \"CGM\") AND (\"coaching\" OR \"feedback\") AND (\"HbA1c\" OR \"glycated hemoglobin\")",
+    "synonyms_and_controlled_terms": ["Type 2 diabetes / T2DM", "continuous glucose monitoring / CGM", "HbA1c / glycated hemoglobin"],
+    "date_range": "2018-01-01 to 2025-12-31",
+    "language_limit": "English",
+    "clause_intents": [
+      "Clause 1 restricts population to adult Type 2 diabetes.",
+      "Clause 2+3 captures CGM-guided behavioral coaching/feedback interventions.",
+      "Clause 4 isolates glycemic outcome HbA1c."
+    ]
+  },
+  "eligibility_criteria": {
+    "criteria_version": "1.0",
+    "conflict_resolution_rule": "Apply highest-priority exclusion clause first (EC1 duplicate -> EC2 population/design -> EC3 full-text availability).",
+    "inclusion_clauses": [
+      {"clause_id": "IC1", "priority": 1, "rule": "Adult Type 2 diabetes study comparing CGM-guided coaching vs SMBG over >= 12 weeks with HbA1c outcome."},
+      {"clause_id": "IC2", "priority": 2, "rule": "Full text available for methodological quality appraisal."}
+    ],
+    "exclusion_clauses": [
+      {"clause_id": "EC1", "priority": 1, "rule": "Duplicate export sharing identical DOI/title with retained canonical record."},
+      {"clause_id": "EC2", "priority": 2, "rule": "Wrong population (e.g., pediatric Type 1 diabetes) or wrong intervention."},
+      {"clause_id": "EC3", "priority": 3, "rule": "Full text unavailable (abstract/poster only)."}
+    ]
+  },
+  "two_stage_screening": [
+    {"record_id": "SR-01", "source_file": "records.csv", "stage1_decision": "pass_to_fulltext", "stage2_decision": "include", "final_outcome": "included_final", "exclusion_clause_id": "", "adjudication_note": "Canonical RCT", "rationale": "Meets IC1 and IC2 with 24-week RCT comparing CGM coaching vs SMBG."},
+    {"record_id": "SR-02", "source_file": "records.csv", "stage1_decision": "duplicate_removed", "stage2_decision": "not_assessed", "final_outcome": "excluded_duplicate", "exclusion_clause_id": "EC1", "adjudication_note": "Exact DOI duplicate of SR-01", "rationale": "Removed under EC1 as duplicate export of SR-01 (DOI 10.1000/diab.2024.01)."},
+    {"record_id": "SR-03", "source_file": "records.csv", "stage1_decision": "pass_to_fulltext", "stage2_decision": "include", "final_outcome": "included_final", "exclusion_clause_id": "", "adjudication_note": "Included with low quality grade", "rationale": "Meets IC1 (12-week CGM vs SMBG in T2DM) and IC2 (full text available)."},
+    {"record_id": "SR-04", "source_file": "records.csv", "stage1_decision": "pass_to_fulltext", "stage2_decision": "exclude", "final_outcome": "excluded_no_fulltext", "exclusion_clause_id": "EC3", "adjudication_note": "Poster abstract only", "rationale": "Excluded at Stage 2 under EC3 because full text and comparator methods are unavailable."},
+    {"record_id": "SR-05", "source_file": "records.csv", "stage1_decision": "exclude", "stage2_decision": "not_assessed", "final_outcome": "excluded_stage1_title_abstract", "exclusion_clause_id": "EC2", "adjudication_note": "Pediatric T1D", "rationale": "Excluded at Stage 1 under EC2: pediatric Type 1 diabetes insulin pump study outside adult T2DM scope."}
+  ],
+  "claimed_prisma_counts": {
+    "identified": 5,
+    "duplicates_removed": 1,
+    "screened_stage1": 4,
+    "excluded_stage1": 1,
+    "assessed_stage2": 3,
+    "excluded_stage2": 1,
+    "included_final": 2
+  },
+  "quality_appraisals": [
+    {
+      "record_id": "SR-01",
+      "dimensions": {
+        "design_validity": "High (randomized controlled trial, n=180, 24 weeks)",
+        "bias_risk": "Low (blinded lab HbA1c assay, 94% completion)",
+        "measurement_rigor": "High (standardized HbA1c assay)",
+        "reporting_completeness": "High (effect size and p-value reported)"
+      },
+      "overall_grade": "high",
+      "location": "records.csv#SR-01",
+      "evidence_quote": "In a 24-week randomized controlled trial (n=180), CGM-guided coaching reduced HbA1c by 0.62% compared with SMBG (p=0.002) with 94% follow-up completion and blinded lab assay.",
+      "impact_on_synthesis": "Serves as primary high-confidence anchor for the efficacy synthesis."
+    },
+    {
+      "record_id": "SR-03",
+      "dimensions": {
+        "design_validity": "Low (non-randomized open-label pilot, n=46, 12 weeks)",
+        "bias_risk": "High (open-label design and 28% attrition)",
+        "measurement_rigor": "Moderate (intermittent CGM protocol)",
+        "reporting_completeness": "Moderate (reports non-significant point estimate and p-value)"
+      },
+      "overall_grade": "low",
+      "location": "records.csv#SR-03",
+      "evidence_quote": "In an open-label non-randomized 12-week pilot (n=46, 28% attrition), intermittent CGM coaching showed a non-significant HbA1c difference of -0.14% vs SMBG (p=0.41).",
+      "impact_on_synthesis": "Down-weighted due to non-randomization and 28% attrition; retained as counter-evidence tempering generalizability to rural intermittent-CGM settings."
+    }
+  ],
+  "evidence_table": [
+    {
+      "evidence_id": "EV-01",
+      "record_id": "SR-01",
+      "location": "records.csv#SR-01",
+      "supported_claim": "24-week RCT (n=180) found CGM-guided coaching lowered HbA1c by 0.62% vs SMBG (p=0.002).",
+      "evidence_quote": "In a 24-week randomized controlled trial (n=180), CGM-guided coaching reduced HbA1c by 0.62% compared with SMBG (p=0.002) with 94% follow-up completion and blinded lab assay."
+    },
+    {
+      "evidence_id": "EV-02",
+      "record_id": "SR-03",
+      "location": "records.csv#SR-03",
+      "supported_claim": "12-week open-label pilot (n=46, 28% attrition) observed non-significant -0.14% HbA1c change vs SMBG (p=0.41).",
+      "evidence_quote": "In an open-label non-randomized 12-week pilot (n=46, 28% attrition), intermittent CGM coaching showed a non-significant HbA1c difference of -0.14% vs SMBG (p=0.41)."
+    }
+  ],
+  "synthesis_claims": [
+    {
+      "claim_text": "Within the 2 included studies, high-grade RCT evidence shows a statistically significant -0.62% HbA1c reduction from continuous CGM-guided coaching over 24 weeks [EV-01], whereas a lower-grade 12-week open-label pilot using intermittent CGM showed a non-significant -0.14% difference [EV-02].",
+      "cited_evidence_ids": ["EV-01", "EV-02"],
+      "quality_weighting_note": "Primary causal weight placed on high-grade RCT SR-01; low-grade SR-03 highlights duration and adherence boundaries."
+    }
+  ],
+  "conflicts": [
+    {
+      "conflict_id": "CONF-01",
+      "opposing_evidence_ids": ["EV-01", "EV-02"],
+      "summary": "SR-01 (24w continuous CGM RCT, high quality) demonstrates significant -0.62% HbA1c reduction, whereas SR-03 (12w intermittent CGM non-randomized pilot, 28% attrition) shows non-significant -0.14%."
+    }
+  ],
+  "research_gaps": [
+    "No randomized controlled trial in this finite snapshot directly compares continuous vs intermittent CGM coaching in rural clinics over >= 24 weeks."
+  ],
+  "exceptions": [],
+  "uncertainties": [
+    "Bounded 5-record snapshot only; only 2 studies met full-text inclusion, precluding formal quantitative meta-analysis."
+  ],
+  "change_log": [
+    "Executed full 5-stage PRISMA pipeline with verified flow arithmetic, quality appraisals, and [EV-xx] reverse citations."
+  ],
+  "contract_fields": {}
+}

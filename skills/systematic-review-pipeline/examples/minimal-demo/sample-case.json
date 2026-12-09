@@ -1,0 +1,20 @@
+{
+  "case_id": "DEMO-PRISMA-01",
+  "research_question": "In adult patients with Type 2 diabetes, do continuous glucose monitoring (CGM)-guided coaching interventions reduce HbA1c more than standard self-monitoring blood glucose (SMBG) over >= 12 weeks?",
+  "output_contract": {
+    "required": ["case_id", "status", "search_protocol", "prisma_flow_counts", "two_stage_screening", "quality_appraisals", "evidence_table", "synthesis_claims", "sources", "uncertainties", "artifacts"],
+    "properties": {
+      "case_id": {"type": "string"},
+      "status": {"type": "string", "enum": ["answered", "partial", "failed"]},
+      "search_protocol": {"type": "object"},
+      "prisma_flow_counts": {"type": "object"},
+      "two_stage_screening": {"type": "array"},
+      "quality_appraisals": {"type": "array"},
+      "evidence_table": {"type": "array"},
+      "synthesis_claims": {"type": "array"},
+      "sources": {"type": "array"},
+      "uncertainties": {"type": "array"},
+      "artifacts": {"type": "array"}
+    }
+  }
+}
