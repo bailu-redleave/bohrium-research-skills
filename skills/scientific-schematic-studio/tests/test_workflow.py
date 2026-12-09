@@ -156,6 +156,35 @@ class TestSchematicStudioWorkflow(unittest.TestCase):
         self.assertEqual(p.returncode, 0)
         self.assertEqual(list((ROOT / "scripts").glob("__pycache__")), [])
 
+    def test_passthrough_svg_dpi_and_entity_spelling_guard(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tp = pathlib.Path(td)
+            inp, work, out = tp / "in", tp / "work", tp / "out"
+            inp.mkdir(); work.mkdir()
+            (inp / "case.json").write_text(json.dumps({"case_id": "PASS-01"}), encoding="utf-8")
+            (work / "custom_fig03.svg").write_text(
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="160" viewBox="0 0 320 160">'
+                '<g id="layer-main"><rect x="10" y="20" width="120" height="50" fill="#DBEAFE" stroke="#1E40AF" stroke-width="1.5"/>'
+                '<text x="70" y="50" text-anchor="middle" font-size="12">BRCA1 Complex</text></g></svg>\n',
+                encoding="utf-8",
+            )
+            sp = work / "spec.json"
+            sp.write_text(json.dumps({
+                "case_id": "PASS-01", "status": "answered",
+                "figures": [{
+                    "id": "figure03", "mode": "passthrough_svg", "basename": "figure03",
+                    "source_svg": "custom_fig03.svg", "dpi": 300,
+                    "scientific_entities": ["BRCA1", "MissingGeneXYZ"],
+                }],
+            }), encoding="utf-8")
+            self.assertEqual(se.main(["build", "--spec", str(sp), "--case", str(inp / "case.json"), "--input", str(inp), "--index", str(work / "idx.json"), "--work", str(work), "--output", str(out)]), 0)
+            val = json.loads((out / "validation.json").read_text(encoding="utf-8"))
+            self.assertEqual(val["checks"]["scientific_entities_spelling"], "WARN")
+            if (out / "figure03.png").is_file() and se.try_import_optional("PIL.Image") is not None:
+                dpi_meta = se._inspect_png_dpi(out / "figure03.png")
+                self.assertGreaterEqual(dpi_meta["dpi_x"] or 0, 295)
+
 
 if __name__ == "__main__":
     unittest.main()

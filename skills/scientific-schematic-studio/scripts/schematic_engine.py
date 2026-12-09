@@ -61,11 +61,19 @@ from core_guardrails import (  # noqa: E402
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "2.0.0"
 SVG_NS = "http://www.w3.org/2000/svg"
 XLINK_NS = "http://www.w3.org/1999/xlink"
 ET.register_namespace("", SVG_NS)
 ET.register_namespace("xlink", XLINK_NS)
+CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+JOURNAL_PRESETS: dict[str, dict[str, Any]] = {
+    "nature_single": {"width_in": 3.5, "height_in": 2.8, "min_font_pt": 6.0},
+    "nature_double": {"width_in": 7.2, "height_in": 4.4, "min_font_pt": 7.0},
+    "science": {"width_in": 4.75, "height_in": 3.5, "min_font_pt": 6.5},
+    "cell": {"width_in": 6.8, "height_in": 4.5, "min_font_pt": 7.0},
+    "ieee": {"width_in": 3.5, "height_in": 2.6, "min_font_pt": 7.0},
+}
 
 # Okabe-Ito / publication colorblind-safe pastel fills + dark accessible strokes
 PALETTE: list[dict[str, str]] = [
@@ -334,7 +342,65 @@ def _inspect_svg(path: pathlib.Path) -> dict[str, Any]:
     }
 
 
-def _detect_renderers() -> dict[str, bool]:
+def _detect_cjk_fonts() -> list[str]:
+    """Probe system CJK fonts via fc-list or Matplotlib font_manager without crashing."""
+    found: list[str] = []
+    fc = shutil.which("fc-list")
+    if fc:
+        try:
+            p = subprocess.run([fc, ":lang=zh", "family"], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=10, check=False)
+            if p.returncode == 0:
+                for line in p.stdout.splitlines():
+                    fam = line.split(",")[0].strip()
+                    if fam and fam not in found:
+                        found.append(fam)
+        except Exception:
+            pass
+    if not found:
+        fm = try_import_optional("matplotlib.font_manager")
+        if fm is not None:
+            try:
+                cands = ("Noto Sans CJK SC", "Noto Sans SC", "WenQuanYi Micro Hei", "WenQuanYi Zen Hei", "SimHei", "Microsoft YaHei", "Source Han Sans SC", "Droid Sans Fallback")
+                avail = {f.name for f in fm.fontManager.ttflist}
+                for c in cands:
+                    if c in avail:
+                        found.append(c)
+            except Exception:
+                pass
+    return found[:8]
+
+
+def _inspect_png_dpi(path: pathlib.Path) -> dict[str, Any]:
+    """Read PNG width/height and pHYs DPI metadata via pure stdlib."""
+    out: dict[str, Any] = {"valid_png": False, "width_px": None, "height_px": None, "dpi_x": None, "dpi_y": None}
+    if not path.is_file():
+        return out
+    try:
+        data = path.read_bytes()
+        if data[:8] != b"\x89PNG\r\n\x1a\n":
+            return out
+        out["valid_png"] = True
+        pos = 8
+        while pos + 8 <= len(data):
+            length = struct.unpack(">I", data[pos:pos + 4])[0]
+            ctype = data[pos + 4:pos + 8]
+            chunk = data[pos + 8:pos + 8 + length]
+            if ctype == b"IHDR" and len(chunk) >= 8:
+                out["width_px"], out["height_px"] = struct.unpack(">II", chunk[:8])
+            elif ctype == b"pHYs" and len(chunk) >= 9:
+                xppm, yppm, unit = struct.unpack(">IIB", chunk[:9])
+                if unit == 1 and xppm > 0 and yppm > 0:
+                    out["dpi_x"] = round(xppm * 0.0254, 1)
+                    out["dpi_y"] = round(yppm * 0.0254, 1)
+            elif ctype == b"IEND":
+                break
+            pos += 12 + length
+    except Exception:
+        pass
+    return out
+
+
+def _detect_renderers() -> dict[str, Any]:
     return {
         "cairosvg": try_import_optional("cairosvg") is not None,
         "pymupdf": try_import_pymupdf() is not None,
@@ -343,6 +409,7 @@ def _detect_renderers() -> dict[str, bool]:
         "rsvg_convert": shutil.which("rsvg-convert") is not None,
         "inkscape": shutil.which("inkscape") is not None,
         "resvg": shutil.which("resvg") is not None,
+        "cjk_fonts": _detect_cjk_fonts(),
     }
 
 
@@ -441,18 +508,18 @@ def _render_svg_to_pdf_and_png(svg_path: pathlib.Path, pdf_path: pathlib.Path, p
         except Exception as exc:
             notes.append(f"pymupdf_err:{exc}")
 
-    # Stamp PNG pHYs DPI metadata if Pillow is available & check non-blank ink ratio
+    # Stamp true target_dpi pHYs metadata via Pillow & inspect non-blank ink ratio
     png_info: dict[str, Any] = {"exists": png_path.is_file(), "backend": png_backend}
     if png_path.is_file():
-        png_info["bytes"] = png_path.stat().st_size
         pil = try_import_optional("PIL.Image")
         if pil is not None:
             try:
                 with pil.open(png_path) as im:
                     rgb = im.convert("RGB")
+                    # Stamp exact target DPI metadata so journal DPI audits pass cleanly
+                    rgb.save(png_path, format="PNG", dpi=(dpi, dpi))
                     png_info["width_px"] = rgb.width
                     png_info["height_px"] = rgb.height
-                    # Downsample for fast ink-ratio check
                     thumb = rgb.resize((min(320, max(1, rgb.width)), min(320, max(1, rgb.height))))
                     px = list(thumb.get_flattened_data()) if hasattr(thumb, "get_flattened_data") else list(thumb.getdata())
                     nonwhite = sum(1 for r, g, b in px if r < 248 or g < 248 or b < 248)
@@ -460,10 +527,12 @@ def _render_svg_to_pdf_and_png(svg_path: pathlib.Path, pdf_path: pathlib.Path, p
                     png_info["blank_warning"] = png_info["ink_ratio"] < 0.005 or png_info["ink_ratio"] > 0.96
             except Exception as exc:
                 notes.append(f"pil_inspect_err:{exc}")
-        else:
-            dims = _read_raster_dims(png_path)
-            if dims:
-                png_info["width_px"], png_info["height_px"] = dims
+        dpi_meta = _inspect_png_dpi(png_path)
+        png_info["bytes"] = png_path.stat().st_size
+        png_info["dpi_x"] = dpi_meta.get("dpi_x")
+        png_info["dpi_y"] = dpi_meta.get("dpi_y")
+        if png_info.get("width_px") is None and dpi_meta.get("width_px"):
+            png_info["width_px"], png_info["height_px"] = dpi_meta["width_px"], dpi_meta["height_px"]
 
     pdf_info: dict[str, Any] = {"exists": pdf_path.is_file(), "backend": pdf_backend}
     if pdf_path.is_file():
@@ -1336,6 +1405,11 @@ def build_source_data_chart(fig_spec: dict[str, Any], svg_path: pathlib.Path, pd
     plt.rcParams["svg.fonttype"] = "none"  # keep real selectable <text> in SVG
     plt.rcParams["pdf.fonttype"] = 42
     plt.rcParams["ps.fonttype"] = 42
+    cjk_fonts = _detect_cjk_fonts()
+    chart_text_blob = " ".join([str(fig_spec.get("title") or ""), str(fig_spec.get("xlabel") or ""), str(fig_spec.get("ylabel") or ""), *[str(c) for c in (fig_spec.get("categories") or [])]])
+    if cjk_fonts and CJK_RE.search(chart_text_blob):
+        plt.rcParams["font.sans-serif"] = cjk_fonts + list(plt.rcParams.get("font.sans-serif") or ["DejaVu Sans"])
+        plt.rcParams["axes.unicode_minus"] = False
 
     ctype = str(fig_spec.get("chart_type") or "bar").lower()
     series = list(fig_spec.get("series") or [])
@@ -1348,7 +1422,7 @@ def build_source_data_chart(fig_spec: dict[str, Any], svg_path: pathlib.Path, pd
             delim = "\t" if dp.suffix.lower() == ".tsv" else ","
             rows = list(csv.DictReader(io.StringIO(dp.read_text(encoding="utf-8-sig", errors="replace")), delimiter=delim))
             xcol = str(fig_spec.get("x_col") or (list(rows[0].keys())[0] if rows else ""))
-            ycols = list(fig_spec.get("y_cols") or ([k for k in rows[0].keys() if k != xcol][:4] if rows else []))
+            ycols = list(fig_spec.get("y_cols") or ([k for k in rows[0].keys() if k != xcol][:6] if rows else []))
             categories = [str(r.get(xcol, "")) for r in rows]
             for yc in ycols:
                 vals = []
@@ -1360,8 +1434,9 @@ def build_source_data_chart(fig_spec: dict[str, Any], svg_path: pathlib.Path, pd
                 series.append({"name": yc, "values": vals})
 
     okabe = ["#0072B2", "#E69F00", "#009E73", "#CC79A7", "#56B4E9", "#D55E00", "#334155"]
-    fig_w = float(fig_spec.get("width_in") or 6.6)
-    fig_h = float(fig_spec.get("height_in") or 4.2)
+    preset = JOURNAL_PRESETS.get(str(fig_spec.get("journal_preset") or "").lower(), {})
+    fig_w = float(fig_spec.get("width_in") or preset.get("width_in") or 6.6)
+    fig_h = float(fig_spec.get("height_in") or preset.get("height_in") or 4.2)
     fig, ax = plt.subplots(figsize=(fig_w, fig_h))
     if ctype in ("bar", "grouped_bar"):
         n_s = max(1, len(series))
@@ -1374,6 +1449,29 @@ def build_source_data_chart(fig_spec: dict[str, Any], svg_path: pathlib.Path, pd
         ax.set_xticks(xs)
         if categories:
             ax.set_xticklabels(categories, fontsize=9)
+        if fig_spec.get("y_zero_baseline", True):
+            vals_all = [v for s in series for v in (s.get("values") or []) if isinstance(v, (int, float)) and math.isfinite(v)]
+            if vals_all and min(vals_all) >= 0:
+                ax.set_ylim(bottom=0)
+    elif ctype == "horizontal_bar":
+        ys = list(range(len(categories) or (len(series[0]["values"]) if series else 0)))
+        n_s = max(1, len(series))
+        bh = 0.78 / n_s
+        for si, s in enumerate(series):
+            off = [y - 0.39 + bh * (si + 0.5) for y in ys]
+            ax.barh(off, s.get("values") or [], height=bh * 0.94, xerr=s.get("errors"), capsize=3 if s.get("errors") else 0, label=s.get("name", f"S{si+1}"), color=s.get("color") or okabe[si % len(okabe)], edgecolor="#1E293B", linewidth=0.7)
+        ax.set_yticks(ys)
+        if categories:
+            ax.set_yticklabels(categories, fontsize=9)
+    elif ctype == "heatmap":
+        mat = [s.get("values") or [] for s in series]
+        im = ax.imshow(mat, aspect="auto", cmap=str(fig_spec.get("cmap") or "viridis"))
+        fig.colorbar(im, ax=ax, label=str(fig_spec.get("cbar_label") or ""))
+        ax.set_yticks(list(range(len(series))))
+        ax.set_yticklabels([str(s.get("name") or f"R{i+1}") for i, s in enumerate(series)], fontsize=9)
+        if categories:
+            ax.set_xticks(list(range(len(categories))))
+            ax.set_xticklabels(categories, fontsize=9, rotation=25, ha="right")
     elif ctype == "line":
         for si, s in enumerate(series):
             xv = s.get("x") or list(range(len(s.get("values") or [])))
@@ -1388,25 +1486,29 @@ def build_source_data_chart(fig_spec: dict[str, Any], svg_path: pathlib.Path, pd
     elif ctype == "box":
         data = [s.get("values") or [] for s in series]
         lbls = [str(s.get("name") or f"G{i+1}") for i, s in enumerate(series)]
-        # Matplotlib 3.9+ uses tick_labels= instead of deprecated labels=
         try:
             ax.boxplot(data, tick_labels=lbls, patch_artist=True)
         except TypeError:
             ax.boxplot(data, labels=lbls, patch_artist=True)
+    if str(fig_spec.get("yscale") or "").lower() == "log":
+        ax.set_yscale("log")
+    if str(fig_spec.get("xscale") or "").lower() == "log":
+        ax.set_xscale("log")
     ax.set_title(str(fig_spec.get("title") or ""), fontsize=12, fontweight="bold")
     ax.set_xlabel(str(fig_spec.get("xlabel") or ""), fontsize=10)
     ax.set_ylabel(str(fig_spec.get("ylabel") or ""), fontsize=10)
-    ax.spines["top"].set_visible(False)
-    ax.spines["right"].set_visible(False)
-    ax.grid(axis="y", linestyle="--", alpha=0.35, linewidth=0.6)
-    if len(series) > 1 or any(s.get("name") for s in series):
-        if ctype != "box":
-            ax.legend(frameon=False, fontsize=9)
+    if ctype != "heatmap":
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        ax.grid(axis="y", linestyle="--", alpha=0.35, linewidth=0.6)
+    if (len(series) > 1 or any(s.get("name") for s in series)) and ctype not in ("box", "heatmap"):
+        ax.legend(frameon=False, fontsize=9)
     fig.tight_layout()
     fig.savefig(svg_path, format="svg")
     fig.savefig(pdf_path, format="pdf")
     fig.savefig(png_path, format="png", dpi=dpi)
     plt.close(fig)
+    dpi_meta = _inspect_png_dpi(png_path)
     return {
         "mode": "chart",
         "chart_type": ctype,
@@ -1414,7 +1516,7 @@ def build_source_data_chart(fig_spec: dict[str, Any], svg_path: pathlib.Path, pd
         "svg_inspect": _inspect_svg(svg_path),
         "export": {
             "pdf": {"exists": pdf_path.is_file(), "backend": "matplotlib", "bytes": pdf_path.stat().st_size if pdf_path.is_file() else 0, "valid_header": True},
-            "png": {"exists": png_path.is_file(), "backend": "matplotlib", "bytes": png_path.stat().st_size if png_path.is_file() else 0},
+            "png": {"exists": png_path.is_file(), "backend": "matplotlib", "bytes": png_path.stat().st_size if png_path.is_file() else 0, "dpi_x": dpi_meta.get("dpi_x"), "width_px": dpi_meta.get("width_px"), "height_px": dpi_meta.get("height_px")},
             "target_dpi": dpi,
         },
     }
@@ -1592,11 +1694,14 @@ def cmd_init(args: argparse.Namespace) -> int:
     if svg_files:
         write_json_lf(work_dir / "svg-inventory.json", svg_files)
 
+    avail_rend = [k for k, v in renderers.items() if k != "cjk_fonts" and v]
+    cjk_fonts = renderers.get("cjk_fonts") or []
     brief = [
         f"# Schematic Case Brief — `{case_id}`",
         "",
         f"- **Mode hint**: `{mode_hint}` | **Files**: {len(inventory)} | **SVGs**: {len(svg_files)} | **Tables**: {len(data_tables)} | **Paragraphs**: {len(paragraphs)}",
-        f"- **Available renderers**: `{', '.join(k for k, v in renderers.items() if v) or 'none (SVG-only)'}`",
+        f"- **Available renderers**: `{', '.join(avail_rend) or 'none (SVG-only)'}` | **CJK fonts**: `{', '.join(cjk_fonts[:4]) or 'none detected'}`",
+        f"- **Contract keys**: `{', '.join(list((contract.get('properties') or contract).keys())[:20])}`",
         f"- **Status enum**: `{status_enum or ['answered', 'partial', 'insufficient_evidence', 'input_error']}`",
         "",
         "## Input Inventory",
@@ -1607,10 +1712,17 @@ def cmd_init(args: argparse.Namespace) -> int:
         brief.extend(["", "## Existing SVG Files (Source-Preserving Edit Ready)"])
         for sf in svg_files:
             brief.append(f"- `{sf['rel_path']}` viewBox=`{sf.get('viewBox')}` layers={sf.get('layer_count')} texts={sf.get('text_count')} fonts={sf.get('fonts')} rg_warn={sf.get('red_green_warning')}")
+            if sf.get("texts_preview"):
+                brief.append("  - Texts: `" + " | ".join(sf["texts_preview"][:15]) + "`")
     if data_tables:
         brief.extend(["", "## Tabular Source Data"])
         for dt in data_tables:
             brief.append(f"- `{dt['file']}` ({dt['rows']} rows, cols={dt['columns']})")
+    if paragraphs:
+        brief.extend(["", "## Key Indexed Text Excerpts"])
+        for p in paragraphs[:16]:
+            snip = p["text"].replace("\n", " ")[:240]
+            brief.append(f"- `{p['paragraph_id']}` (`{p['file']}`): {snip}")
     write_text_lf(work_dir / "case-brief.md", "\n".join(brief))
 
     starter_fig: dict[str, Any] = {
@@ -1655,7 +1767,7 @@ def cmd_init(args: argparse.Namespace) -> int:
 
     print(f"=== scientific-schematic-studio init (v{ENGINE_VERSION}) ===")
     print(f"case_id={case_id} | mode_hint={mode_hint} | files={len(inventory)} | svgs={len(svg_files)} | tables={len(data_tables)} | paras={len(paragraphs)}")
-    print("renderers=" + (",".join(k for k, v in renderers.items() if v) or "none"))
+    print("renderers=" + (",".join(avail_rend) or "none") + f" | cjk_fonts={len(cjk_fonts)}")
     print(f"status_enum={status_enum or 'default'} | checkpoint_written={cw}")
     print(f"wrote: {work_dir / 'case-brief.md'}")
     print(f"wrote: {work_dir / 'schematic-spec.starter.json'}")
@@ -1745,6 +1857,9 @@ def cmd_build(args: argparse.Namespace) -> int:
     prov_total = 0
     prov_matched = 0
 
+    cjk_avail = _detect_cjk_fonts()
+    entity_missing_total = 0
+
     for fi, fspec in enumerate(figures, start=1):
         fid = str(fspec.get("id") or f"figure_{fi:02d}")
         bname = re.sub(r"[^A-Za-z0-9._-]+", "_", str(fspec.get("basename") or fid)).strip("_") or f"figure_{fi:02d}"
@@ -1754,7 +1869,27 @@ def cmd_build(args: argparse.Namespace) -> int:
         pdf_p = output_dir / f"{bname}.pdf"
         png_p = output_dir / f"{bname}.png"
 
-        if mode == "svg_edit":
+        if mode in ("passthrough_svg", "edited_svg"):
+            src_rel = str(fspec.get("source_svg") or fspec.get("svg_file") or "")
+            src_p = pathlib.Path(src_rel)
+            if not src_p.is_file():
+                src_p = work_dir / src_rel
+            if not src_p.is_file():
+                src_p = input_dir / src_rel
+            if not src_p.is_file():
+                warnings.append(f"[{fid}] passthrough_svg not found: {src_rel!r}")
+                fig_audits.append({"id": fid, "mode": mode, "error": f"missing_svg:{src_rel}"})
+                continue
+            if src_p.resolve() != svg_p.resolve():
+                write_text_lf(svg_p, src_p.read_text(encoding="utf-8", errors="replace"))
+            s_info = _inspect_svg(svg_p)
+            exp = _render_svg_to_pdf_and_png(svg_p, pdf_p, png_p, dpi=dpi)
+            audit = {
+                "mode": "passthrough_svg", "source_svg": src_p.name, "sha256": sha256_file(svg_p),
+                "red_green_warning": s_info.get("red_green_warning", False),
+                "svg_inspect": s_info, "export": exp,
+            }
+        elif mode == "svg_edit":
             src_rel = str(fspec.get("source_svg") or "")
             src_p = pathlib.Path(src_rel)
             if not src_p.is_file():
@@ -1795,12 +1930,24 @@ def cmd_build(args: argparse.Namespace) -> int:
             warnings.append(f"[{fid}] raw red+green color pair detected (colorblind accessibility warning)")
 
         si = audit.get("svg_inspect") or {}
-        if si.get("text_count", 0) == 0 and mode == "schematic" and (fspec.get("nodes") or []):
+        if si.get("text_count", 0) == 0 and (mode != "schematic" or (fspec.get("nodes") or [])):
             warnings.append(f"[{fid}] 0 selectable <text> elements in SVG")
         if si.get("min_font_size_px") is not None and si["min_font_size_px"] < 7.5:
             warnings.append(f"[{fid}] small font size {si['min_font_size_px']} px (< 7.5 px print floor)")
         if si.get("min_stroke_width_px") is not None and si["min_stroke_width_px"] < 0.5:
             warnings.append(f"[{fid}] thin stroke width {si['min_stroke_width_px']} px (< 0.5 px journal floor)")
+
+        # Scientific entity verbatim spelling check against actual rendered SVG text
+        decl_ents = [str(x).strip() for x in (fspec.get("scientific_entities") or spec.get("scientific_entities") or []) if str(x).strip()]
+        if decl_ents and svg_p.is_file():
+            svg_raw_txt = svg_p.read_text(encoding="utf-8", errors="replace")
+            missing_ents = [ent for ent in decl_ents if ent not in svg_raw_txt]
+            audit["scientific_entities_missing"] = missing_ents
+            if missing_ents:
+                entity_missing_total += len(missing_ents)
+                warnings.append(f"[{fid}] declared scientific_entities missing from SVG: {missing_ents[:8]}")
+        if svg_p.is_file() and CJK_RE.search(svg_p.read_text(encoding="utf-8", errors="replace")) and not cjk_avail:
+            warnings.append(f"[{fid}] CJK text detected in SVG without verified system CJK font; visually inspect PNG for fallback glyphs")
 
         if svg_p.is_file():
             artifacts.append(svg_p.name)
@@ -1812,6 +1959,8 @@ def cmd_build(args: argparse.Namespace) -> int:
             artifacts.append(png_p.name)
             if exp["png"].get("blank_warning"):
                 warnings.append(f"[{fid}] PNG ink_ratio={exp['png'].get('ink_ratio')} looks blank or saturated")
+            if dpi >= 300 and exp["png"].get("dpi_x") is not None and exp["png"]["dpi_x"] < 295:
+                warnings.append(f"[{fid}] PNG DPI metadata is {exp['png']['dpi_x']} (< 300 DPI)")
         else:
             warnings.append(f"[{fid}] PNG preview not rendered (no SVG rasterizer available)")
 
@@ -1875,6 +2024,7 @@ def cmd_build(args: argparse.Namespace) -> int:
     checks["unit_fidelity_guard"] = "PASS" if unit_drifts == 0 else "WARN"
     checks["spatial_overlap_clip"] = "PASS" if (overlap_total == 0 and clip_total == 0) else "WARN"
     checks["colorblind_palette"] = "PASS" if rg_warns == 0 else "WARN"
+    checks["scientific_entities_spelling"] = "PASS" if entity_missing_total == 0 else "WARN"
     checks["provenance_quotes"] = "PASS" if (not all_paras or prov_matched == prov_total) else "WARN"
 
     # Snapshot spec + runnable reproduce.py

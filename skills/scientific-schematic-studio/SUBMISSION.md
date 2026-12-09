@@ -1,4 +1,4 @@
-# SUBMISSION — 科研示意图生成、无损编辑与溯源引擎（`scientific-schematic-studio` v1.0.0）
+# SUBMISSION — 科研示意图生成、无损编辑与溯源引擎（`scientific-schematic-studio` v2.0.0）
 
 ## 1. 好任务
 
@@ -16,7 +16,7 @@
 - **三合一确定性引擎**：[scripts/schematic_engine.py](scripts/schematic_engine.py) 与 [scripts/core_guardrails.py](scripts/core_guardrails.py) 的 SVG 生成与编辑核心仅依赖 Python 3.9+ 标准库（首行 `sys.dont_write_bytecode = True` 兼容只读 `/skills/weekly-skill`）：
   - **`schematic` 模式**：输出 8 层标准 `<g id="layer-*">` 可编辑 SVG（100% 真实可选 `<text>`），覆盖 6 种节点形状与 7 类语义关系，**全部箭头与 T 型抑制端使用切向内联矢量几何绘制（零 `<marker>` 跨渲染器丢失风险）**；内置 CJK+Latin 宽度估算自动换行、斜体基因/物种术语标注（`italic_terms`）、`row_flow`/`top_down`/`compartment_grid`/`explicit` 四种布局、平行双向边与障碍绕行二次贝塞尔曲线、Okabe-Ito 色盲友好配色及**自动双向同步图例**；
   - **`svg_edit` 模式**：标准注册 SVG/XLink 命名空间（零 `ns0:` 污染），提供 10 种非破坏性定向编辑操作并输出前后元素/图层保留差分；
-  - **`chart` 模式**：可选 Matplotlib 源数据图表（`svg.fonttype='none'` 保持文字可选、`pdf.fonttype=42`、兼容 Matplotlib 3.9+ `tick_labels=`）。
+  - **`passthrough_svg` 与 `chart` 模式**：复杂多面板生物机制图或定制 Matplotlib 组合图可通过 `mode: "passthrough_svg"` 接入统一 300-DPI PNG（写实 `pHYs` DPI 元数据）+ PDF 导出、实体拼写核查、极性反转与溯源审计；内置 `chart` 模式覆盖 `bar/grouped_bar/horizontal_bar/line/scatter/box/heatmap`、对数轴、`y_zero_baseline` 与期刊尺寸预设（`nature_single/nature_double/science/cell/ieee`）。
 - **真渲染导出与 10 项审计**：自动级联 `cairosvg` / `rsvg-convert` / `inkscape` / `resvg` / `pymupdf` 导出矢量 `.pdf` 与 300-DPI `.png` 并核查墨水率；内置 **5 级原文短引溯源、激活↔抑制极性反转拦截、数值单位漂移拦截**、AABB 节点/边标签重叠与裁切检测、红绿配色警告及一键重绘脚本 `reproduce.py`。
 - **适用边界**：适用于关系/机制/通路/流程/层级示意图新建、已有 SVG 局部无损修改与配套源数据图；不适用于艺术插画、海报封面或纯统计推断。
 
