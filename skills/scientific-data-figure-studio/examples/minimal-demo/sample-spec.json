@@ -1,0 +1,39 @@
+{
+  "case_id": "SYNTH-FIG-DEMO-01",
+  "status": "answered",
+  "output_stem": "demo_yield",
+  "mode": "chart_spec",
+  "journal_preset": "nature_single",
+  "title": "Synthetic Product Yield of E. coli Variants",
+  "caption": "Synthetic non-official example: mean +/- SD (n = 3) for WT, MutA, and MutB.",
+  "scientific_entities": ["E. coli", "WT", "MutA", "MutB"],
+  "layout": {"rows": 1, "cols": 1},
+  "panels": [
+    {
+      "panel_id": "a",
+      "chart_type": "bar",
+      "show_value_labels": true,
+      "title": "Yield by Strain",
+      "x_label": "Strain",
+      "y_label": "Yield",
+      "y_unit": "mg/L",
+      "y_unit_status": "reported",
+      "y_scale": "linear",
+      "y_zero_baseline": true,
+      "error_bar_semantics": "SD",
+      "sample_size_note": "n = 3 replicates (synthetic)",
+      "source_file": "sample-source-data.csv",
+      "x_col": "strain",
+      "series": [
+        {"label": "Yield", "y_col": "yield_mg_L", "err_col": "sd_mg_L"}
+      ],
+      "significance_annotations": [
+        {"x1": 0, "x2": 2, "y": 26.8, "h": 0.6, "text": "**"}
+      ]
+    }
+  ],
+  "claims": [
+    {"kind": "direct", "statement": "MutB yield is 24.20 mg/L vs WT 12.50 mg/L.", "evidence": "MutB,24.20,1.80", "source_id": "sample-source-data.csv", "location": "row:3"}
+  ],
+  "uncertainties": {"source_gap": [], "human_confirmation_needed": [], "runtime_blocked": []}
+}

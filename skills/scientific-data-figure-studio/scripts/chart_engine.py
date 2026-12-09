@@ -69,6 +69,10 @@ JOURNAL_PRESETS: dict[str, dict[str, Any]] = {
 CJK_RE = re.compile(r"[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]")
 SVG_NS = "http://www.w3.org/2000/svg"
 ET.register_namespace("", SVG_NS)
+ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
+ET.register_namespace("dc", "http://purl.org/dc/elements/1.1/")
+ET.register_namespace("cc", "http://creativecommons.org/ns#")
+ET.register_namespace("rdf", "http://www.w3.org/1999/02/22-rdf-syntax-ns#")
 
 
 def _local_tag(tag: str) -> str:
@@ -126,7 +130,8 @@ def inspect_svg_file(path: pathlib.Path) -> dict[str, Any]:
         "valid_xml": False, "viewBox": None, "width": None, "height": None,
         "layers": [], "text_count": 0, "path_count": 0, "rect_count": 0, "circle_count": 0,
         "line_count": 0, "text_samples": [], "all_text": [], "font_families": [],
-        "text_editable_likely": False, "provenance_attr_count": 0, "error": None,
+        "text_editable_likely": False, "provenance_attr_count": 0,
+        "text_overlap_warnings": [], "colors_used": [], "red_green_pair_warning": False, "error": None,
     }
     try:
         tree = ET.parse(path)
@@ -136,13 +141,19 @@ def inspect_svg_file(path: pathlib.Path) -> dict[str, Any]:
         info["width"] = root.attrib.get("width")
         info["height"] = root.attrib.get("height")
         fonts: set[str] = set()
+        colors: set[str] = set()
         texts: list[str] = []
+        text_boxes: list[tuple[str, float, float, float, float]] = []
         layers: list[str] = []
         prov = 0
         for el in root.iter():
             lt = _local_tag(el.tag)
             if any(k.startswith("data-source") or k == "data-value" for k in el.attrib):
                 prov += 1
+            for ca in ("fill", "stroke"):
+                cv = (el.attrib.get(ca) or "").strip().lower()
+                if re.fullmatch(r"#[0-9a-f]{6}", cv) and cv not in ("#ffffff", "#000000", "#111111", "#222222", "#333333", "#e5e7eb", "#1f2937"):
+                    colors.add(cv)
             ff = el.attrib.get("font-family", "")
             if not ff and "style" in el.attrib:
                 m = re.search(r"font-family\s*:\s*([^;]+)", el.attrib["style"])
@@ -156,6 +167,14 @@ def inspect_svg_file(path: pathlib.Path) -> dict[str, Any]:
                 t = "".join(el.itertext()).strip()
                 if t:
                     texts.append(t)
+                    tx = _try_float(el.attrib.get("x"))
+                    ty = _try_float(el.attrib.get("y"))
+                    fs = _try_float((el.attrib.get("font-size") or "10").replace("px", "").replace("pt", "")) or 10.0
+                    if tx is not None and ty is not None and "rotate" not in el.attrib.get("transform", ""):
+                        tw = max(fs, len(t) * fs * 0.52)
+                        anch = (el.attrib.get("text-anchor") or "start").lower()
+                        x0 = tx - tw / 2.0 if anch == "middle" else (tx - tw if anch == "end" else tx)
+                        text_boxes.append((t[:24], x0, ty - fs, x0 + tw, ty + fs * 0.2))
                 info["text_count"] += 1
             elif lt == "path":
                 info["path_count"] += 1
@@ -165,15 +184,60 @@ def inspect_svg_file(path: pathlib.Path) -> dict[str, Any]:
                 info["circle_count"] += 1
             elif lt == "line":
                 info["line_count"] += 1
+        # Estimate pairwise overlapping axis-aligned SVG <text> nodes (heuristic warning)
+        ov_warns: list[str] = []
+        for i in range(min(len(text_boxes), 80)):
+            n1, ax1, ay1, ax2, ay2 = text_boxes[i]
+            for j in range(i + 1, min(len(text_boxes), 80)):
+                n2, bx1, by1, bx2, by2 = text_boxes[j]
+                ix = max(0.0, min(ax2, bx2) - max(ax1, bx1))
+                iy = max(0.0, min(ay2, by2) - max(ay1, by1))
+                if ix * iy > 0:
+                    min_a = max(1.0, min((ax2 - ax1) * (ay2 - ay1), (bx2 - bx1) * (by2 - by1)))
+                    if (ix * iy) / min_a > 0.35:
+                        ov_warns.append(f"{n1!r} <-> {n2!r}")
+                        if len(ov_warns) >= 6:
+                            break
+            if len(ov_warns) >= 6:
+                break
+        # Red-green colorblind hazard check (pure bright red & bright green co-occurring)
+        has_red = any(int(c[1:3], 16) > 190 and int(c[3:5], 16) < 75 and int(c[5:7], 16) < 75 for c in colors)
+        has_grn = any(int(c[3:5], 16) > 175 and int(c[1:3], 16) < 80 and int(c[5:7], 16) < 85 for c in colors)
         info["layers"] = layers[:60]
         info["all_text"] = texts
         info["text_samples"] = texts[:20]
         info["font_families"] = sorted(fonts)[:15]
+        info["colors_used"] = sorted(colors)[:20]
+        info["red_green_pair_warning"] = bool(has_red and has_grn)
+        info["text_overlap_warnings"] = ov_warns
         info["provenance_attr_count"] = prov
         info["text_editable_likely"] = info["text_count"] > 0
     except Exception as exc:
         info["error"] = str(exc)
     return info
+
+
+def compute_svg_preservation_diff(orig_svg: pathlib.Path, edited_svg: pathlib.Path) -> dict[str, Any]:
+    """Compare original vs edited SVG to quantify untouched layers/elements and prove surgical editing."""
+    o_root = ET.parse(orig_svg).getroot()
+    e_root = ET.parse(edited_svg).getroot()
+    o_layers = {el.attrib["id"]: ET.tostring(el, encoding="unicode") for el in o_root.iter() if _local_tag(el.tag) == "g" and el.attrib.get("id")}
+    e_layers = {el.attrib["id"]: ET.tostring(el, encoding="unicode") for el in e_root.iter() if _local_tag(el.tag) == "g" and el.attrib.get("id")}
+    common_l = set(o_layers) & set(e_layers)
+    untouched_l = sorted(k for k in common_l if o_layers[k] == e_layers[k])
+    modified_l = sorted(k for k in common_l if o_layers[k] != e_layers[k])
+    o_ids = {el.attrib["id"]: ET.tostring(el, encoding="unicode") for el in o_root.iter() if el.attrib.get("id") and _local_tag(el.tag) != "g"}
+    e_ids = {el.attrib["id"]: ET.tostring(el, encoding="unicode") for el in e_root.iter() if el.attrib.get("id") and _local_tag(el.tag) != "g"}
+    untouched_el = sum(1 for k in (set(o_ids) & set(e_ids)) if o_ids[k] == e_ids[k])
+    return {
+        "orig_layers": len(o_layers), "edited_layers": len(e_layers),
+        "preserved_layer_ids": len(common_l), "untouched_layers": untouched_l[:30],
+        "modified_layers": modified_l[:30],
+        "removed_layers": sorted(set(o_layers) - set(e_layers))[:20],
+        "added_layers": sorted(set(e_layers) - set(o_layers))[:20],
+        "orig_named_elements": len(o_ids), "untouched_named_elements": untouched_el,
+        "layer_retention_rate": round(len(common_l) / max(1, len(o_layers)), 4) if o_layers else 1.0,
+    }
 
 
 def inspect_png_dpi(path: pathlib.Path) -> dict[str, Any]:
@@ -299,7 +363,26 @@ def cmd_init(args: argparse.Namespace) -> int:
                             text_units.append({"paragraph_id": str(u.get("paragraph_id") or u.get("id") or rel), "source_file": rel, "text": u["text"]})
                 else:
                     other_assets.append({"file": rel, "ext": ext, "bytes": p.stat().st_size, "sha256": sha256_file(p)})
-            elif ext in (".md", ".txt", ".xml", ".py"):
+            elif ext in (".xml", ".nxml"):
+                xroot = ET.parse(p).getroot()
+                t_found = 0
+                for tw in xroot.iter():
+                    if _local_tag(tw.tag) == "table-wrap":
+                        tid = tw.attrib.get("id") or f"{p.stem}-T{t_found+1}"
+                        trs = []
+                        for tr in tw.iter():
+                            if _local_tag(tr.tag) == "tr":
+                                cs = [re.sub(r"\s+", " ", "".join(c.itertext())).strip() for c in list(tr) if _local_tag(c.tag) in ("th", "td")]
+                                if cs:
+                                    trs.append(cs)
+                        if len(trs) >= 2:
+                            t_found += 1
+                            prof = _profile_table(trs[0], trs[1:])
+                            tables_idx.append({"file": f"{rel}#{tid}", "abs_path": p.as_posix(), "sha256": sha256_file(p), **prof})
+                txt = re.sub(r"\s+", " ", "".join(xroot.itertext())).strip()
+                text_units.append({"paragraph_id": p.stem, "source_file": rel, "text": txt[:8000]})
+                other_assets.append({"file": rel, "ext": ext, "bytes": p.stat().st_size, "sha256": sha256_file(p)})
+            elif ext in (".md", ".txt", ".py"):
                 txt = p.read_text(encoding="utf-8-sig", errors="replace")
                 text_units.append({"paragraph_id": p.stem, "source_file": rel, "text": txt[:8000]})
                 other_assets.append({"file": rel, "ext": ext, "bytes": p.stat().st_size, "sha256": sha256_file(p)})
@@ -490,6 +573,44 @@ def cmd_edit_svg(args: argparse.Namespace) -> int:
                     parent.remove(id_map[target_id])
                     changelog.append({"step": idx_op, "action": action, "id": target_id, "reason": op.get("reason", "")})
                     break
+        elif action == "replace_color":
+            old_c = str(op.get("old_color") or "").strip().lower()
+            new_c = str(op.get("new_color") or "").strip()
+            hits = 0
+            if old_c and new_c:
+                for el in root.iter():
+                    for ca in ("fill", "stroke"):
+                        if (el.attrib.get(ca) or "").strip().lower() == old_c:
+                            el.attrib[ca] = new_c
+                            hits += 1
+                    st_s = el.attrib.get("style", "")
+                    if old_c in st_s.lower():
+                        el.attrib["style"] = re.sub(re.escape(old_c), new_c, st_s, flags=re.I)
+                        hits += 1
+            changelog.append({"step": idx_op, "action": action, "old_color": old_c, "new_color": new_c, "hits": hits, "reason": op.get("reason", "")})
+        elif action == "set_text_italic":
+            match_s = op.get("match")
+            cands = [id_map[target_id]] if (target_id and target_id in id_map) else [e for e in root.iter() if _local_tag(e.tag) in ("text", "tspan")]
+            hits = 0
+            for el in cands:
+                if match_s is None or (el.text and str(match_s) in el.text):
+                    el.attrib["font-style"] = "italic"
+                    hits += 1
+            changelog.append({"step": idx_op, "action": action, "id": target_id, "match": match_s, "hits": hits, "reason": op.get("reason", "")})
+        elif action == "scale_rect_bar" and target_id in id_map:
+            el = id_map[target_id]
+            base_y = float(op["baseline_y"])
+            old_v = float(op["old_value"])
+            new_v = float(op["new_value"])
+            old_h = float(el.attrib.get("height", 0))
+            if old_v != 0:
+                new_h = max(0.5, old_h * (new_v / old_v))
+                new_y = base_y - new_h
+                before_geo = {"y": el.attrib.get("y"), "height": el.attrib.get("height")}
+                el.attrib["height"] = f"{new_h:.2f}"
+                el.attrib["y"] = f"{new_y:.2f}"
+                el.attrib["data-source-value"] = str(new_v)
+                changelog.append({"step": idx_op, "action": action, "id": target_id, "before": before_geo, "after": {"y": el.attrib["y"], "height": el.attrib["height"], "value": new_v}, "reason": op.get("reason", "")})
         else:
             changelog.append({"step": idx_op, "action": action, "status": "skipped_target_not_found", "id": target_id})
 
@@ -787,18 +908,74 @@ def _render_matplotlib(spec: dict[str, Any], panel_bundles: list[tuple[dict[str,
                 for si, s in enumerate(sers):
                     idxs = [cats.index(str(x)) + (si - (ns - 1) / 2.0) * bw for x in s["xs"]]
                     yerr = [e if e is not None else 0.0 for e in s["errs"]] if any(e is not None for e in s["errs"]) else None
-                    ax.bar(idxs, s["ys"], width=bw, color=s["color"], edgecolor="#1f2937", linewidth=0.5, label=s["label"], yerr=yerr, capsize=2.5 if yerr else 0)
+                    bars = ax.bar(idxs, s["ys"], width=bw, color=s["color"], edgecolor="#1f2937", linewidth=0.5, label=s["label"], yerr=yerr, capsize=2.5 if yerr else 0)
+                    if panel.get("show_value_labels"):
+                        for b_rect, yv in zip(bars, s["ys"]):
+                            ax.text(b_rect.get_x() + b_rect.get_width() / 2.0, yv, f"{yv:.3g}", ha="center", va="bottom", fontsize=max(5.5, preset["font_pt"] - 1.5))
                 ax.set_xticks(range(len(cats)))
                 ax.set_xticklabels(cats, rotation=15 if max((len(c) for c in cats), default=0) > 10 else 0)
                 if panel.get("y_zero_baseline", True) and panel.get("y_scale", "linear") != "log10":
                     vals = [y for s in sers for y in s["ys"]]
                     if vals and min(vals) >= 0:
                         ax.set_ylim(bottom=0.0)
+            elif ctype == "horizontal_bar" and sers:
+                cats = list(dict.fromkeys(str(x) for s in sers for x in s["xs"]))
+                ns = len(sers)
+                bh = 0.76 / max(1, ns)
+                for si, s in enumerate(sers):
+                    idxs = [cats.index(str(x)) + (si - (ns - 1) / 2.0) * bh for x in s["xs"]]
+                    xerr = [e if e is not None else 0.0 for e in s["errs"]] if any(e is not None for e in s["errs"]) else None
+                    ax.barh(idxs, s["ys"], height=bh, color=s["color"], edgecolor="#1f2937", linewidth=0.5, label=s["label"], xerr=xerr, capsize=2.5 if xerr else 0)
+                ax.set_yticks(range(len(cats)))
+                ax.set_yticklabels(cats)
+                if panel.get("y_zero_baseline", True):
+                    vals = [y for s in sers for y in s["ys"]]
+                    if vals and min(vals) >= 0:
+                        ax.set_xlim(left=0.0)
+            elif ctype == "stacked_bar" and sers:
+                cats = list(dict.fromkeys(str(x) for s in sers for x in s["xs"]))
+                bottoms = [0.0] * len(cats)
+                for s in sers:
+                    vmap = {str(x): y for x, y in zip(s["xs"], s["ys"])}
+                    ys_a = [vmap.get(c, 0.0) for c in cats]
+                    ax.bar(range(len(cats)), ys_a, bottom=bottoms, width=0.65, color=s["color"], edgecolor="#1f2937", linewidth=0.5, label=s["label"])
+                    bottoms = [b0 + y0 for b0, y0 in zip(bottoms, ys_a)]
+                ax.set_xticks(range(len(cats)))
+                ax.set_xticklabels(cats, rotation=15 if max((len(c) for c in cats), default=0) > 10 else 0)
+            elif ctype == "heatmap" and (panel.get("z_matrix") or sers):
+                zmat = panel.get("z_matrix") or [s["ys"] for s in sers]
+                row_lbls = panel.get("row_labels") or [s["label"] for s in sers]
+                col_lbls = panel.get("col_labels") or ([str(x) for x in sers[0]["xs"]] if sers else [])
+                im = ax.imshow(zmat, cmap=str(panel.get("cmap", "viridis")), aspect="auto")
+                ax.set_yticks(range(len(row_lbls)))
+                ax.set_yticklabels(row_lbls)
+                ax.set_xticks(range(len(col_lbls)))
+                ax.set_xticklabels(col_lbls, rotation=25, ha="right")
+                if panel.get("annotate_cells", True) and len(zmat) <= 12 and (len(zmat[0]) if zmat else 0) <= 12:
+                    flat = [v for r in zmat for v in r]
+                    mid_v = (min(flat) + max(flat)) / 2.0 if flat else 0.0
+                    for ri, rvals in enumerate(zmat):
+                        for ci, cv in enumerate(rvals):
+                            ax.text(ci, ri, f"{cv:.2f}", ha="center", va="center", fontsize=max(5.5, preset["font_pt"] - 1.2), color="#ffffff" if cv < mid_v else "#111111")
+                fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+            elif ctype == "violin" and sers:
+                data_lists = [s["ys"] for s in sers if len(s["ys"]) >= 2]
+                labels = [s["label"] for s in sers if len(s["ys"]) >= 2]
+                if data_lists:
+                    vp = ax.violinplot(data_lists, showmedians=True, showextrema=True)
+                    for body, s in zip(vp["bodies"], sers):
+                        body.set_facecolor(s["color"])
+                        body.set_alpha(0.7)
+                    ax.set_xticks(range(1, len(labels) + 1))
+                    ax.set_xticklabels(labels)
             elif ctype == "boxplot" and sers:
                 data_lists = [s["ys"] for s in sers if s["ys"]]
                 labels = [s["label"] for s in sers if s["ys"]]
                 if data_lists:
-                    bp = ax.boxplot(data_lists, labels=labels, patch_artist=True)
+                    try:
+                        bp = ax.boxplot(data_lists, tick_labels=labels, patch_artist=True)
+                    except TypeError:
+                        bp = ax.boxplot(data_lists, labels=labels, patch_artist=True)
                     for patch, s in zip(bp["boxes"], sers):
                         patch.set_facecolor(s["color"])
                         patch.set_alpha(0.75)
@@ -834,10 +1011,15 @@ def _render_matplotlib(spec: dict[str, Any], panel_bundles: list[tuple[dict[str,
             ax.spines["right"].set_visible(False)
             ax.grid(axis="y", color="#e5e7eb", linewidth=0.6)
             ax.set_axisbelow(True)
-            if len(sers) >= 1 and ctype != "boxplot":
+            if len(sers) >= 1 and ctype not in ("boxplot", "violin", "heatmap"):
                 ax.legend(frameon=False, fontsize=max(6.5, preset["font_pt"] - 1.0))
             for ann in (panel.get("significance_annotations") or []):
-                if isinstance(ann, dict) and "x" in ann and "y" in ann:
+                if isinstance(ann, dict) and "x1" in ann and "x2" in ann and "y" in ann:
+                    x1, x2, yb = float(ann["x1"]), float(ann["x2"]), float(ann["y"])
+                    h_tick = float(ann.get("h", max(0.02 * abs(yb), 0.15)))
+                    ax.plot([x1, x1, x2, x2], [yb, yb + h_tick, yb + h_tick, yb], color="#111111", linewidth=0.9)
+                    ax.text((x1 + x2) / 2.0, yb + h_tick, str(ann.get("text", "*")), ha="center", va="bottom", fontweight="bold", fontsize=max(6.5, preset["font_pt"] - 0.5))
+                elif isinstance(ann, dict) and "x" in ann and "y" in ann:
                     ax.text(float(ann["x"]), float(ann["y"]), str(ann.get("text", "*")), ha="center", va="bottom", fontweight="bold")
         for extra_ax in axes_flat[n_p:]:
             extra_ax.axis("off")
@@ -878,6 +1060,16 @@ def _try_convert_svg_previews(svg_path: pathlib.Path, out_dir: pathlib.Path, ste
             return [png_p.name, pdf_p.name], None
         except Exception as exc:
             return created, f"rsvg_failed:{exc}"
+    inkscape = shutil.which("inkscape")
+    if inkscape:
+        try:
+            png_p = out_dir / f"{stem}.png"
+            pdf_p = out_dir / f"{stem}.pdf"
+            subprocess.run([inkscape, str(svg_path), "--export-dpi=300", f"--export-filename={png_p}"], check=True, stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+            subprocess.run([inkscape, str(svg_path), f"--export-filename={pdf_p}"], check=True, stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+            return [png_p.name, pdf_p.name], None
+        except Exception as exc:
+            return created, f"inkscape_failed:{exc}"
     return created, "no_svg_rasterizer_available"
 
 
@@ -903,24 +1095,41 @@ def cmd_build(args: argparse.Namespace) -> int:
     all_prov: list[dict[str, Any]] = []
     panel_bundles: list[tuple[dict[str, Any], list[dict[str, Any]]]] = []
 
+    svg_pres_diff: dict[str, Any] | None = None
+    merged_changelog = list(spec.get("change_log") or [])
+    if spec.get("svg_changelog_path") and pathlib.Path(spec["svg_changelog_path"]).is_file():
+        try:
+            scl = read_json_strict(pathlib.Path(spec["svg_changelog_path"]))
+            if isinstance(scl, dict) and isinstance(scl.get("changelog"), list):
+                merged_changelog.extend(scl["changelog"])
+        except Exception as exc:
+            warnings.append(f"Could not merge svg_changelog_path: {exc}")
+
+    # Always resolve panel source bindings when provided (populates element-provenance.csv even in edited_svg mode!)
+    for panel in (spec.get("panels") or []):
+        sers, prov, pw = _resolve_panel_data(panel, input_dir)
+        panel_bundles.append((panel, sers))
+        all_prov.extend(prov)
+        if mode != "edited_svg":
+            warnings.extend(pw)
+
     if mode == "edited_svg" and spec.get("edited_svg_path") and pathlib.Path(spec["edited_svg_path"]).is_file():
         src = pathlib.Path(spec["edited_svg_path"]).resolve()
         dst = output_dir / f"{stem}.svg"
         if src != dst:
             shutil.copy2(src, dst)
         artifacts.append(dst.name)
+        if spec.get("original_svg_path") and pathlib.Path(spec["original_svg_path"]).is_file():
+            try:
+                svg_pres_diff = compute_svg_preservation_diff(pathlib.Path(spec["original_svg_path"]), dst)
+            except Exception as exc:
+                warnings.append(f"SVG preservation diff failed: {exc}")
         conv, conv_err = _try_convert_svg_previews(dst, output_dir, stem)
         artifacts.extend(conv)
         if conv_err:
             runtime_blocked.append({"item": f"{stem}.png/.pdf", "detail": conv_err})
             warnings.append(f"Preview rasterization skipped ({conv_err}); editable SVG delivered.")
     else:
-        for panel in (spec.get("panels") or []):
-            sers, prov, pw = _resolve_panel_data(panel, input_dir)
-            panel_bundles.append((panel, sers))
-            all_prov.extend(prov)
-            warnings.extend(pw)
-
         svg_path = output_dir / f"{stem}.svg"
         used_mpl = False
         if not args.stdlib_svg:
@@ -938,13 +1147,40 @@ def cmd_build(args: argparse.Namespace) -> int:
             if conv_err:
                 runtime_blocked.append({"item": "png_pdf_preview", "detail": conv_err})
 
-    # Write standalone reproduce_figure.py snapshot
+    out_svg_sha = sha256_file(output_dir / f"{stem}.svg") if (output_dir / f"{stem}.svg").is_file() else ""
+    # Write REAL standalone executable reproduce_figure.py launcher with SHA-256 verification
     repro_src = (
         "#!/usr/bin/env python3\n"
-        '"""Standalone provenance note & reproduction launcher for this figure."""\n'
-        "import pathlib, subprocess, sys\n"
+        f'"""Executable reproduction & SHA-256 verification launcher for figure {stem!r}."""\n'
+        "import argparse, hashlib, pathlib, subprocess, sys\n\n"
         f"STEM = {stem!r}\n"
-        'print(f"Reproduce {STEM} by running chart_engine.py build --spec chart-spec.snapshot.json --work work --output output")\n'
+        f"EXPECTED_SVG_SHA256 = {out_svg_sha!r}\n\n"
+        "def sha256(p):\n"
+        "    h = hashlib.sha256()\n"
+        "    with open(p, 'rb') as fh:\n"
+        "        for ch in iter(lambda: fh.read(65536), b''): h.update(ch)\n"
+        "    return h.hexdigest()\n\n"
+        "def main():\n"
+        "    ap = argparse.ArgumentParser(description='Reproduce figure from saved chart-spec.snapshot.json.')\n"
+        "    ap.add_argument('--engine', default='/skills/weekly-skill/scripts/chart_engine.py', help='Path to chart_engine.py')\n"
+        "    ap.add_argument('--input', default='/input', help='Input directory')\n"
+        "    ap.add_argument('--case', default='/input/case.json', help='Path to case.json')\n"
+        "    ap.add_argument('--work', default='repro_work', help='Work directory')\n"
+        "    ap.add_argument('--output', default='repro_output', help='Output directory')\n"
+        "    ap.add_argument('--stdlib-svg', action='store_true', help='Force stdlib SVG renderer')\n"
+        "    a = ap.parse_args()\n"
+        "    here = pathlib.Path(__file__).resolve().parent\n"
+        "    cmd = [sys.executable, '-B', a.engine, 'build', '--spec', str(here / 'chart-spec.snapshot.json'), '--input', a.input, '--work', a.work, '--output', a.output]\n"
+        "    if pathlib.Path(a.case).is_file(): cmd.extend(['--case', a.case])\n"
+        "    if a.stdlib_svg: cmd.append('--stdlib-svg')\n"
+        "    rc = subprocess.run(cmd).returncode\n"
+        "    out_svg = pathlib.Path(a.output) / f'{STEM}.svg'\n"
+        "    if rc == 0 and out_svg.is_file() and EXPECTED_SVG_SHA256:\n"
+        "        got = sha256(out_svg)\n"
+        "        print(f'SVG SHA-256 match={got == EXPECTED_SVG_SHA256} (got={got[:12]}, expected={EXPECTED_SVG_SHA256[:12]})')\n"
+        "    return rc\n\n"
+        "if __name__ == '__main__':\n"
+        "    raise SystemExit(main())\n"
     )
     write_text_lf(output_dir / "reproduce_figure.py", repro_src)
     write_json_lf(output_dir / "chart-spec.snapshot.json", spec)
@@ -959,8 +1195,11 @@ def cmd_build(args: argparse.Namespace) -> int:
             w.writerow(r)
     artifacts.append("element-provenance.csv")
 
-    # Write change-log.json
-    write_json_lf(output_dir / "change-log.json", {"edits": spec.get("change_log") or []})
+    # Write change-log.json (with merged edit-svg log + preservation diff when applicable)
+    cl_doc: dict[str, Any] = {"edits": merged_changelog}
+    if svg_pres_diff is not None:
+        cl_doc["svg_preservation_diff"] = svg_pres_diff
+    write_json_lf(output_dir / "change-log.json", cl_doc)
     artifacts.append("change-log.json")
 
     # === 6-CHECKPOINT DETERMINISTIC FIGURE AUDIT ===
@@ -976,9 +1215,12 @@ def cmd_build(args: argparse.Namespace) -> int:
     if missing_entities:
         warnings.append(f"CP1 entities missing from SVG/caption: {missing_entities[:6]}")
 
-    # CP2: Spatial / panel tags
+    # CP2: Spatial / panel tags & estimated SVG text collision check
     panel_ids = [str(p.get("panel_id", "")) for p in (spec.get("panels") or []) if p.get("panel_id")]
-    cp2_ok = bool(svg_info.get("valid_xml"))
+    text_ov = list(svg_info.get("text_overlap_warnings") or [])
+    if text_ov:
+        warnings.append(f"CP2 potential overlapping SVG <text> nodes: {text_ov[:4]}")
+    cp2_ok = bool(svg_info.get("valid_xml")) and (not text_ov)
 
     # CP3: Data encoding (bar y=0 baseline & log positivity & exact source match)
     bar_trunc_flags = 0
@@ -1001,6 +1243,8 @@ def cmd_build(args: argparse.Namespace) -> int:
             warnings.append(f"CP4 panel {panel.get('panel_id')}: y_label missing or placeholder")
     if CJK_RE.search(svg_joined_text) and not detect_cjk_fonts() and png_file.is_file():
         warnings.append("CP4 CJK labels detected without verified system CJK TTF font; inspect PNG preview for glyph fallback.")
+    if svg_info.get("red_green_pair_warning"):
+        warnings.append("CP4 bright red + bright green colors co-occur in SVG; prefer colorblind-safe Okabe-Ito palette.")
 
     # CP5: Editable source file (real <text> elements in SVG!)
     cp5_editable = bool(svg_info.get("valid_xml") and svg_info.get("text_count", 0) > 0)
@@ -1015,10 +1259,10 @@ def cmd_build(args: argparse.Namespace) -> int:
 
     checkpoints = {
         "cp1_scientific_entities": {"declared": len(entities), "missing": missing_entities, "pass": not missing_entities},
-        "cp2_spatial_relations": {"panel_ids": panel_ids, "viewBox": svg_info.get("viewBox"), "pass": cp2_ok},
+        "cp2_spatial_relations": {"panel_ids": panel_ids, "viewBox": svg_info.get("viewBox"), "text_overlaps": text_ov, "pass": cp2_ok},
         "cp3_data_encoding": {"mapped_elements": len(all_prov), "max_abs_diff": max_diff, "truncated_bar_flags": bar_trunc_flags, "pass": max_diff <= 1e-9 and bar_trunc_flags == 0},
-        "cp4_legend_annotations": {"unit_flags": unit_flags, "pass": unit_flags == 0},
-        "cp5_editable_source": {"svg_valid_xml": svg_info.get("valid_xml"), "svg_text_nodes": svg_info.get("text_count", 0), "svg_provenance_attrs": svg_info.get("provenance_attr_count", 0), "pass": cp5_editable},
+        "cp4_legend_annotations": {"unit_flags": unit_flags, "red_green_hazard": svg_info.get("red_green_pair_warning", False), "pass": unit_flags == 0},
+        "cp5_editable_source": {"svg_valid_xml": svg_info.get("valid_xml"), "svg_text_nodes": svg_info.get("text_count", 0), "svg_provenance_attrs": svg_info.get("provenance_attr_count", 0), "svg_preservation_diff": svg_pres_diff, "pass": cp5_editable},
         "cp6_export_format": {"svg": svg_file.is_file(), "png": png_info["valid_png"], "png_dpi_x": png_info["dpi_x"], "pdf": pdf_ok, "pass": svg_file.is_file()},
     }
 
@@ -1048,7 +1292,8 @@ def cmd_build(args: argparse.Namespace) -> int:
             "artifacts": artifacts,
             "provenance_count": len(all_prov),
             "six_checkpoint_audit": checkpoints,
-            "change_log": spec.get("change_log") or [],
+            "svg_preservation_diff": svg_pres_diff,
+            "change_log": merged_changelog,
         },
         "claims": spec.get("claims") or [],
         "uncertainties": uncertainties,
