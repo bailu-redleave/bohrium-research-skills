@@ -1,0 +1,15 @@
+{
+  "case_id": "DEMO-SCREEN-01",
+  "research_question": "Which peer-reviewed empirical studies evaluate solid-state electrolyte lithium dendrite suppression using ceramic interlayers under cycling temperatures >= 25 C?",
+  "output_contract": {
+    "required": ["case_id", "status", "screened_records", "sources", "uncertainties", "artifacts"],
+    "properties": {
+      "case_id": {"type": "string"},
+      "status": {"type": "string", "enum": ["answered", "partial", "failed"]},
+      "screened_records": {"type": "array"},
+      "sources": {"type": "array"},
+      "uncertainties": {"type": "array"},
+      "artifacts": {"type": "array"}
+    }
+  }
+}

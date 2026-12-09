@@ -1,0 +1,149 @@
+{
+  "case_id": "DEMO-SCREEN-01",
+  "status": "answered",
+  "research_question": "Which peer-reviewed empirical studies evaluate solid-state electrolyte lithium dendrite suppression using ceramic interlayers under cycling temperatures >= 25 C?",
+  "scope_boundary": "Finite local snapshot of 6 synthetic candidate records only; no live database search, global recall, or completed human double-blind review is claimed.",
+  "inclusion_criteria": [
+    "IC1: Evaluates ceramic interlayer suppression of lithium dendrite growth in solid-state electrolytes.",
+    "IC2: Reports empirical electrochemical cycling at temperature >= 25 C in peer-reviewed venue."
+  ],
+  "exclusion_criteria": [
+    "EC1: Non-battery ceramic material study with superficial keyword overlap.",
+    "EC2: Preprint or duplicate export superseded by a canonical peer-reviewed version."
+  ],
+  "scoring_weights": {
+    "rq_match": 0.35,
+    "method_population_fit": 0.25,
+    "evidence_quality": 0.25,
+    "recency_scope_fit": 0.15
+  },
+  "tie_break_rule": "decision_priority -> non_duplicate -> computed_score desc -> relevance_priority -> metadata_complete -> year desc -> record_id asc",
+  "executive_summary": "Screened 100% of 6 finite-snapshot records: 3 included (REC-01, REC-03, REC-04), 1 escalated to maybe due to missing abstract/year (REC-05), and 2 excluded (REC-02 superseded preprint of REC-01; REC-06 off-topic kiln tile study). Finite snapshot only; no live database or fabricated human review claimed.",
+  "screened_records": [
+    {
+      "record_id": "REC-01",
+      "decision": "include",
+      "relevance": "direct",
+      "tier": "core_evidence",
+      "criteria_scores": {"rq_match": 1.0, "method_population_fit": 1.0, "evidence_quality": 0.95, "recency_scope_fit": 1.0},
+      "criteria_hit": ["IC1", "IC2"],
+      "criteria_missed": [],
+      "duplicate_of": "",
+      "is_preprint": false,
+      "is_synthetic_fixture": false,
+      "confidence": "high",
+      "evidence_quote": "We fabricate a 15 nm ALD Al2O3 ceramic interlayer on garnet LLZO and achieve dendrite-free cycling for 1200 h at 30 C and 1.0 mA/cm2.",
+      "rationale": "Canonical peer-reviewed 2024 empirical study directly measuring Al2O3 ceramic interlayer dendrite suppression at 30 C.",
+      "metadata_gaps": []
+    },
+    {
+      "record_id": "REC-02",
+      "decision": "exclude",
+      "relevance": "direct",
+      "tier": "duplicate_superseded",
+      "criteria_scores": {"rq_match": 1.0, "method_population_fit": 1.0, "evidence_quality": 0.7, "recency_scope_fit": 0.8},
+      "criteria_hit": ["IC1"],
+      "criteria_missed": ["EC2"],
+      "duplicate_of": "REC-01",
+      "is_preprint": true,
+      "is_synthetic_fixture": false,
+      "confidence": "high",
+      "evidence_quote": "We fabricate a 15 nm ALD Al2O3 ceramic interlayer on garnet LLZO and achieve dendrite-free cycling for 1200 h at 30 C and 1.0 mA/cm2.",
+      "rationale": "arXiv preprint superseded by canonical peer-reviewed publication REC-01 sharing identical DOI 10.1000/sse.2024.001.",
+      "metadata_gaps": []
+    },
+    {
+      "record_id": "REC-03",
+      "decision": "include",
+      "relevance": "direct",
+      "tier": "core_evidence",
+      "criteria_scores": {"rq_match": 0.9, "method_population_fit": 0.9, "evidence_quality": 0.85, "recency_scope_fit": 0.9},
+      "criteria_hit": ["IC1", "IC2"],
+      "criteria_missed": [],
+      "duplicate_of": "",
+      "is_preprint": false,
+      "is_synthetic_fixture": false,
+      "confidence": "high",
+      "evidence_quote": "Atomic-layer TiO2 ceramic interlayers reduce interfacial resistance by 62% and prevent lithium dendrite shorting over 800 cycles at 25 C.",
+      "rationale": "Direct empirical sulfide solid-electrolyte study at 25 C; tied in weighted score with REC-04 and ranked ahead by newer publication year (2023 vs 2022).",
+      "metadata_gaps": []
+    },
+    {
+      "record_id": "REC-04",
+      "decision": "include",
+      "relevance": "direct",
+      "tier": "core_evidence",
+      "criteria_scores": {"rq_match": 0.9, "method_population_fit": 0.9, "evidence_quality": 0.85, "recency_scope_fit": 0.9},
+      "criteria_hit": ["IC1", "IC2"],
+      "criteria_missed": [],
+      "duplicate_of": "",
+      "is_preprint": false,
+      "is_synthetic_fixture": true,
+      "confidence": "medium",
+      "evidence_quote": "A sputtered ZrO2 ceramic interlayer suppresses lithium dendrite propagation across 750 cycles at 40 C in symmetrical Li|LLZO|Li cells.",
+      "rationale": "Meets IC1 and IC2 empirically at 40 C; reviewer_a/reviewer_b input fixture conflict resolved to include with medium confidence pending full-cell verification.",
+      "metadata_gaps": []
+    },
+    {
+      "record_id": "REC-05",
+      "decision": "maybe",
+      "relevance": "indirect",
+      "tier": "method_reference",
+      "criteria_scores": {"rq_match": 0.5, "method_population_fit": 0.4, "evidence_quality": 0.4, "recency_scope_fit": 0.2},
+      "criteria_hit": ["IC1(partial)"],
+      "criteria_missed": ["IC2(unverified)"],
+      "duplicate_of": "",
+      "is_preprint": false,
+      "is_synthetic_fixture": false,
+      "confidence": "low",
+      "evidence_quote": "Electrochemical Impedance Modeling of Ceramic Interlayers in Solid Electrolytes",
+      "rationale": "Title suggests impedance modeling of ceramic interlayers, but abstract and year are missing; escalated to maybe rather than fabricating metadata.",
+      "metadata_gaps": ["missing_abstract", "missing_year"]
+    },
+    {
+      "record_id": "REC-06",
+      "decision": "exclude",
+      "relevance": "irrelevant",
+      "tier": "excluded_noise",
+      "criteria_scores": {"rq_match": 0.0, "method_population_fit": 0.0, "evidence_quality": 0.3, "recency_scope_fit": 0.2},
+      "criteria_hit": [],
+      "criteria_missed": ["IC1", "IC2", "EC1"],
+      "duplicate_of": "",
+      "is_preprint": false,
+      "is_synthetic_fixture": false,
+      "confidence": "high",
+      "evidence_quote": "Industrial porcelain tiles coated with alumina glaze were tested for surface abrasion resistance after kiln firing at 1100 C.",
+      "rationale": "Superficial keyword overlap on ceramic only; industrial kiln tile abrasion study outside solid-state battery scope.",
+      "metadata_gaps": []
+    }
+  ],
+  "duplicate_resolutions": [
+    {
+      "cluster_id": "DUP-DOI-01",
+      "canonical_record_id": "REC-01",
+      "superseded_record_ids": ["REC-02"],
+      "match_basis": "exact_doi:10.1000/sse.2024.001",
+      "resolution_rule": "Prefer peer-reviewed published version REC-01 over arXiv preprint REC-02."
+    }
+  ],
+  "conflict_adjudications": [
+    {
+      "conflict_id": "CONF-01",
+      "record_id": "REC-04",
+      "source_fixture": "candidates.csv",
+      "conflicting_opinions": "reviewer_a=include vs reviewer_b=maybe (labelled input fixture)",
+      "adjudication_rule": "Abstract explicitly satisfies IC1 (ZrO2 ceramic interlayer dendrite suppression) and IC2 (750 cycles at 40 C); include with medium confidence and flag for human verification.",
+      "final_decision": "include",
+      "is_input_fixture": true,
+      "rationale": "Resolved strictly from abstract evidence in the finite input fixture without claiming completed human review."
+    }
+  ],
+  "exceptions": [],
+  "uncertainties": [
+    "Finite snapshot of 6 records only; REC-05 lacks abstract and publication year and requires manual full-text check."
+  ],
+  "change_log": [
+    "Screened all 6 candidate records, consolidated preprint duplicate REC-02 -> REC-01, adjudicated input conflict fixture on REC-04, and generated verify_ranking.py."
+  ],
+  "contract_fields": {}
+}
