@@ -1,0 +1,57 @@
+{
+  "case_id": "SYNTHETIC_KBQA_DEMO_001",
+  "status": "answered",
+  "executive_summary": "Answered Q01 with authoritative v2 published citation (flagging superseded v1 draft conflict) and honestly abstained on Q02 (insufficient_evidence in KB).",
+  "answers": [
+    {
+      "question_id": "Q01",
+      "question": "What is the authoritative operating temperature ceiling in the latest protocol?",
+      "answer_status": "conflicting_versions",
+      "answer": "The authoritative v2 final protocol specifies 85 C (superseding the earlier v1 draft value of 65 C per the administrative version note).",
+      "citations": [
+        {
+          "source_id": "protocol_v2_final.md",
+          "version_tag": "v2",
+          "paragraph_id": "protocol_v2_final.md:P002",
+          "location": "Operating Limits",
+          "quote": "Revised operating temperature ceiling is 85 C after gasket upgrade (supersedes v1 draft 65 C)."
+        }
+      ],
+      "version_notes": "protocol_v2_final.md supersedes protocol_v1_draft.md; duplicate copy noted.",
+      "missing_evidence_note": ""
+    },
+    {
+      "question_id": "Q02",
+      "question": "What is the 5-year corrosion fatigue limit in seawater?",
+      "answer_status": "insufficient_evidence",
+      "answer": "The supplied knowledge base contains no seawater or 5-year corrosion fatigue measurements.",
+      "citations": [],
+      "version_notes": "",
+      "missing_evidence_note": "No seawater corrosion dataset or 5-year fatigue report exists in any file under /input/."
+    }
+  ],
+  "version_conflicts": [
+    {
+      "summary": "Operating temperature ceiling changed from 65 C (v1 draft) to 85 C (v2 final).",
+      "authoritative_version": "protocol_v2_final.md (v2)",
+      "version_a": {
+        "source_id": "protocol_v1_draft.md",
+        "version_tag": "v1",
+        "location": "Operating Limits",
+        "quote": "Initial draft operating temperature ceiling is 65 C."
+      },
+      "version_b": {
+        "source_id": "protocol_v2_final.md",
+        "version_tag": "v2",
+        "location": "Operating Limits",
+        "quote": "Revised operating temperature ceiling is 85 C after gasket upgrade (supersedes v1 draft 65 C)."
+      }
+    }
+  ],
+  "duplicate_and_version_map": [
+    {"relation": "preprint_or_draft_to_final", "primary_source": "protocol_v2_final.md", "related_sources": ["protocol_v1_draft.md"], "note": "v2 explicitly supersedes v1."}
+  ],
+  "exceptions": [],
+  "uncertainties": {"missing_in_kb": ["Q02: 5-year seawater corrosion fatigue data"], "unreadable_files": [], "version_conflicts": ["Temperature ceiling 65 C (v1) vs 85 C (v2)"], "human_confirmation_needed": []},
+  "change_log": [{"step": "build", "detail": "Audited 2 KB questions with versioned citations and honest abstention."}]
+}

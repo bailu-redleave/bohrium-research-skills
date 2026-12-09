@@ -1,0 +1,23 @@
+{
+  "case_id": "SYNTHETIC_KBQA_DEMO_001",
+  "title": "Synthetic Versioned KB Q&A Demo (Illustrative Only)",
+  "questions": [
+    {"question_id": "Q01", "question": "What is the authoritative operating temperature ceiling in the latest protocol?"},
+    {"question_id": "Q02", "question": "What is the 5-year corrosion fatigue limit in seawater?"}
+  ],
+  "output_contract": {
+    "type": "object",
+    "required": ["case_id", "status", "summary", "answers", "version_conflicts", "sources", "uncertainties", "artifacts"],
+    "properties": {
+      "case_id": {"type": "string"},
+      "status": {"type": "string", "enum": ["answered", "partial", "insufficient_evidence", "input_error"]},
+      "summary": {"type": "string"},
+      "answers": {"type": "array"},
+      "version_conflicts": {"type": "array"},
+      "sources": {"type": "array"},
+      "uncertainties": {"type": "object"},
+      "artifacts": {"type": "array"}
+    },
+    "additionalProperties": false
+  }
+}
