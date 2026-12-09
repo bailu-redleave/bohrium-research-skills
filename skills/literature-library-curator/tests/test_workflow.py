@@ -54,6 +54,9 @@ class TestLiteratureLibraryCurator(unittest.TestCase):
             self.assertEqual(len(ops1), 4)
             for op in ops1:
                 self.assertTrue((out / op["dest_rel"]).is_file())
+            self.assertTrue((work / "corpus-digest.md").is_file())
+            self.assertTrue((out / "library-index.json").is_file())
+            self.assertTrue((out / "directory-tree.txt").is_file())
 
             # Second strict build -> exact idempotency check
             self.assertEqual(ce.main([

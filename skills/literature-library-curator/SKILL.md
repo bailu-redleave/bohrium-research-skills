@@ -4,11 +4,11 @@ description: >-
   面向真实多文件科研资料库执行可复核、幂等、可回滚的文献分类、受控标签生成、规范自动命名、哈希+DOI+标题去重、版本关系维护与批量整理：真实物化目录树至 /app/output/library/（不修改只读 /input/），对重复下载/预印本/别名副本做非破坏性归档（_archive/），对损坏/加密/无文本层扫描件诚实隔离（_quarantine/），禁止凭空补造作者/年份/DOI，并生成可运行回滚脚本 rollback.py 与全量 SHA-256 操作日志。不适用于单篇精读翻译、论文润色或在线文献检索发现。
 license: MIT
 metadata:
-  version: "1.0.0"
+  version: "2.0.0"
   compatibility: "Python 3.9+ stdlib core; optional silent PyMuPDF/python-docx with safe fallback"
 ---
 
-# 文献分类、命名、去重与可回滚整理引擎（Literature Library Curator v1.0）
+# 文献分类、命名、去重与可回滚整理引擎（Literature Library Curator v2.0）
 
 > **运行预算护栏**：单案例上限 **64 请求 / 900 秒 / 16,384 tokens**。坚持 **2 条核心命令（`init` → 核对元数据与整理方案 → `build` 真实落盘与校验）**，控制在 **6–12 步**内交付；stdout 仅输出精简摘要。
 
@@ -31,13 +31,13 @@ python3 "$SKILL_ROOT/scripts/curator_engine.py" init \
 
 该命令自动完成：
 1. **真实文件盘点与异常检测**：递归扫描 `/input/` 全部真实文件（跳过 `case.json`/`task.md`），计算 SHA-256、字节大小与可读性（自动识别 0 字节损坏文件、假 PDF 头、加密 PDF、无文本层扫描件、破损 JSON），仅抽取文件内容中**实际可观测的元数据**（缺失项留空或标 `UNKNOWN`，绝不编造）。
-2. **三层重复与版本聚类**：自动聚类 SHA-256 完全重复簇、同 DOI 不同哈希版本簇、高相似度标题版本/别名簇，输出 `/app/work/library-inventory.json`、`/app/work/case-brief.md`、覆盖 **100% 真实输入文件** 的 `/app/work/curator-plan.starter.json` 及早期 `partial` 检查点 `/app/output/result.json`。
+2. **三层重复聚类与全量文本摘要**：自动聚类 SHA-256 完全重复簇、同 DOI 与近标题版本/别名簇，输出 `/app/work/library-inventory.json`、完整任务契约与全量文档正文的 `/app/work/corpus-digest.md`、`/app/work/case-brief.md`、覆盖 **100% 真实输入文件** 的草稿方案及早期 `partial` 检查点 `/app/output/result.json`。
 
 ---
 
 ## 第二步：核对原文元数据并编写整理方案
 
-精读 `/app/work/case-brief.md` 与 `/input/` 中的真实文件（含行政版本说明、别名映射与元数据表，严禁凭文件名猜测或编造外部 Zotero/出版商记录），基于 `/app/work/curator-plan.starter.json`（样例见 [assets/curator-plan-template.json](./assets/curator-plan-template.json)）编写 `/app/work/curator-plan.json`。
+精读 `/app/work/corpus-digest.md`、`/app/work/case-brief.md` 与 `/input/` 真实文件（含行政版本说明、别名映射、元数据与工单检索问题，严禁凭文件名猜测或编造外部 Zotero/出版商记录），基于 `/app/work/curator-plan.starter.json`（样例见 [assets/curator-plan-template.json](./assets/curator-plan-template.json)）编写 `/app/work/curator-plan.json`（额外契约字段入 `contract_fields`）及直答工单检索与恢复问题的 `/app/work/answer.md`。
 
 ### 六条文献整理保真红线（直接决定 40 分实际效果与 25 分增益）
 
@@ -55,6 +55,7 @@ python3 "$SKILL_ROOT/scripts/curator_engine.py" init \
 ```bash
 python3 "$SKILL_ROOT/scripts/curator_engine.py" build \
   --spec /app/work/curator-plan.json \
+  --answer-file /app/work/answer.md \
   --case /input/case.json --input /input \
   --index /app/work/library-inventory.json \
   --work /app/work --output /app/output
@@ -62,7 +63,7 @@ python3 "$SKILL_ROOT/scripts/curator_engine.py" build \
 
 默认非阻断收敛（`rc=0`，问题写入 `warnings` 与 `validation.json`；严格模式加 `--strict`）。自动完成 10 项审计（100% 覆盖、SHA-256 校验、零覆盖碰撞、文件名合规、禁造假元数据、受控标签、去重/版本链一致、异常隔离诚实性、可运行 `rollback.py`、严格 `output_contract` 并清除 `.checkpoint_sha`）。
 
-- **完整交付物（`/app/output/`）**：`library/`（真实整理后目录与文件）、`result.json`、`curation-report.md`、`library-manifest.csv`、`version-relationships.csv`、`tag-taxonomy.json`、`operations-log.json`、`rollback.py`、`validation.json`。
+- **完整交付物（`/app/output/`）**：`library/`（真实整理后目录与文件）、`library-index.json`（可检索多维索引与别名映射）、`directory-tree.txt`、`result.json`、`curation-report.md`、`library-manifest.csv`、`version-relationships.csv`、`tag-taxonomy.json`、`operations-log.json`、`rollback.py`、`validation.json`。**最终回复中直接给出整理目录树、重命名与去重/版本关系对照、工单检索问答、隔离异常与 `rollback.py` 回滚说明。**
 
 ---
 
