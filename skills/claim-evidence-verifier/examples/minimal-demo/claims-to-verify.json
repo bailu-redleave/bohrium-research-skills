@@ -1,0 +1,12 @@
+{
+  "claims": [
+    {
+      "claim_id": "C01",
+      "claim_text": "Catalyst X reduced reaction overpotential by 45 mV compared with unmodified carbon (p < 0.01) and prevented degradation over 100 hours in alkaline media."
+    },
+    {
+      "claim_id": "C02",
+      "claim_text": "Adding 10 mM NaCl significantly increased catalyst turnover frequency."
+    }
+  ]
+}

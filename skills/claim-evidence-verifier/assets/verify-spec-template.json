@@ -1,0 +1,76 @@
+{
+  "case_id": "SAMPLE_CLAIM_VERIFY_001",
+  "status": "answered",
+  "executive_summary": "Audited 2 claims (1 supported, 1 partially_supported due to untested human clinical extrapolation).",
+  "claims": [
+    {
+      "claim_id": "C01",
+      "claim_text": "Catalyst X reduced reaction overpotential by 45 mV compared with unmodified carbon (p < 0.01) and prevented degradation over 100 hours in alkaline media.",
+      "verdict": "partially_supported",
+      "rationale": "The 45 mV overpotential reduction (p < 0.01) is explicitly supported in Results, whereas stability was only tested for 24 hours rather than 100 hours (untested duration extrapolation, not experimentally contradicted).",
+      "sub_claims": [
+        {
+          "sub_claim_id": "C01.1",
+          "dimension": "comparison",
+          "text": "Catalyst X reduced reaction overpotential by 45 mV versus unmodified carbon (p < 0.01).",
+          "verdict": "supported",
+          "evidence": [
+            {
+              "source_id": "sample-paper.md",
+              "paragraph_id": "sample-paper.md:P002",
+              "location": "Results, Section 2.1",
+              "quote": "Catalyst X lowered the overpotential by 45 mV relative to unmodified carbon (p = 0.004, n = 6).",
+              "stance": "supports"
+            }
+          ],
+          "rationale": "Exact magnitude, comparator, and significance (p = 0.004 < 0.01) match the source."
+        },
+        {
+          "sub_claim_id": "C01.2",
+          "dimension": "scope",
+          "text": "Catalyst X prevented degradation over 100 hours in alkaline media.",
+          "verdict": "insufficient_evidence",
+          "evidence": [
+            {
+              "source_id": "sample-paper.md",
+              "paragraph_id": "sample-paper.md:P003",
+              "location": "Discussion & Limitations",
+              "quote": "Chronopotentiometry was limited to 24 h in 1 M KOH; longer-term 100 h durability was not evaluated.",
+              "stance": "limits"
+            }
+          ],
+          "rationale": "100 h stability was explicitly not evaluated (unsupported extrapolation -> insufficient_evidence, not contradicted)."
+        }
+      ],
+      "evidence": [
+        {
+          "source_id": "sample-paper.md",
+          "paragraph_id": "sample-paper.md:P002",
+          "location": "Results, Section 2.1",
+          "quote": "Catalyst X lowered the overpotential by 45 mV relative to unmodified carbon (p = 0.004, n = 6).",
+          "stance": "supports",
+          "secondary_citation": false
+        }
+      ],
+      "conflicting_sources": [],
+      "scope_and_limitations": [
+        "Stability test duration capped at 24 h in 1 M KOH; 100 h durability untested."
+      ],
+      "citation_check_note": "Primary experimental data directly reported in sample-paper.md."
+    }
+  ],
+  "uncertainties": {
+    "source_gap": [
+      "No 100 h durability dataset supplied in input corpus."
+    ],
+    "conflicting_evidence": [],
+    "human_confirmation_needed": [],
+    "runtime_blocked": []
+  },
+  "change_log": [
+    {
+      "step": "build",
+      "detail": "Audited claims with sub-claim decomposition and 5-level quote grounding."
+    }
+  ]
+}

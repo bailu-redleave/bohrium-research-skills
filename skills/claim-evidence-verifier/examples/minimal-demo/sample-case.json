@@ -1,0 +1,18 @@
+{
+  "case_id": "SYNTHETIC_CLAIM_DEMO_001",
+  "title": "Synthetic Minimal Claim Verification Example (Illustrative Only)",
+  "output_contract": {
+    "type": "object",
+    "required": ["case_id", "status", "summary", "claims", "sources", "uncertainties", "artifacts"],
+    "properties": {
+      "case_id": {"type": "string"},
+      "status": {"type": "string", "enum": ["answered", "partial", "insufficient_evidence", "input_error"]},
+      "summary": {"type": "string"},
+      "claims": {"type": "array"},
+      "sources": {"type": "array"},
+      "uncertainties": {"type": "object"},
+      "artifacts": {"type": "array"}
+    },
+    "additionalProperties": false
+  }
+}
