@@ -49,6 +49,7 @@ class TestDeepResearchSynthesizer(unittest.TestCase):
             self.assertEqual(res["status"], "answered")
             for fn in ("synthesis-report.md", "evidence-matrix.csv", "subquestions-dag.csv", "step-trace.csv", "validation.json"):
                 self.assertTrue((out / fn).is_file())
+            self.assertTrue((work / "corpus-digest.md").is_file())
 
 
 if __name__ == "__main__":
