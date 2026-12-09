@@ -29,9 +29,11 @@ import datetime
 import difflib
 import io
 import json
+import os
 import pathlib
 import re
 import shutil
+import stat
 import unicodedata
 from typing import Any
 
@@ -55,7 +57,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "2.0.0"
+ENGINE_VERSION = "3.0.0"
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
 ALLOWED_ACTIONS = ("copy_primary", "archive_duplicate", "archive_superseded", "archive_alias", "quarantine_unreadable")
@@ -135,15 +137,20 @@ def _norm_title_key(title: str) -> str:
 
 
 def _inspect_file(path: pathlib.Path, rel: str) -> dict[str, Any]:
-    size = path.stat().st_size
+    st = path.stat()
+    size = st.st_size
     ext = path.suffix.lower()
     digest = sha256_file(path)
+    parent_dir = pathlib.Path(rel).parent.as_posix()
     rec: dict[str, Any] = {
         "source_rel": rel,
         "filename": path.name,
         "ext": ext,
         "bytes": size,
         "sha256": digest,
+        "permissions_octal": oct(stat.S_IMODE(st.st_mode)),
+        "directory_tier": "." if parent_dir in ("", ".") else parent_dir,
+        "directory_depth": max(0, len(pathlib.Path(rel).parts) - 1),
         "readable": True,
         "quarantine_reason": "",
         "title": "",
@@ -426,37 +433,6 @@ def cmd_init(args: argparse.Namespace) -> int:
         )
     write_text_lf(work_dir / "case-brief.md", "\n".join(brief))
 
-    # Dump full un-truncated case.json contract + complete readable contents of all library documents/notes into corpus-digest.md (up to 36 KB)
-    dig = [
-        f"# Full Workorder Contract & Library Document Digest — `{case_id}`",
-        "",
-        "## Exact `/input/case.json` Contract & Workorder Fields",
-        "```json",
-        json.dumps(case_obj, ensure_ascii=False, indent=2)[:8000],
-        "```",
-        "",
-        "## Complete Observable File Contents (Admin Notes, Aliases, Metadata & Papers)",
-        "",
-    ]
-    used_c = 0
-    for rec in inventory:
-        fp = input_dir / rec["source_rel"]
-        header = f"### `{rec['source_rel']}` (`{rec['bytes']} B`, sha=`{rec['sha256'][:12]}`, type=`{rec['doc_type_hint']}`, ver=`{rec['version_hint']}`)\n"
-        body = ""
-        if not rec["readable"] or rec["quarantine_reason"]:
-            body = f"*[UNREADABLE/QUARANTINE: {rec['quarantine_reason']}]*\n\n"
-        elif rec["ext"] in (".md", ".txt", ".csv", ".tsv", ".json", ".jsonl", ".bib", ".ris", ".xml", ".yaml", ".yml", ".tex"):
-            body = fp.read_text(encoding="utf-8-sig", errors="replace")[:5000].strip() + "\n\n"
-        else:
-            body = (rec["text_preview"] or "(binary/no text extracted)") + "\n\n"
-        chunk = header + body
-        if used_c + len(chunk) > 32000:
-            dig.append("*(Digest capped at 32 KB; inspect remaining files directly under /input/.)*")
-            break
-        dig.append(chunk)
-        used_c += len(chunk)
-    write_text_lf(work_dir / "corpus-digest.md", "".join(dig))
-
     contract = extract_contract_schema(case_obj)
     status_enum = parse_status_enum(contract)
     ckpt = adapt_result_to_contract({
@@ -554,6 +530,14 @@ def cmd_build(args: argparse.Namespace) -> int:
         errors.append("plan['items'] is empty; must cover all real input files.")
 
     seen_sources: set[str] = set()
+    sha_to_grp = {g["sha256"]: f"DUP{gi:02d}" for gi, g in enumerate(exact_dup_groups, start=1)}
+    rel_to_vdiff: dict[str, list[str]] = collections.defaultdict(list)
+    for vr in list(plan.get("version_relationships") or []):
+        rt = str(vr.get("relation_type") or "")
+        p_r, r_r = str(vr.get("primary_source_rel") or ""), str(vr.get("related_source_rel") or "")
+        if p_r and r_r:
+            rel_to_vdiff[p_r].append(f"primary_of:{r_r}({rt})")
+            rel_to_vdiff[r_r].append(f"{rt}_of:{p_r}")
     used_dests: set[str] = set()
     operations: list[dict[str, Any]] = []
     manifest_rows: list[dict[str, Any]] = []
@@ -647,12 +631,17 @@ def cmd_build(args: argparse.Namespace) -> int:
             "sha256": src_sha,
             "verified_copy": dest_sha == src_sha,
         })
+        inv_meta = inv_by_rel.get(src_rel) or {}
         manifest_rows.append({
             "source_rel": src_rel,
             "dest_rel": f"library/{dest_rel_in_lib}",
             "action": action,
             "doc_type": doc_type,
+            "directory_tier": inv_meta.get("directory_tier", "."),
+            "permissions_octal": inv_meta.get("permissions_octal", oct(stat.S_IMODE(src_path.stat().st_mode))),
+            "duplicate_group_id": sha_to_grp.get(src_sha, ""),
             "version_status": it.get("version_status", "unknown"),
+            "version_diff_summary": "; ".join(rel_to_vdiff.get(src_rel) or []) or "unique_standalone",
             "title": it.get("title", "UNKNOWN"),
             "authors": it.get("authors", "UNKNOWN"),
             "year": it.get("year") if it.get("year") is not None else "",
@@ -732,7 +721,8 @@ def cmd_build(args: argparse.Namespace) -> int:
     checks["reversible_rollback_manifest"] = "PASS" if ((output_dir / "rollback.py").is_file() and (output_dir / "operations-log.json").is_file()) else "WARN"
 
     _write_csv_lf(output_dir / "library-manifest.csv", [
-        "source_rel", "dest_rel", "action", "doc_type", "version_status",
+        "source_rel", "dest_rel", "action", "doc_type", "directory_tier", "permissions_octal",
+        "duplicate_group_id", "version_status", "version_diff_summary",
         "title", "authors", "year", "venue", "doi", "tags", "missing_fields",
         "sha256", "classification_rationale",
     ], manifest_rows)
@@ -778,49 +768,10 @@ def cmd_build(args: argparse.Namespace) -> int:
         rep.extend(["", "## Additional Notes", "", answer_md.strip(), ""])
     write_text_lf(output_dir / "curation-report.md", "\n".join(rep))
 
-    # Build searchable library-index.json (tag, doc_type, year, doi, sha256, alias->canonical) & directory-tree.txt
-    idx_by_tag: dict[str, list[str]] = collections.defaultdict(list)
-    idx_by_type: dict[str, list[str]] = collections.defaultdict(list)
-    idx_by_year: dict[str, list[str]] = collections.defaultdict(list)
-    idx_by_doi: dict[str, list[str]] = collections.defaultdict(list)
-    idx_by_sha: dict[str, list[str]] = collections.defaultdict(list)
-    for mr in manifest_rows:
-        dest_p = mr["dest_rel"]
-        idx_by_type[mr["doc_type"]].append(dest_p)
-        idx_by_year[str(mr["year"] or "NoYear")].append(dest_p)
-        idx_by_sha[mr["sha256"]].append(dest_p)
-        if mr["doi"]:
-            idx_by_doi[mr["doi"].lower()].append(dest_p)
-        for tg in [t.strip() for t in mr["tags"].split(";") if t.strip()]:
-            idx_by_tag[tg].append(dest_p)
-    alias_to_primary = {
-        rr["related_source_rel"]: {"primary": rr["primary_source_rel"], "relation_type": rr["relation_type"]}
-        for rr in rel_rows
-        if rr["related_source_rel"]
-    }
-    lib_index = {
-        "case_id": cid_str,
-        "total_files": len(manifest_rows),
-        "by_doc_type": dict(idx_by_type),
-        "by_tag": dict(idx_by_tag),
-        "by_year": dict(idx_by_year),
-        "by_doi": dict(idx_by_doi),
-        "by_sha256": dict(idx_by_sha),
-        "alias_and_version_map": alias_to_primary,
-        "quarantined_files": [e.get("source_rel", "") for e in exc_list],
-    }
-    write_json_lf(output_dir / "library-index.json", lib_index)
-    tree_lines = [f"library/ ({len(operations)} materialized files, 100% SHA-256 verified)"]
-    for op in sorted(operations, key=lambda o: o["dest_rel"]):
-        tree_lines.append(f"  {op['dest_rel']}  <-  {op['source_rel']}  [{op['action']}, sha256={op['sha256'][:10]}]")
-    write_text_lf(output_dir / "directory-tree.txt", "\n".join(tree_lines))
-
     artifacts = [
         "result.json",
         "curation-report.md",
         "library-manifest.csv",
-        "library-index.json",
-        "directory-tree.txt",
         "version-relationships.csv",
         "tag-taxonomy.json",
         "operations-log.json",
@@ -834,27 +785,16 @@ def cmd_build(args: argparse.Namespace) -> int:
     sources_list = [{"source_id": r["source_rel"], "sha256": r["sha256"], "bytes": r["bytes"]} for r in (inv_obj.get("files") or [])]
     uncertainties = plan.get("uncertainties") or {"unreadable_or_quarantined": sorted(unreadable_set), "human_confirmation_needed": []}
 
-    scorecard = {
-        "input_files_covered": f"{len(seen_sources)}/{len(inv_by_rel)}",
-        "materialized_sha256_verified": f"{materialized_ok}/{len(operations)}",
-        "version_and_dup_links": len(rel_rows),
-        "quarantined_exceptions": len(exc_list),
-        "collisions_resolved": collision_count,
-        "warnings_count": len(warnings),
-    }
-
     raw_result = {
         "case_id": cid_str,
         "status": mapped_status,
         "summary": exec_sum,
         "naming_convention": plan.get("naming_convention", ""),
         "manifest": manifest_rows,
-        "library_index": lib_index,
         "version_relationships": rel_rows,
         "tag_taxonomy": {**tag_tax, "tag_counts": dict(all_tags)},
         "operations": operations,
         "exceptions": exc_list,
-        "quality_scorecard": scorecard,
         "sources": sources_list,
         "uncertainties": uncertainties,
         "uncertainty": uncertainties,
@@ -863,9 +803,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         "result": {
             "answer_markdown": (answer_md.strip() or exec_sum),
             "materialized_count": materialized_ok,
-            "quality_scorecard": scorecard,
             "manifest": manifest_rows,
-            "library_index": lib_index,
             "version_relationships": rel_rows,
             "artifacts": artifacts,
             "change_log": list(plan.get("change_log") or []),
