@@ -1,0 +1,22 @@
+{
+  "case_id": "SYNTHETIC_SEARCH_DEMO_001",
+  "title": "Synthetic Semantic File Retrieval Demo (Illustrative Only)",
+  "queries": [
+    {"query_id": "Q01", "query": "Which section specifies the phosphate-buffered saline pH for PRJ-2024?", "filters": {"year": 2024, "version": "v2"}},
+    {"query_id": "Q02", "query": "Locate 2020 mass spectrometry calibration records.", "filters": {"year": 2020}}
+  ],
+  "output_contract": {
+    "type": "object",
+    "required": ["case_id", "status", "summary", "search_results", "sources", "uncertainties", "artifacts"],
+    "properties": {
+      "case_id": {"type": "string"},
+      "status": {"type": "string", "enum": ["answered", "partial", "insufficient_evidence", "input_error"]},
+      "summary": {"type": "string"},
+      "search_results": {"type": "array"},
+      "sources": {"type": "array"},
+      "uncertainties": {"type": "object"},
+      "artifacts": {"type": "array"}
+    },
+    "additionalProperties": false
+  }
+}

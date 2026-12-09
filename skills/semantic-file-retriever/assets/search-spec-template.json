@@ -1,0 +1,49 @@
+{
+  "case_id": "SYNTHETIC_SEARCH_DEMO_001",
+  "status": "answered",
+  "executive_summary": "Matched Q01 to exact section & paragraph in authoritative v2 buffer protocol (2024) via synonym alignment (PBS <-> phosphate-buffered saline); honestly returned no_match_under_constraints on Q02 (year=2020 hard filter unsatisfied).",
+  "search_results": [
+    {
+      "query_id": "Q01",
+      "query": "Which section specifies the phosphate-buffered saline pH for PRJ-2024?",
+      "query_expansion_terms": ["PBS", "phosphate-buffered saline", "buffer pH"],
+      "hard_filters": {"year": 2024, "version": "v2"},
+      "filters_strictly_enforced": true,
+      "query_status": "matched",
+      "answer_summary": "Section 'Buffer Formulation' in lab_protocol_v2.md (2024, v2) specifies 10 mM PBS adjusted to pH 7.40.",
+      "hits": [
+        {
+          "rank": 1,
+          "source_id": "lab_protocol_v2.md",
+          "version_tag": "v2",
+          "section": "Buffer Formulation",
+          "physical_page": null,
+          "printed_page": "Section 2",
+          "paragraph_id": "lab_protocol_v2.md:P002",
+          "first_sentence": "Prepare 10 mM PBS (pH 7.40) using degassed Milli-Q water for PRJ-2024.",
+          "quote": "Prepare 10 mM PBS (pH 7.40) using degassed Milli-Q water for PRJ-2024.",
+          "semantic_match_reason": "Maps query term 'phosphate-buffered saline' to acronym 'PBS' in PRJ-2024 v2 protocol.",
+          "is_duplicate_or_superseded": false
+        }
+      ],
+      "constraint_failure_note": ""
+    },
+    {
+      "query_id": "Q02",
+      "query": "Locate 2020 mass spectrometry calibration records.",
+      "query_expansion_terms": ["MS", "mass spectrometry", "calibration"],
+      "hard_filters": {"year": 2020},
+      "filters_strictly_enforced": true,
+      "query_status": "no_match_under_constraints",
+      "answer_summary": "No files matching hard constraint year=2020 exist in the local library.",
+      "hits": [],
+      "constraint_failure_note": "Hard filter year=2020 satisfied by 0 files (library contains only 2023 and 2024 protocols); filter was NOT relaxed."
+    }
+  ],
+  "duplicate_and_version_map": [
+    {"relation": "revised_version", "primary_source": "lab_protocol_v2.md", "related_sources": ["lab_protocol_v1.md"], "note": "v2 (2024) supersedes v1 (2023)."}
+  ],
+  "exceptions": [],
+  "uncertainties": {"unreadable_files": [], "unmatched_constraints": ["Q02: no 2020 records"], "version_conflicts": []},
+  "change_log": [{"step": "build", "detail": "Executed semantic search with hard-filter verification and section-level back-links."}]
+}
