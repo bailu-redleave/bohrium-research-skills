@@ -173,10 +173,39 @@ class TestScientificFigureReading(unittest.TestCase):
             with self.assertRaises(ValueError):
                 cg.read_json_strict('{"a": 1, "a": 2}')
 
+    def test_spectrum_peaks_bar_height_and_jats_xml(self):
+        import figure_engine as fe
+        peaks = fe.detect_spectrum_peaks([
+            {"series": "spec", "x": 100 * i, "y": v} for i, v in enumerate([1, 2, 15, 3, 2, 20, 4])
+        ])
+        self.assertEqual(len(peaks), 2)
+        self.assertEqual(peaks[0]["x"], 500)
+        with tempfile.TemporaryDirectory() as td:
+            b = pathlib.Path(td)
+            inp, wrk, out = b / "in", b / "wk", b / "out"
+            inp.mkdir()
+            cg.write_json_lf(inp / "case.json", {"case_id": "XML-R02"})
+            cg.write_text_lf(inp / "src.xml", '<article><body><fig id="fg1"><caption><p>Fig 1 caption.</p></caption></fig><table-wrap id="tb1"><table><tr><th>K</th><th>V</th></tr><tr><td>A</td><td>1.50</td></tr></table></table-wrap></body></article>')
+            self.assertEqual(_run_cli("init", "--input", str(inp), "--work", str(wrk), "--output", str(out), "--no-crops").returncode, 0)
+            idx = cg.read_json_strict(wrk / "material-index.json")
+            by_id = {u["paragraph_id"]: u for u in idx["units"]}
+            self.assertIn("tb1", by_id)
+            self.assertIn("fg1", by_id)
+
+    def test_minimal_demo_fixture_runs_end_to_end(self):
+        demo = ROOT / "examples" / "minimal-demo"
+        with tempfile.TemporaryDirectory() as td:
+            b = pathlib.Path(td)
+            wrk, out = b / "wk", b / "out"
+            self.assertEqual(_run_cli("init", "--case", str(demo / "sample-case.json"), "--input", str(demo), "--work", str(wrk), "--output", str(out), "--no-crops").returncode, 0)
+            self.assertEqual(_run_cli("build", "--spec", str(wrk / "figure-spec.starter.json"), "--case", str(demo / "sample-case.json"), "--work", str(wrk), "--output", str(out)).returncode, 0)
+            res = cg.read_json_strict(out / "result.json")
+            self.assertEqual(res["case_id"], "SYNTH-R02-DEMO-01")
+
     def test_ablation_benchmark_passes(self):
         p = subprocess.run([sys.executable, "-B", str(ROOT / "benchmarks" / "run_ablation.py")], capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
-        self.assertIn("5/5 PASS", p.stdout)
+        self.assertIn("7/7 PASS", p.stdout)
 
 
 if __name__ == "__main__":

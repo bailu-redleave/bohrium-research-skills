@@ -129,6 +129,51 @@ def run_all() -> dict:
         "pass": conf is not None and "mv" in conf.lower(),
     })
 
+    # A6: Spectrum local peak detection + bar_measurements baseline-to-top converter
+    peaks = fe.detect_spectrum_peaks([
+        {"series": "raman", "x": 400 + i * 50, "y": v, "x_unit": "cm^-1", "y_unit": "a.u."}
+        for i, v in enumerate([10, 12, 85, 18, 15, 14, 120, 22, 11])
+    ])
+    with tempfile.TemporaryDirectory() as td6:
+        b6 = pathlib.Path(td6)
+        cal6 = {
+            "mode": "xy_axes", "figure_id": "BAR1",
+            "x_axis": {"scale": "linear", "anchors": [{"px": 0, "value": 0}, {"px": 100, "value": 10}]},
+            "y_axis": {"scale": "linear", "unit": "MPa", "anchors": [{"px": 200, "value": 0}, {"px": 0, "value": 100}]},
+            "points": [],
+            "bar_measurements": [{"label": "MutA", "baseline_px": 200, "top_px": 50, "err_top_px": 30}],
+        }
+        cg.write_json_lf(b6 / "cal6.json", cal6)
+        fe.cmd_digitize(fe.build_parser().parse_args(["digitize", "--calib", str(b6 / "cal6.json"), "--out", str(b6 / "out6.json")]))
+        d6 = cg.read_json_strict(b6 / "out6.json")
+        bar0 = d6["bar_measurements"][0]
+        results.append({
+            "id": "A6_spectrum_peaks_and_bar_height",
+            "peaks_found": len(peaks), "top_peak_x": peaks[0]["x"] if peaks else None,
+            "bar_height": bar0["bar_height"], "err_span": bar0["error_bar_span"],
+            "pass": len(peaks) == 2 and peaks[0]["x"] == 700 and abs(bar0["bar_height"] - 75.0) < 1e-6 and abs(bar0["error_bar_span"] - 10.0) < 1e-6,
+        })
+
+    # A7: JATS XML <table-wrap> & <fig> caption ingestion
+    with tempfile.TemporaryDirectory() as td7:
+        b7 = pathlib.Path(td7)
+        inp7, wrk7, out7 = b7 / "in", b7 / "wk", b7 / "out"
+        inp7.mkdir()
+        cg.write_json_lf(inp7 / "case.json", {"case_id": "XML-FIG"})
+        cg.write_text_lf(
+            inp7 / "paper.xml",
+            '<article><body><fig id="f1"><caption><p>Fig. 1. Raman spectrum from 400 to 800 cm-1.</p></caption></fig>'
+            '<table-wrap id="t1"><caption><p>Table 1. Peak positions.</p></caption><table><tr><th>Peak</th><th>Shift</th></tr><tr><td>P1</td><td>700.0</td></tr></table></table-wrap></body></article>',
+        )
+        fe.cmd_init(fe.build_parser().parse_args(["init", "--input", str(inp7), "--work", str(wrk7), "--output", str(out7), "--no-crops"]))
+        idx7 = cg.read_json_strict(wrk7 / "material-index.json")
+        uids = {u["paragraph_id"]: u["kind"] for u in idx7["units"]}
+        results.append({
+            "id": "A7_jats_xml_table_and_fig_caption",
+            "units_found": uids,
+            "pass": uids.get("t1") == "table" and uids.get("f1") == "figure_caption",
+        })
+
     passed = sum(1 for r in results if r["pass"])
     print(f"=== OFFLINE ABLATION (SYNTHETIC, NON-OFFICIAL): {passed}/{len(results)} PASS ===")
     for r in results:

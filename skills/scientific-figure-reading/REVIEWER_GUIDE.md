@@ -1,6 +1,6 @@
 # Reviewer Guide（5 分钟离线复核手册）
 
-本手册用于快速核验 `scientific-figure-reading` v1.0.0 的运行可靠性、离线自包含性与保真增益。
+本手册用于快速核验 `scientific-figure-reading` v2.0.0 的运行可靠性、离线自包含性与保真增益。
 
 ## 1. CLI 冒烟与只读防呆检查
 ```bash
@@ -26,4 +26,4 @@ python3 -B -m unittest discover -s tests -v
 ```bash
 python3 -B benchmarks/run_ablation.py
 ```
-核验 5 组基础 Agent 高发缺陷在加载本 Skill 引擎前后的量化对比。
+核验 7 组基础 Agent 高发缺陷（含光谱峰位检测、柱高换算与 JATS XML 图表提取）在加载本 Skill 引擎前后的量化对比。

@@ -1,0 +1,17 @@
+{
+  "note": "Synthetic non-official literal source table and caption for demo verification.",
+  "paragraphs": [
+    {
+      "paragraph_id": "DEMO-T1",
+      "section": "Results",
+      "type": "table",
+      "text": "Table 1. Synthetic tensile response | Sample | Peak Load (N) | Strain (%) | A | 120.50 | 4.20 | B | 158.10 | 5.80"
+    },
+    {
+      "paragraph_id": "DEMO-F2",
+      "section": "Results",
+      "type": "figure_caption",
+      "text": "Fig. 2. Caption-only SEM micrograph reference (pixel image not supplied in demo)."
+    }
+  ]
+}

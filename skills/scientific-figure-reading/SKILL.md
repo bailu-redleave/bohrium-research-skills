@@ -4,11 +4,11 @@ description: >-
   解析科研论文中的真实图片与配套原表（曲线图、散点图、光谱图、柱状/箱线统计图、热图、显微比例尺图像、实物照片/剖视示意图及多子图组合），完成 organizer_supplied_scope SHA-256 核验、像素网格/四象限放大辅助阅图、线性/对数/双 Y 轴与比例尺 OLS 标定及误差传播、字面原表无损保真、5 级原文短引锚定、三类边界显式分列与 output_contract 严格交付。不适用于从零绘制新图、普通全文翻译、文献检索或纯文本润色。
 license: MIT
 metadata:
-  version: "1.0.0"
-  compatibility: "Python 3.9+ stdlib core; optional Pillow/NumPy/PyMuPDF with safe fallback"
+  version: "2.0.0"
+  compatibility: "Python 3.9+ stdlib core; optional Pillow/NumPy/PyMuPDF/Tesseract with safe fallback"
 ---
 
-# 科研图表解析与溯源引擎（Scientific Figure Reading v1.0）
+# 科研图表解析与溯源引擎（Scientific Figure Reading v2.0）
 
 > **运行预算护栏**：单案例上限 **64 请求 / 900 秒 / 16,384 tokens**。坚持 **2 条核心命令（`init` → 精读与建模 → `build`，定量图按需加 1 条 `digitize`）**，控制在 **8–14 步**内完成交付；stdout 仅输出 25–40 行摘要，详情读 `/app/work/` 文件。
 
@@ -32,7 +32,7 @@ python3 "$SKILL_ROOT/scripts/figure_engine.py" init \
 非默认文件名可重复传 `--material /input/<file>`。该命令自动完成：
 1. **实际文件优先与 SHA-256 校验**：扫描 `/input/`（最深 4 层）所有图片与文本/表格材料，用纯标准库读取 PNG/JPEG/GIF/BMP/SVG 真实宽高与 SHA-256，与 `organizer_supplied_scope.required_actual_image_files`（含独立 `*scope*.json`）逐一比对，绝不按过期领域标签猜测图型。
 2. **范围精准三分**：自动区分 ① 必做已供真实图片与 `required_literal_source_table_ids` 字面原表；② **仅在文字图注中出现、未提供像素文件的图（`unprovided_caption_only_figures`）**；③ 清单声明却缺失/哈希不符的真正缺口（`missing_required_images`）。
-3. **阅图辅助与预填脚手架**：若安装 Pillow，在 `/app/work/inspect/` 生成带红色 X / 蓝色 Y 像素刻度的 `*_pxgrid.png` 与四象限放大图 `*_q_*.png`；写出 `/app/work/case-brief.md`、逐字原表 `/app/work/tables-literal.md`、预填 `/app/work/figure-spec.starter.json`、`/app/work/contract-summary.json` 以及**不覆盖式早期 `partial` 检查点** `/app/output/result.json`（配 `.checkpoint_sha` 防绕过）。
+3. **阅图辅助、色彩/曝光画像与预填脚手架**：若安装 Pillow/NumPy，在 `/app/work/inspect/` 生成红 X / 蓝 Y 像素刻度图 `*_pxgrid.png`、四象限放大图 `*_q_*.png` 与主曲线 RGB 色彩/过曝比例画像（含可选 `tesseract` OCR 文字线索 `*_ocr.txt`）；同时支持 JATS XML `<table-wrap>` 与 `<fig>` 图注索引；写出 `/app/work/case-brief.md`、逐字原表 `/app/work/tables-literal.md`、预填 `/app/work/figure-spec.starter.json`、`/app/work/contract-summary.json` 以及**不覆盖式早期 `partial` 检查点** `/app/output/result.json`（配 `.checkpoint_sha` 防绕过）。
 
 ---
 
@@ -52,7 +52,7 @@ python3 "$SKILL_ROOT/scripts/figure_engine.py" digitize \
   --overlay /app/work/inspect/fig1_overlay.png
 ```
 
-- 支持 `linear`、`log10`、`ln`、双 Y 轴（`y2_axis`）、反向轴、误差线上下端像素换算及 `scalebar` 比例尺换算，自动计算拟合 $R^2$、RMS 残差与 `±0.75 px` 传播误差范围。
+- 支持 `linear`、`log10`、`ln`、双 Y 轴（`y2_axis`）、反向轴、误差线上下端像素换算、柱状图基线高度换算（`bar_measurements`）、`scalebar` 比例尺换算及**光谱/曲线局部峰位自动检测（`peaks_detected`）**，自动计算拟合 $R^2$、RMS 残差与 `±0.75 px` 传播误差范围。
 - 在 `figure-spec.json` 对应图条目的 `calibration_file` 指向 `calib_fig1_out.json` 即可自动合入；若生成了 `*_overlay.png`，务必复看确认红/绿点落在真实曲线/数据点上。
 
 ### 六条科学保真红线（直接决定 40 分实际效果与 25 分增益）
@@ -82,7 +82,7 @@ python3 "$SKILL_ROOT/scripts/figure_engine.py" build \
 默认非阻断收敛（`rc=0`，异常写入 `warnings` 与 `validation.json`，不卡死代理循环；如需严格拦截可加 `--strict`）。自动完成：
 - **5 级无损原文短引对齐**（精确 → Unicode/断行连字符 → JATS 上下标空格守卫 → 省略号最长实词段 → 保数值句锚定；若 `paragraph_id` 写串则自动提示 `suggested_paragraph_id`）。
 - **12 项确定性审计**：必做图片与原表覆盖率、原表数字逐 token 有效数字比对、未标注单位误标无量纲拦截、对数轴非正值与量级冲突预警、像素读数缺误差预警、未供像素图防编造检查、完成状态与契约枚举对齐、`additionalProperties: false` 适配，并清除 `.checkpoint_sha`。
-- **完整产物输出（`/app/output/`）**：`result.json`、`figure-analysis-report.md`、`claims-evidence.csv`、`tables-literal.csv`、`validation.json`（含定量点时另出 `extracted-series.csv`）。
+- **完整产物输出（`/app/output/`）**：`result.json`、`figure-analysis-report.md`、`claims-evidence.csv`、`tables-literal.csv`、`validation.json`（含定量点时另出 `extracted-series.csv` 与 `reproduce_calibration.py`）。
 
 若 `validation.json` 报告 `warnings`（如 `suggested_paragraph_id` 错位或表数字漂移），顺手修正 `figure-spec.json` 并重跑 `build` 一次即可；**最终回复中直接给出清晰的结构化图表/原表结论、带定位的证据依据、未供图缺口与局限说明、质量评分卡及 `/app/output/` 文件清单**。
 

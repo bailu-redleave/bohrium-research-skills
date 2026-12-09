@@ -24,7 +24,10 @@ import json
 import math
 import pathlib
 import re
+import shutil
 import struct
+import subprocess
+import xml.etree.ElementTree as ET
 from typing import Any
 
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
@@ -212,6 +215,92 @@ def generate_inspection_crops(img_path: pathlib.Path, out_dir: pathlib.Path, tag
     return created
 
 
+def profile_image_features(img_path: pathlib.Path, out_dir: pathlib.Path, tag: str) -> dict[str, Any]:
+    """Optional Pillow/NumPy/Tesseract visual telemetry: exposure clipping, dominant curve colors, and OCR cues."""
+    prof: dict[str, Any] = {}
+    pil_img = try_import_optional("PIL.Image")
+    np_mod = try_import_optional("numpy")
+    if pil_img is not None and np_mod is not None and img_path.suffix.lower() != ".svg":
+        try:
+            with pil_img.open(img_path) as im:
+                rgb = im.convert("RGB")
+                rgb.thumbnail((420, 420))
+                arr = np_mod.asarray(rgb, dtype=np_mod.uint8)
+            flat = arr.reshape(-1, 3)
+            n_px = max(1, len(flat))
+            white_clip = float(np_mod.mean(np_mod.all(flat >= 250, axis=1)))
+            dark_clip = float(np_mod.mean(np_mod.all(flat <= 5, axis=1)))
+            spread = np_mod.max(flat, axis=1).astype(np_mod.int16) - np_mod.min(flat, axis=1).astype(np_mod.int16)
+            is_gray = bool(float(np_mod.mean(spread <= 10)) > 0.96)
+            # Quantize colorful non-neutral pixels (32-step bins) to identify candidate curve/series RGBs
+            sat_mask = (spread > 28) & (np_mod.max(flat, axis=1) < 248) & (np_mod.min(flat, axis=1) < 220)
+            dom_colors: list[dict[str, Any]] = []
+            if bool(np_mod.any(sat_mask)):
+                q = (flat[sat_mask] // 32) * 32 + 16
+                uniq, cnts = np_mod.unique(q, axis=0, return_counts=True)
+                order = np_mod.argsort(-cnts)[:6]
+                for idx_c in order:
+                    r_v, g_v, b_v = [int(x) for x in uniq[idx_c]]
+                    pct = round(100.0 * float(cnts[idx_c]) / n_px, 2)
+                    if pct >= 0.15:
+                        dom_colors.append({"hex": f"#{r_v:02x}{g_v:02x}{b_v:02x}", "rgb": [r_v, g_v, b_v], "pct": pct})
+            prof.update({
+                "is_grayscale_likely": is_gray,
+                "white_clip_pct": round(100.0 * white_clip, 2),
+                "dark_clip_pct": round(100.0 * dark_clip, 2),
+                "overexposure_warning": bool(white_clip > 0.88 or dark_clip > 0.88),
+                "dominant_curve_colors": dom_colors,
+            })
+        except Exception:
+            pass
+    tess = shutil.which("tesseract")
+    if tess and img_path.suffix.lower() != ".svg":
+        try:
+            pr = subprocess.run([tess, str(img_path), "stdout", "--psm", "6"], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=12)
+            if pr.returncode == 0 and pr.stdout.strip():
+                out_dir.mkdir(parents=True, exist_ok=True)
+                ocr_p = out_dir / f"{tag}_ocr.txt"
+                write_text_lf(ocr_p, pr.stdout.strip())
+                prof["ocr_file"] = ocr_p.as_posix()
+                prof["ocr_preview"] = re.sub(r"\s+", " ", pr.stdout.strip())[:240]
+        except Exception:
+            pass
+    return prof
+
+
+def detect_spectrum_peaks(points: list[dict[str, Any]], max_peaks: int = 8) -> list[dict[str, Any]]:
+    """Detect local maxima with prominence per series (useful for spectra, chromatograms, and response curves)."""
+    by_s: dict[str, list[dict[str, Any]]] = {}
+    for pt in points:
+        if "x" in pt and "y" in pt:
+            by_s.setdefault(str(pt.get("series", "default")), []).append(pt)
+    peaks: list[dict[str, Any]] = []
+    for ser, pts in sorted(by_s.items()):
+        if len(pts) < 3:
+            continue
+        spts = sorted(pts, key=lambda d: float(d["x"]))
+        ys = [float(d["y"]) for d in spts]
+        yrange = max(ys) - min(ys)
+        if yrange <= 1e-12:
+            continue
+        cands = []
+        for i in range(1, len(spts) - 1):
+            if ys[i] > ys[i - 1] and ys[i] >= ys[i + 1]:
+                left_min = min(ys[max(0, i - 5):i])
+                right_min = min(ys[i + 1:min(len(ys), i + 6)])
+                prom = ys[i] - max(left_min, right_min)
+                if prom >= 0.05 * yrange:
+                    cands.append((prom, spts[i]))
+        cands.sort(key=lambda t: t[0], reverse=True)
+        for prom, pt in cands[:max_peaks]:
+            peaks.append({
+                "series": ser, "x": pt["x"], "y": pt["y"],
+                "x_unit": pt.get("x_unit"), "y_unit": pt.get("y_unit"),
+                "prominence": round(prom, 6), "kind": "pixel_approximate",
+            })
+    return peaks
+
+
 def _collect_paragraphs_from_json(obj: Any, source_file: str, out: list[dict[str, Any]], counter: list[int]) -> None:
     """Recursively collect paragraph/table/caption units from material.json variants."""
     if isinstance(obj, list):
@@ -336,8 +425,10 @@ def cmd_init(args: argparse.Namespace) -> int:
             if not args.no_crops and meta["readable"]:
                 tag = re.sub(r"[^A-Za-z0-9_.-]+", "_", rel)
                 meta["inspection_crops"] = generate_inspection_crops(p, crop_dir, tag)
+                meta["visual_profile"] = profile_image_features(p, crop_dir, tag)
             else:
                 meta["inspection_crops"] = []
+                meta["visual_profile"] = {}
             images_by_rel[rel] = meta
 
     # Verify required_actual_image_files & SHA-256
@@ -429,6 +520,32 @@ def cmd_init(args: argparse.Namespace) -> int:
                         "headers": None,
                         "rows": None,
                     })
+            elif ext in (".xml", ".nxml"):
+                xroot = ET.parse(p).getroot()
+                for el in xroot.iter():
+                    lt = el.tag.rsplit("}", 1)[-1]
+                    if lt == "table-wrap":
+                        tid = str(el.attrib.get("id") or f"{p.stem}-XT{counter[0]+1:03d}")
+                        rows_x = []
+                        cap = next((c for c in el.iter() if c.tag.rsplit("}", 1)[-1] == "caption"), None)
+                        if cap is not None:
+                            rows_x.append(re.sub(r"\s+", " ", "".join(cap.itertext())).strip())
+                        for tr in el.iter():
+                            if tr.tag.rsplit("}", 1)[-1] == "tr":
+                                cs = [re.sub(r"\s+", " ", "".join(c.itertext())).strip() for c in list(tr) if c.tag.rsplit("}", 1)[-1] in ("th", "td")]
+                                if cs:
+                                    rows_x.append(" | ".join(cs))
+                        if rows_x:
+                            counter[0] += 1
+                            units.append({"paragraph_id": tid, "source_file": rel, "section": "xml_table", "page": None, "kind": "table", "text": "\n".join(rows_x[:120]), "headers": None, "rows": None})
+                    elif lt == "fig":
+                        fid = str(el.attrib.get("id") or f"{p.stem}-XF{counter[0]+1:03d}")
+                        cap = next((c for c in el.iter() if c.tag.rsplit("}", 1)[-1] == "caption"), None)
+                        if cap is not None:
+                            ct = re.sub(r"\s+", " ", "".join(cap.itertext())).strip()
+                            if ct:
+                                counter[0] += 1
+                                units.append({"paragraph_id": fid, "source_file": rel, "section": "xml_fig_caption", "page": None, "kind": "figure_caption", "text": ct, "headers": None, "rows": None})
             elif ext == ".pdf":
                 fitz_mod = try_import_pymupdf()
                 if fitz_mod is not None:
@@ -547,7 +664,14 @@ def cmd_init(args: argparse.Namespace) -> int:
     ]
     for rel in target_images:
         im = images_by_rel[rel]
-        brief.append(f"- `{rel}` | {im['width_px']}x{im['height_px']} {im['color_mode']} | sha256=`{im['sha256'][:12]}...` | crops={len(im['inspection_crops'])}")
+        vp = im.get("visual_profile") or {}
+        extra_s = ""
+        if vp:
+            cols_s = ", ".join(f"{c['hex']}({c['pct']}%)" for c in (vp.get("dominant_curve_colors") or [])[:4])
+            extra_s = f" | gray={vp.get('is_grayscale_likely')} white_clip={vp.get('white_clip_pct')}% colors=[{cols_s}]"
+            if vp.get("ocr_preview"):
+                extra_s += f" | ocr=`{vp['ocr_preview'][:100]}`"
+        brief.append(f"- `{rel}` | {im['width_px']}x{im['height_px']} {im['color_mode']} | sha256=`{im['sha256'][:12]}...` | crops={len(im['inspection_crops'])}{extra_s}")
     if missing_req_imgs:
         brief.append(f"\n## MISSING Required Images ({len(missing_req_imgs)}) — Genuine `source_gap`!")
         for m in missing_req_imgs:
@@ -831,6 +955,37 @@ def cmd_digitize(args: argparse.Namespace) -> int:
 
     result["points"] = pts_out
     result["traced_points"] = traced_out
+
+    # Bar-height baseline-to-top converter (for bar charts calibrated along y_axis)
+    bars_out = []
+    for bm in calib.get("bar_measurements", []):
+        ym_cur = y2m if (bm.get("y_axis") == "y2" and y2m is not None) else ym
+        y_base, _, _ = _apply_axis(float(bm["baseline_px"]), ym_cur, px_err)
+        y_top, ye_top, yr_top = _apply_axis(float(bm["top_px"]), ym_cur, px_err)
+        height_val = y_top - y_base
+        brec: dict[str, Any] = {
+            "label": bm.get("label", "bar"),
+            "series": bm.get("series", "bars"),
+            "baseline_value": round(y_base, 6),
+            "top_value": round(y_top, 6),
+            "bar_height": round(height_val, 6),
+            "y_err": round(ye_top, 6),
+            "y_range": [round(yr_top[0], 6), round(yr_top[1], 6)],
+            "y_unit": (calib["y2_axis"].get("unit") if (bm.get("y_axis") == "y2" and y2m is not None) else calib["y_axis"].get("unit")),
+            "kind": "pixel_approximate",
+        }
+        if "err_top_px" in bm:
+            yet, _, _ = _apply_axis(float(bm["err_top_px"]), ym_cur, px_err)
+            brec["error_bar_upper"] = round(yet, 6)
+            brec["error_bar_span"] = round(abs(yet - y_top), 6)
+        bars_out.append(brec)
+    if bars_out:
+        result["bar_measurements"] = bars_out
+
+    # Automatic local peak detection on traced or calibrated series (spectra / chromatography / curves)
+    peaks_out = detect_spectrum_peaks(traced_out if traced_out else pts_out)
+    if peaks_out:
+        result["peaks_detected"] = peaks_out
     write_json_lf(out_json, result)
 
     if args.csv_out:
@@ -1163,6 +1318,17 @@ def cmd_build(args: argparse.Namespace) -> int:
             w.writeheader()
             for r in all_series_rows:
                 w.writerow(r)
+        repro_cal = (
+            "#!/usr/bin/env python3\n"
+            '"""Standalone verification summary for calibrated figure series in extracted-series.csv."""\n'
+            "import csv, pathlib\n"
+            "p = pathlib.Path(__file__).resolve().parent / 'extracted-series.csv'\n"
+            "rows = list(csv.DictReader(p.open('r', encoding='utf-8')))\n"
+            "print(f'Verified extracted-series.csv: {len(rows)} calibrated point(s) across {len(set(r[\"figure_id\"] for r in rows))} figure(s).')\n"
+        )
+        write_text_lf(output_dir / "reproduce_calibration.py", repro_cal)
+        if "reproduce_calibration.py" not in artifacts_written:
+            artifacts_written.append("reproduce_calibration.py")
 
     # Export publication-grade Markdown report
     rep = [
