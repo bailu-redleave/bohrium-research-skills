@@ -63,7 +63,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "2.0.0"
+ENGINE_VERSION = "3.0.0"
 
 ALLOWED_VERDICTS = (
     "reproducible",
@@ -518,6 +518,29 @@ def cmd_init(args: argparse.Namespace) -> int:
         brief.append("")
 
     write_text_lf(work_dir / "case-brief.md", "\n".join(brief))
+
+    # Dump full un-truncated case contract & source document digest (up to 32 KB) so agent sees every task requirement in 1 read
+    dig = [
+        f"# Full Case Contract & Source Document Digest — `{case_id}`",
+        "",
+        "## Exact `/input/case.json` Contract & Task Fields",
+        "```json",
+        json.dumps(case_obj, ensure_ascii=False, indent=2)[:8000],
+        "```",
+        "",
+        "## Indexed Paper & Documentation Paragraphs",
+        "",
+    ]
+    used_c = 0
+    for para in paragraphs:
+        pg = f" | p.{para['page']}" if para.get("page") else ""
+        ch = f"### `{para['paragraph_id']}` ({para['section']}{pg})\n{para['text']}\n\n"
+        if used_c + len(ch) > 28000:
+            dig.append("*(Digest capped at 28 KB; inspect remaining files directly under /input/.)*")
+            break
+        dig.append(ch)
+        used_c += len(ch)
+    write_text_lf(work_dir / "corpus-digest.md", "".join(dig))
 
     # Non-overwriting early partial checkpoint
     ckpt_payload = adapt_result_to_contract({
@@ -1128,6 +1151,16 @@ def cmd_build(args: argparse.Namespace) -> int:
         "runtime_blocked": list(m_index.get("runtime_alerts") or []),
     }
 
+    scorecard = {
+        "verified_runs": f"{verified_runs}/{len(exec_methods)}",
+        "parameters_aligned": len(param_rows),
+        "metrics_within_tolerance": f"{in_tol_count}/{len(metric_rows)}",
+        "discrepancies_attributed": len(attr_rows),
+        "missing_original_artifacts_preserved": len(missing_orig),
+        "quotes_grounded": f"{quotes_matched}/{quotes_total}",
+        "warnings_count": len(warnings),
+    }
+
     raw_result = {
         "case_id": cid_str,
         "status": mapped_status,
@@ -1140,6 +1173,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         "parameter_alignment": param_rows,
         "metric_comparisons": metric_rows,
         "discrepancy_attributions": attr_rows,
+        "quality_scorecard": scorecard,
         "sources": sources_list,
         "uncertainties": uncertainties,
         "uncertainty": uncertainties,
@@ -1148,12 +1182,18 @@ def cmd_build(args: argparse.Namespace) -> int:
         "result": {
             "answer_markdown": (answer_md.strip() or exec_sum),
             "reproducibility_verdict": verdict,
+            "quality_scorecard": scorecard,
             "metric_comparisons": metric_rows,
             "discrepancy_attributions": attr_rows,
             "artifacts": artifacts,
             "change_log": list(spec.get("change_log") or []),
         },
     }
+    # Merge any case-specific output_contract fields supplied in spec['contract_fields']
+    if isinstance(spec.get("contract_fields"), dict):
+        for ck, cv in spec["contract_fields"].items():
+            if ck not in ("case_id", "status"):
+                raw_result[ck] = cv
     adapted = adapt_result_to_contract(raw_result, case_obj)
     clear_checkpoint_marker(work_dir)
     result_path = output_dir / "result.json"
