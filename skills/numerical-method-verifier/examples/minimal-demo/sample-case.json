@@ -1,0 +1,36 @@
+{
+  "case_id": "SYNTHETIC_NUM_DEMO_001",
+  "title": "Synthetic Dual-Solver Numerical Verification Example (Illustrative Only)",
+  "output_contract": {
+    "type": "object",
+    "required": [
+      "case_id",
+      "status",
+      "reproducibility_verdict",
+      "summary",
+      "environment",
+      "executed_methods",
+      "metric_comparisons",
+      "discrepancy_attributions",
+      "missing_original_artifacts",
+      "sources",
+      "uncertainties",
+      "artifacts"
+    ],
+    "properties": {
+      "case_id": {"type": "string"},
+      "status": {"type": "string", "enum": ["answered", "partial", "insufficient_evidence", "input_error"]},
+      "reproducibility_verdict": {"type": "string", "enum": ["reproducible", "partially_reproducible", "not_reproducible", "insufficient_evidence"]},
+      "summary": {"type": "string"},
+      "environment": {"type": "object"},
+      "executed_methods": {"type": "array"},
+      "metric_comparisons": {"type": "array"},
+      "discrepancy_attributions": {"type": "array"},
+      "missing_original_artifacts": {"type": "array"},
+      "sources": {"type": "array"},
+      "uncertainties": {"type": "object"},
+      "artifacts": {"type": "array"}
+    },
+    "additionalProperties": false
+  }
+}
