@@ -1,0 +1,11 @@
+{
+  "case_id": "DEMO-SYNTHETIC-REV",
+  "task_instruction": "Illustrative synthetic demo: revise materials/manuscript-baseline.md against materials/reviewer-comments.md.",
+  "output_contract": {
+    "case_id": "preserve exactly",
+    "deliverable": "editable revised baseline and point-by-point response",
+    "preserved_facts": "numbers, units, terms, and DOIs preserved",
+    "evidence_map": "comment-to-edit location mapping",
+    "change_log": "applied patch actions and author confirmation notes"
+  }
+}

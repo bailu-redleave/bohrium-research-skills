@@ -1,0 +1,53 @@
+{
+  "case_id": "EXAMPLE-REV-01",
+  "status": "answered",
+  "baseline_file": "materials/manuscript-baseline.md",
+  "baseline_version_id": "manuscript-baseline.md@0000000000",
+  "scope_note": "Controlled revision exercise on the supplied baseline summary and comment summary; no unperformed experiments or editorial acceptance claimed.",
+  "cover_note": "Dear Editor and Reviewers, thank you for the constructive comments.",
+  "comments": [
+    {
+      "comment_id": "R1-C1a",
+      "parent_id": "R1-C1",
+      "reviewer": "Reviewer 1",
+      "source_lines": "L3-L4",
+      "original_excerpt": "Clarify the baseline temperature unit and report whether the experiment is generalizable.",
+      "type": "method",
+      "severity": "major",
+      "decision": "accept",
+      "tone": "accept",
+      "response_text": "We have clarified the operating temperature condition in Section Methods.",
+      "edit_ids": ["E01"],
+      "evidence_ids": [],
+      "author_confirmation_needed": false,
+      "unresolved_note": ""
+    },
+    {
+      "comment_id": "R1-C1b",
+      "parent_id": "R1-C1",
+      "reviewer": "Reviewer 1",
+      "source_lines": "L3-L4",
+      "original_excerpt": "Add an external multi-center validation cohort.",
+      "type": "data",
+      "severity": "major",
+      "decision": "partial",
+      "tone": "clarify",
+      "response_text": "An external validation cohort cannot be collected in this controlled revision exercise; we added an explicit generalizability limitation in Discussion and recorded the requirement in EV01.",
+      "edit_ids": ["E02"],
+      "evidence_ids": ["EV01"],
+      "author_confirmation_needed": true,
+      "unresolved_note": "External cohort validation pending author data collection."
+    }
+  ],
+  "edits": [
+    {"edit_id": "E01", "op": "replace_exact", "comment_ids": ["R1-C1a"], "old_text": "at room temperature", "new_text": "at ambient temperature (25 °C)", "rationale": "Clarify exact ambient condition from baseline notes", "fact_change_justification": "", "requires_author_confirmation": false},
+    {"edit_id": "E02", "op": "insert_after", "comment_ids": ["R1-C1b"], "old_text": "Our results show promise.", "new_text": " However, generalizability beyond the single dataset requires external validation in future work.", "rationale": "Add explicit scope limitation without fabricating new data", "fact_change_justification": "", "requires_author_confirmation": true}
+  ],
+  "evidence_items": [
+    {"evidence_id": "EV01", "comment_ids": ["R1-C1b"], "status": "cannot_complete_in_exercise", "description": "External multi-center validation cohort data.", "source": "not supplied", "mitigation": "Tempered conclusion and added explicit limitation in Discussion (E02)."}
+  ],
+  "cross_reviewer_conflicts": [],
+  "prior_round_commitments": [],
+  "uncertainties": {"source_gap": [], "human_confirmation_needed": [], "runtime_blocked": []},
+  "change_log": []
+}
