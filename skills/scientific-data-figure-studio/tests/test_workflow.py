@@ -6,6 +6,7 @@ from __future__ import annotations
 import sys
 sys.dont_write_bytecode = True
 
+import json
 import pathlib
 import subprocess
 import tempfile
@@ -161,10 +162,16 @@ class TestScientificDataFigureStudio(unittest.TestCase):
                 self.assertTrue(val["checkpoints"]["cp6_export_format"]["pdf"])
 
     def test_minimal_demo_and_reproduce_figure_py(self):
-        demo = ROOT / "examples" / "minimal-demo"
         with tempfile.TemporaryDirectory() as td:
             b = pathlib.Path(td)
-            wrk, out = b / "wk", b / "out"
+            demo, wrk, out = b / "demo", b / "wk", b / "out"
+            demo.mkdir()
+            (demo / "sample-source-data.csv").write_text("group,mean,sd\nCtrl,1.2,0.1\nTreat,2.4,0.2\n", encoding="utf-8")
+            (demo / "sample-case.json").write_text(json.dumps({"case_id": "DEMO-1", "output_contract": {"case_id": "id", "status": "answered|partial"}}), encoding="utf-8")
+            (demo / "sample-spec.json").write_text(json.dumps({
+                "case_id": "DEMO-1", "mode": "chart_spec", "title": "Demo", "status": "answered",
+                "panels": [{"panel_id": "a", "chart_type": "bar", "x_label": "Group", "y_label": "Val (a.u.)", "series": [{"name": "m", "source_file": "sample-source-data.csv", "x_col": "group", "y_col": "mean", "err_col": "sd"}]}]
+            }), encoding="utf-8")
             self.assertEqual(_run("init", "--case", str(demo / "sample-case.json"), "--input", str(demo), "--work", str(wrk), "--output", str(out)).returncode, 0)
             self.assertEqual(_run("build", "--spec", str(demo / "sample-spec.json"), "--case", str(demo / "sample-case.json"), "--input", str(demo), "--work", str(wrk), "--output", str(out), "--stdlib-svg").returncode, 0)
             pr = subprocess.run([

@@ -1,30 +1,21 @@
-# Minimal Runnable Demo（合成示例，非正式评测案例）
+# Minimal Synthetic Demo（示意样例，非正式评测案例）
 
-> `sample-case.json`、`sample-source-data.csv` 与 `sample-spec.json` 均为**最小合成演示输入**，用于验证 `init -> build -> reproduce_figure.py` 完整闭环，不冒充平台正式案例。
-
-## 运行命令
+> **声明**：本示例为人工合成的最小调用示意，不冒充正式评测案例或官方结果。
 
 ```bash
-python3 -B scripts/chart_engine.py init \
-  --case examples/minimal-demo/sample-case.json \
-  --input examples/minimal-demo \
-  --work /tmp/fig_demo_work \
-  --output /tmp/fig_demo_out
+export SKILL_ROOT="/skills/weekly-skill"
 
-python3 -B scripts/chart_engine.py build \
-  --spec examples/minimal-demo/sample-spec.json \
-  --case examples/minimal-demo/sample-case.json \
-  --input examples/minimal-demo \
-  --work /tmp/fig_demo_work \
-  --output /tmp/fig_demo_out
+# 1. 数据画像 + 现有 SVG 体检 + 早期检查点
+python3 -B "$SKILL_ROOT/scripts/chart_engine.py" init \
+  --case /input/case.json --input /input --work /app/work --output /app/output
 
-python3 -B /tmp/fig_demo_out/reproduce_figure.py \
-  --engine scripts/chart_engine.py \
-  --input examples/minimal-demo \
-  --case examples/minimal-demo/sample-case.json \
-  --work /tmp/fig_repro_w --output /tmp/fig_repro_o
+# 2. （若修改已有 SVG）保源编辑（保留未改动图层/ID/viewBox）
+python3 -B "$SKILL_ROOT/scripts/chart_engine.py" edit-svg \
+  --svg /input/source.svg --ops "$SKILL_ROOT/assets/svg-edit-template.json" \
+  --out /app/work/edited.svg --log-out /app/work/svg-changelog.json
+
+# 3. 渲染可编辑 SVG/PDF/300 DPI PNG + 双向溯源 + 六类审计
+python3 -B "$SKILL_ROOT/scripts/chart_engine.py" build \
+  --spec /app/work/chart-spec.json --answer-file /app/work/answer.md \
+  --case /input/case.json --input /input --work /app/work --output /app/output
 ```
-
-## 示意输出摘要（示例）
-
-- 输出可编辑矢量 `demo_yield.svg`（`svg.fonttype='none'`）、`demo_yield.pdf`、`demo_yield.png`（`300 DPI`，装有 Matplotlib 时）、`element-provenance.csv`（`max_abs_diff=0.0`）、`change-log.json`、`chart-spec.snapshot.json`、`reproduce_figure.py`（复跑校验 SVG SHA-256）、`figure-delivery-report.md`、`validation.json` 与 `result.json`。

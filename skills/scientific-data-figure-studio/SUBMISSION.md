@@ -1,26 +1,26 @@
-# SUBMISSION — 科研数据图表生成与保源编辑引擎（`scientific-data-figure-studio` v2.0.0）
+# SUBMISSION — 科研数据图表生成与保源编辑引擎（`scientific-data-figure-studio` v3.0.0）
 
 ## 1. 好任务
 
-科研数据图表交付的核心不是“画得好看的位图”，而是 **source-bound 可复核矢量工程**：每个图元（柱高、点位、热图格、误差线）必须精确对应源数据行列，物种/基因/化合物名零拼错且符合斜体规范，编辑已有 SVG 时必须**保留未改图层与 ID**，导出件必须保持**可编辑文字（严禁转曲为 `<path>`）**、符合期刊 DPI/配色规范，并附可独立重跑的复现脚本。
+科研绘图的真实痛点不是“画不出来”，而是“画得像但不准、导出后改不动、出图后说不清数字来自哪里”：
+1. 默认 Matplotlib 导出 SVG 时将文字转曲为 `<path>`，导致投稿返修无法直接改字；
+2. 图元高度/点位脱离源数据表，缺少 `element_id ↔ source_file:row:col` 双向溯源；
+3. 改旧图时推倒重画，破坏原有图层、ID 与配色；
+4. 忽略柱状图 `y=0` 基线、对数轴非正值、未标注单位 ≠ 无量纲、生物实体拼写与中文字体乱码（方框豆腐块）。
+
+本 Skill 面向 `科研数据图表生成与编辑`（`challenge-1bd90d8a`），打通“读源数据—出图/保源改图—期刊样式—双向溯源—六类检查点审计—可编辑矢量与 300 DPI 预览导出”全链路。
 
 ## 2. 好作品
 
-- **纯 Python 3.9+ 标准库底座 + 可选 Matplotlib / CairoSVG / rsvg-convert / Inkscape**（[scripts/chart_engine.py](scripts/chart_engine.py)）：
-  - **9 类出版级图型**：`bar`、`grouped_bar`、`horizontal_bar`、`stacked_bar`、`line`、`scatter`、`boxplot`（兼容 Matplotlib 3.9+ `tick_labels`）、`violin`、`heatmap`（色盲友好 `viridis` + 格内标值 + colorbar），支持柱顶数值标注与出版级**显著性括号连接线**（`x1, x2, y, text`）；
-  - **多源表摄入**：支持 CSV/TSV/JSON 及 **JATS XML `<table-wrap>`** 原生提取与画像；
-  - **真·保源 SVG 外科手术编辑器（`edit-svg`）**：完整保留 `svg/xlink/dc/cc/rdf` 命名空间，支持 `replace_text`、`set_attr`、`update_style`、`replace_color`（一键切 Okabe-Ito）、`set_text_italic`（物种/基因斜体）、`scale_rect_bar`（按新源值等比缩放柱高并写 `data-source-value`）、`add_text` 与 `remove_by_id`；`build` 自动合并变更日志并计算 **`svg_preservation_diff`**（量化未改动 `<g id>` 图层保留率）；
-  - **双模式双向溯源**：无论 `chart_spec` 新建还是 `edited_svg` 保源改图，均输出 `element-provenance.csv`（`element_id ↔ source_file:row:col:literal:plotted_value:abs_diff`）；
-  - **六类确定性检查点（CP1–CP6）**：CP1 科学实体逐字核验 · CP2 空间布局与 **SVG 水平 `<text>` 碰撞预警** · CP3 数据编码（`max_abs_diff == 0`、柱图 `y=0` 基线、对数轴正值） · CP4 轴标签/单位（`未标单位 != 无量纲`）+ CJK 字体 + **红绿色盲并存预警** · CP5 可编辑 `<text>`（拦转曲）+ `svg_preservation_diff` · CP6 `300 DPI` PNG `pHYs` 物理分辨率与 `%PDF-` 头校验；
-  - **真实可执行复现脚本**：自动导出可运行的 `reproduce_figure.py`（调用 `chart_engine.py build` 并比对输出 SVG SHA-256）。
+- **零依赖确定性底座 + 可选 Matplotlib 出版级渲染**：[scripts/chart_engine.py](scripts/chart_engine.py) 仅需 Python 3.9+ 标准库即可完成数据画像、XML 保源编辑、W3C 分层可编辑 SVG 生成（每根柱/每个点嵌入 `data-source-file`/`data-source-row`/`data-value` 属性）与六类审计；检测到 Matplotlib 时强制 `svg.fonttype='none'` 与 `pdf.fonttype=42`，同步导出 `.svg` + `.pdf` + `300 DPI .png` + 自动检测中文字体 + Okabe-Ito 色盲友好配色与 Nature/Science/Cell/IEEE 样式预设。
+- **2+1 极简闭环**：`init`（数据画像 + 现有 SVG 体检 + 字体探测 + 早期 `partial` 检查点）→ 可选 `edit-svg`（外科手术式 XML 保源编辑 + 元素级 `change-log.json`）→ `build`（渲染 + `element-provenance.csv` 双向溯源 + 六类检查点审计 + `output_contract` 严格封装）。
+- **明确边界**：专注数据到图元的准确映射、期刊样式、保源编辑与交付校验；不替代统计检验方法选择，不凭空编造缺失数据或未安装渲染器的二进制预览。
 
 ## 3. 好效果
 
-离线同输入消融基准 [benchmarks/run_ablation.py](benchmarks/run_ablation.py)（全合成数据与 SVG，非正式评测案例）实跑 **7/7 PASS**：
-- `A1_provenance_exact_and_no_text_to_path`：验证双向溯源 `max_abs_diff == 0` 且 SVG 含真实可编辑 `<text>`（`svg.fonttype='none'`）；
-- `A2_surgical_svg_edit_and_preservation_diff`：验证 `replace_text` / `replace_color` / `set_text_italic` / `scale_rect_bar` 精准改动目标节点且未改图层 100% 保留（`layer_retention_rate == 1.0`），`edited_svg` 模式下仍产出 `element-provenance.csv`；
-- `A3_truncated_bar_and_log_nonpositive_guard`：拦截截断非零柱图基线与 `log10` 轴非正值；
-- `A4_text_to_path_and_entity_typo_guard`：拦截 0 个 `<text>` 的转曲 SVG 及拼错的物种/基因实体；
-- `A5_text_overlap_and_red_green_hazard`：拦截重叠 `<text>` 标签与高饱和红绿并存配色；
-- `A6_jats_xml_table_and_new_chart_types`：验证 JATS XML `<table-wrap>` 提取及 `heatmap` / `horizontal_bar` / `stacked_bar` / `violin` + 显著性括号渲染；
-- `A7_executable_reproduce_figure_py`：实际子进程运行 `reproduce_figure.py` 复现 SVG 并通过 SHA-256 校验。
+内置离线可复跑同输入消融基准 [benchmarks/run_ablation.py](benchmarks/run_ablation.py)（合成样本，非正式评测案例），量化验证 5 项核心痛点改进：
+- **可编辑 SVG 文字保真**：拦截 0 `<text>` 节点的转曲 SVG（`cp5_editable_source.pass = False`），本引擎产出 SVG 保留全部真实 `<text>` 节点与 `data-source-*` 属性；
+- **双向源数据映射精度**：所有图元自动回溯到 `source_file : row_index : col : source_literal`，`max_abs_diff = 0.0`；
+- **保源 SVG 外科编辑**：仅修改目标 `<text>`/`<rect>`，100% 保留未改动图层 `<g>`、`<defs>` 与元素 ID，并输出逐项 `before/after` 变更日志；
+- **视觉失真与单位拦截**：自动拦截截断基线柱状图（`y_zero_baseline: false`）、对数轴非正值、缺失科学实体拼写与未标注单位误标 `dimensionless`；
+- **严格契约与无依赖降级**：即使强制 `--stdlib-svg` 纯标准库模式仍稳定产出合法可编辑 SVG 与合规 `result.json`。
