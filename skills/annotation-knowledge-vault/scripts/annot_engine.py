@@ -30,6 +30,7 @@ import io
 import json
 import pathlib
 import re
+import stat
 import xml.etree.ElementTree as ET
 from typing import Any
 
@@ -54,7 +55,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "2.0.0"
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
 ALLOWED_ANNOT_TYPES = ("highlight", "underline", "margin_note", "handwritten_ocr", "web_clip", "text_excerpt", "freetext")
@@ -97,14 +98,18 @@ def _split_paragraphs(text: str, source_id: str, version_tag: str, page: int | N
 
 def _inspect_source(path: pathlib.Path, rel: str) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]:
     """Return (file_rec, paragraphs, extracted_annotations)."""
-    size = path.stat().st_size
+    st = path.stat()
+    size = st.st_size
     ext = path.suffix.lower()
     sha = sha256_file(path)
+    parent_dir = pathlib.Path(rel).parent.as_posix()
     rec: dict[str, Any] = {
         "source_rel": rel,
         "ext": ext,
         "bytes": size,
         "sha256": sha,
+        "permissions_octal": oct(stat.S_IMODE(st.st_mode)),
+        "directory_tier": "." if parent_dir in ("", ".") else parent_dir,
         "readable": True,
         "issue": "",
         "version_tag": "primary",
@@ -575,6 +580,22 @@ def cmd_build(args: argparse.Namespace) -> int:
         "note_id", "category", "topic", "tags", "entities", "year", "statement", "linked_annotation_ids", "source_id", "location", "quote", "quote_verified",
     ], [{**n, "tags": "; ".join(n["tags"]), "entities": "; ".join(n["entities"]), "linked_annotation_ids": "; ".join(n["linked_annotation_ids"])} for n in note_rows])
     _write_csv_lf(output_dir / "knowledge-links.csv", ["from_id", "to_id", "relation", "justification"], links)
+    sha_to_dup = {g["sha256"]: f"DUP{gi:02d}" for gi, g in enumerate(m_index.get("exact_duplicate_groups") or [], start=1)}
+    _write_csv_lf(output_dir / "file-version-inventory.csv", [
+        "source_rel", "ext", "directory_tier", "permissions_octal", "duplicate_group",
+        "version_tag", "year", "bytes", "sha256", "readable", "issue", "paragraph_count", "raw_annotations_found",
+    ], [{**r, "duplicate_group": sha_to_dup.get(r["sha256"], "")} for r in inventory])
+    _write_csv_lf(output_dir / "version-relationships.csv", [
+        "relation_type", "primary_source", "related_source", "consolidation_note",
+    ], list(spec.get("version_relationships") or []))
+    write_json_lf(output_dir / "operations-log.json", {
+        "engine_version": ENGINE_VERSION,
+        "files_audited": len(inventory),
+        "annotations_extracted": len(annot_rows),
+        "notes_created": len(note_rows),
+        "change_log": list(spec.get("change_log") or []),
+        "exceptions": exc_list,
+    })
 
     cid_str = str(case_obj.get("case_id", spec.get("case_id", "UNKNOWN_CASE")))
     exec_sum = str(spec.get("executive_summary") or answer_md.strip()[:1200] or f"Extracted {len(annot_rows)} annotation(s), synthesized {len(note_rows)} structured note(s) with multi-axis search index.").strip()
@@ -610,6 +631,9 @@ def cmd_build(args: argparse.Namespace) -> int:
         "annotations.csv",
         "structured-notes.csv",
         "knowledge-links.csv",
+        "file-version-inventory.csv",
+        "version-relationships.csv",
+        "operations-log.json",
         "vault-index.json",
         "search_vault.py",
         "validation.json",

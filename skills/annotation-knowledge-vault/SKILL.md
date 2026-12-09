@@ -4,11 +4,11 @@ description: >-
   面向含多格式科研文献、批注高亮、页边笔记、剪藏、重复副本与版本说明的真实资料库，构建“批注提取—笔记结构化—有依据知识关联—多维可检索入库”确定性闭环：保留批注类型（highlight/underline/margin_note/handwritten_ocr/web_clip/text_excerpt）、颜色标签、页码/位置与 5 级无损原文短引，将批注整理为分类结构化笔记，执行防过度连接的有依据关联与跨版本批注归并，生成多维检索索引 vault-index.json、可运行检索脚本 search_vault.py 与 result.json。不适用于论文润色、开放式文献检索或无源文本的自由总结。
 license: MIT
 metadata:
-  version: "1.0.0"
+  version: "2.0.0"
   compatibility: "Python 3.9+ stdlib core; optional silent PyMuPDF/python-docx with safe fallback"
 ---
 
-# 文献批注整理、结构化笔记与检索引擎（Annotation Knowledge Vault v1.0）
+# 文献批注整理、结构化笔记与检索引擎（Annotation Knowledge Vault v2.0）
 
 > **运行预算护栏**：单案例上限 **64 请求 / 900 秒 / 16,384 tokens**。坚持 **2 条核心命令（`init` → 精读全量批注与笔记建模 → `build`）**，控制在 **6–12 步**内交付；stdout 仅输出精简摘要。
 
@@ -63,4 +63,4 @@ python3 "$SKILL_ROOT/scripts/annot_engine.py" build \
 
 默认非阻断收敛（`rc=0`，问题写入 `warnings` 与 `validation.json`；严格模式加 `--strict`）。自动校验批注类型与 5 级原话对齐、笔记-批注回链、关联依据与防过度连接、异常隔离、检索索引及严格 `output_contract` 并清除 `.checkpoint_sha`。
 
-- **完整交付物（`/app/output/`）**：`result.json`、`vault-report.md`、`annotations.csv`、`structured-notes.csv`、`knowledge-links.csv`、`vault-index.json`、`search_vault.py`、`validation.json`。**最终回复中直接给出批注清单、结构化笔记、有依据关联、跨版本归并、工单检索结果、`search_vault.py` 用法及 `/app/output/` 文件清单。**
+- **完整交付物（`/app/output/`）**：`result.json`、`vault-report.md`、`annotations.csv`、`structured-notes.csv`、`knowledge-links.csv`、`file-version-inventory.csv`（六维文件/元数据/目录/重复/版本/权限台账）、`version-relationships.csv`、`operations-log.json`、`vault-index.json`、`search_vault.py`、`validation.json`。**最终回复中直接给出批注清单、结构化笔记、有依据关联、六维资料清单与跨版本归并、工单检索结果、`search_vault.py` 用法及 `/app/output/` 文件清单。**
