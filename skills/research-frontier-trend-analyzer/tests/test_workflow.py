@@ -51,7 +51,7 @@ class TestFrontierTrendAnalyzer(unittest.TestCase):
             res = json.loads((out / "result.json").read_text(encoding="utf-8"))
             self.assertEqual(res["case_id"], "SYNTHETIC_FRONTIER_DEMO_001")
             self.assertEqual(res["status"], "answered")
-            for fn in ("frontier-trend-report.md", "temporal-slices.csv", "topic-evolution.csv", "representative-works.csv", "research-gaps.csv", "evidence-matrix.csv"):
+            for fn in ("frontier-trend-report.md", "frontier-audit-checklist.md", "temporal-slices.csv", "topic-evolution.csv", "representative-works.csv", "research-gaps.csv", "evidence-matrix.csv", "recompute_trends.py"):
                 self.assertTrue((out / fn).is_file())
             self.assertTrue((work / "corpus-digest.md").is_file())
 
