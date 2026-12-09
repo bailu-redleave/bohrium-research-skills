@@ -161,6 +161,47 @@ class TestSystematicReviewWorkflow(unittest.TestCase):
         self.assertIn("review_engine.py", p.stdout)
         self.assertEqual(list((ROOT / "scripts").glob("__pycache__")), [])
 
+    def test_markdown_table_corpus_digest_and_shorthand_spec(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tp = pathlib.Path(td)
+            inp, work, out = tp / "in", tp / "work", tp / "out"
+            inp.mkdir()
+            (inp / "case.json").write_text(json.dumps({"case_id": "MD-CORPUS"}), encoding="utf-8")
+            (inp / "records.md").write_text(
+                "# Candidate Studies\n\n"
+                "| record_id | title | year | doi | abstract | full_text_available |\n"
+                "|---|---|---:|---|---|:---:|\n"
+                "| M1 | Solid electrolyte dendrite suppression | 2024 | 10.1000/se.1 | Achieved 99.1% CE at 2 mA/cm2. | true |\n"
+                "| M2 | Commentary on solid electrolytes | 2023 | 10.1000/se.2 | Opinion editorial without measurements. | false |\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(re_mod.main(["init", "--case", str(inp / "case.json"), "--input", str(inp), "--work", str(work), "--output", str(out)]), 0)
+            self.assertTrue((work / "corpus-digest.md").is_file())
+            self.assertIn("Achieved 99.1% CE", (work / "corpus-digest.md").read_text(encoding="utf-8"))
+            idx = json.loads((work / "material-index.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(idx["records"]), 2)
+            # Test compact shorthand screening records + dict domains in quality appraisal
+            spec = {
+                "case_id": "MD-CORPUS", "status": "answered",
+                "search_strategy": {"queries": [{"database": "Local", "query": '"solid electrolyte" AND dendrite*'}]},
+                "eligibility_criteria": {"version": "1.0.0", "inclusion": [{"id": "IC1", "rule": "Primary data"}], "exclusion": [{"id": "EC1", "rule": "Editorial"}]},
+                "screening": {"records": [
+                    {"record_id": "M1", "decision": "include"},
+                    {"record_id": "M2", "decision": "exclude", "stage": "ta", "clauses": ["EC1"], "reason": "Editorial"},
+                ]},
+                "quality_appraisal": {"studies": [
+                    {"record_id": "M1", "overall_rating": "low", "impact_on_synthesis": "Primary weight.", "domains": {"study_design": {"rating": "low", "location": "M1:META", "evidence": "Achieved 99.1% CE"}}}
+                ]},
+                "evidence_matrix": [{"record_id": "M1", "source_id": "M1", "location": "M1:META", "key_findings": "99.1% CE", "evidence_quote": "Achieved 99.1% CE at 2 mA/cm2."}],
+                "claims": [],
+            }
+            sp = work / "spec.json"
+            sp.write_text(json.dumps(spec), encoding="utf-8")
+            self.assertEqual(re_mod.main(["build", "--spec", str(sp), "--case", str(inp / "case.json"), "--index", str(work / "material-index.json"), "--work", str(work), "--output", str(out), "--strict"]), 0)
+            prisma = json.loads((out / "prisma-flow.json").read_text(encoding="utf-8"))
+            self.assertEqual(prisma["studies_included"], 1)
+            self.assertEqual(prisma["records_excluded_ta"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

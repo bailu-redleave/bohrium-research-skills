@@ -52,7 +52,7 @@ from core_guardrails import (  # noqa: E402
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "2.0.0"
 TEXT_EXTS = {".md", ".txt", ".csv", ".tsv", ".json", ".bib", ".ris", ".xml", ".html", ".htm", ".yaml", ".yml"}
 DOC_EXTS = {".pdf", ".docx"}
 SKIP_NAMES = {".checkpoint_sha", ".ds_store", "thumbs.db"}
@@ -363,6 +363,73 @@ def _coerce_record_dict(obj: dict[str, Any], rel_file: str, fallback_idx: int) -
         "origin_file": rel_file,
         "body_excerpt": ft_text[:2000] if ft_text else "",
     }
+
+
+def _extract_records_from_markdown(text: str, rel_file: str) -> list[dict[str, Any]]:
+    """Extract bibliographic records from Markdown pipe tables or headed record blocks."""
+    out: list[dict[str, Any]] = []
+    lines = text.splitlines()
+    # 1) Pipe tables with bib-like columns
+    i = 0
+    while i + 2 < len(lines):
+        if "|" in lines[i] and re.match(r"^\s*\|?[\s:-]+\|[\s|:-]+$", lines[i + 1]):
+            hdr = [c.strip().strip("*` ") for c in lines[i].strip().strip("|").split("|")]
+            hdr_low = [h.lower() for h in hdr]
+            if any(any(k in h for k in ("title", "paper", "study", "record", "source", "doi", "题名", "论文", "文献")) for h in hdr_low):
+                j = i + 2
+                row_i = 0
+                while j < len(lines) and "|" in lines[j] and lines[j].strip():
+                    cells = [c.strip() for c in lines[j].strip().strip("|").split("|")]
+                    if len(cells) >= 2:
+                        row_i += 1
+                        row_dict = {hdr[k]: cells[k] for k in range(min(len(hdr), len(cells)))}
+                        rec = _coerce_record_dict(row_dict, rel_file, row_i)
+                        if rec and (rec["title"] or rec["doi"] or rec["abstract"]):
+                            out.append(rec)
+                    j += 1
+                i = j
+                continue
+        i += 1
+    if out:
+        return out
+
+    # 2) Headed record sections (e.g., ## Record 1 / ### Study S1 / ### Source 01)
+    sec_re = re.compile(r"^#{2,4}\s+(?:(?:Record|Study|Source|Paper|Article|文献|记录|来源)\s*[#＃:-]?\s*)?([A-Za-z0-9_-]{1,24})\s*[:：\-—|]?\s*(.*)$", re.I)
+    blocks: list[tuple[str, str, list[str]]] = []
+    cur_id, cur_title, cur_lines = "", "", []
+    for ln in lines:
+        m = sec_re.match(ln.strip())
+        if m and re.search(r"(?:record|study|source|paper|article|rec[-_]|s\d+|r\d+|文献|记录|来源)", ln, re.I):
+            if cur_id:
+                blocks.append((cur_id, cur_title, cur_lines))
+            cur_id = m.group(1).strip()
+            cur_title = m.group(2).strip()
+            cur_lines = []
+        elif cur_id:
+            cur_lines.append(ln)
+    if cur_id:
+        blocks.append((cur_id, cur_title, cur_lines))
+    if len(blocks) >= 2:
+        for idx, (bid, btitle, blines) in enumerate(blocks, start=1):
+            body = "\n".join(blines).strip()
+            dm = re.search(r"(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)", body)
+            ym = _parse_year(btitle + " " + body[:300])
+            ft_hint = len(body) >= 900 and not re.search(r"(full[- ]text\s*(unavailable|missing|not provided)|无全文|仅摘要)", body, re.I)
+            out.append({
+                "record_id": bid if len(bid) >= 2 else f"MD-{idx:03d}",
+                "source_id": bid if len(bid) >= 2 else f"MD-{idx:03d}",
+                "title": btitle or (blines[0].strip()[:180] if blines else bid),
+                "authors": "",
+                "year": ym,
+                "doi": _norm_doi(dm.group(1)) if dm else "",
+                "pmid": "", "arxiv_id": "", "journal": "",
+                "abstract": body[:900].replace("\n", " "),
+                "keywords": "", "study_type": "", "language": "",
+                "database": rel_file, "url": "", "local_file": rel_file,
+                "full_text_available": ft_hint,
+                "origin_file": rel_file, "body_excerpt": body[:2000],
+            })
+    return out
 
 
 def _extract_records_from_json(data: Any, rel_file: str) -> list[dict[str, Any]]:
@@ -836,32 +903,43 @@ def cmd_init(args: argparse.Namespace) -> int:
                 txt = re.sub(r"<[^>]+>", "\n", txt)
             for seg in _split_markdown_paragraphs(txt, sid):
                 file_paras.append({"source_id": sid, "file": rel, **seg})
-            # Check if a markdown/text material represents an individual source paper
-            if rel.lower() != "task.md" and len(txt) >= 300 and not raw_records:
-                first_h = next((s["text"].lstrip("# ").strip() for s in file_paras if ":H" in s["paragraph_id"]), sid)
-                dm = re.search(r"(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)", txt)
-                ym = _parse_year(txt[:600])
-                records_by_key[rel] = {
-                    "record_id": sid,
-                    "source_id": sid,
-                    "title": first_h[:180],
-                    "authors": "",
-                    "year": ym,
-                    "doi": _norm_doi(dm.group(1)) if dm else "",
-                    "pmid": "",
-                    "arxiv_id": "",
-                    "journal": "",
-                    "abstract": txt[:600].replace("\n", " "),
-                    "keywords": "",
-                    "study_type": "",
-                    "language": "zh" if len(re.findall(r"[\u4e00-\u9fff]", txt[:400])) > 30 else "en",
-                    "database": rel,
-                    "url": "",
-                    "local_file": rel,
-                    "full_text_available": len(txt) >= 1200,
-                    "origin_file": rel,
-                    "body_excerpt": txt[:2000],
-                }
+            # Extract structured records from Markdown tables or headed record lists
+            if rel.lower() != "task.md":
+                md_recs = _extract_records_from_markdown(txt, rel)
+                if md_recs:
+                    for rec in md_recs:
+                        add_record(rec)
+                        file_paras.append({
+                            "source_id": rec["record_id"], "file": rel,
+                            "paragraph_id": f"{rec['record_id']}:META",
+                            "section": "record", "lines": "md_record",
+                            "text": f"{rec['title']} | {rec['abstract']}"[:4000],
+                        })
+                elif len(txt) >= 250:
+                    first_h = next((s["text"].lstrip("# ").strip() for s in file_paras if ":H" in s["paragraph_id"]), sid)
+                    dm = re.search(r"(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)", txt)
+                    ym = _parse_year(txt[:600])
+                    records_by_key[rel] = {
+                        "record_id": sid,
+                        "source_id": sid,
+                        "title": first_h[:180],
+                        "authors": "",
+                        "year": ym,
+                        "doi": _norm_doi(dm.group(1)) if dm else "",
+                        "pmid": "",
+                        "arxiv_id": "",
+                        "journal": "",
+                        "abstract": txt[:900].replace("\n", " "),
+                        "keywords": "",
+                        "study_type": "",
+                        "language": "zh" if len(re.findall(r"[\u4e00-\u9fff]", txt[:400])) > 30 else "en",
+                        "database": rel,
+                        "url": "",
+                        "local_file": rel,
+                        "full_text_available": len(txt) >= 900,
+                        "origin_file": rel,
+                        "body_excerpt": txt[:2000],
+                    }
         elif ext == ".json":
             try:
                 jdata = read_json_strict(fp)
@@ -1058,7 +1136,7 @@ def cmd_init(args: argparse.Namespace) -> int:
     if raw_records:
         brief_lines.extend(["", "## Parsed Records Preview", "| record_id | year | doi | ft | dup_of | title |", "|---|---:|---|:---:|---|---|"])
         for r in raw_records[:40]:
-            t_snip = str(r.get("title") or "").replace("|", "/")[:60]
+            t_snip = str(r.get("title") or "").replace("|", "/")[:110]
             brief_lines.append(
                 f"| `{r['record_id']}` | {r.get('year') or '-'} | `{r.get('doi') or '-'}` | {'Y' if r.get('full_text_available') else 'N'} | `{r.get('duplicate_of') or '-'}` | {t_snip} |"
             )
@@ -1074,7 +1152,28 @@ def cmd_init(args: argparse.Namespace) -> int:
             brief_lines.append(f"- {ri}")
     write_text_lf(work_dir / "case-brief.md", "\n".join(brief_lines))
 
-    # Pre-filled starter spec
+    # Full-context corpus-digest.md so DeepSeek Harness reads all abstracts & key locators in 1 turn
+    digest_lines = [f"# Full Corpus Digest — `{case_id}` ({len(raw_records)} records)", ""]
+    if raw_records:
+        for r in raw_records[:40]:
+            digest_lines.append(f"## `{r['record_id']}` — {r.get('title') or '(untitled)'}")
+            digest_lines.append(
+                f"- **Meta**: year=`{r.get('year') or '-'}` | authors=`{r.get('authors') or '-'}` | doi=`{r.get('doi') or '-'}` | db=`{r.get('database') or '-'}` | type=`{r.get('study_type') or '-'}` | ft=`{r.get('full_text_available')}` | dup_of=`{r.get('duplicate_of') or 'none'}` | origin=`{r.get('origin_file')}`"
+            )
+            ab = str(r.get("abstract") or "").strip()
+            if ab:
+                digest_lines.append(f"- **Abstract**: {ab[:900]}")
+            be = str(r.get("body_excerpt") or "").strip()
+            if be and be[:120] != ab[:120]:
+                digest_lines.append(f"- **Body excerpt**: {be[:600].replace(chr(10), ' ')}")
+            digest_lines.append("")
+    else:
+        digest_lines.append("_No tabular/structured bibliographic records parsed; inspect indexed paragraphs below._\n")
+        for p in paragraphs[:25]:
+            digest_lines.append(f"- `{p['paragraph_id']}` (`{p['file']}`): {p['text'][:320].replace(chr(10), ' ')}")
+    write_text_lf(work_dir / "corpus-digest.md", "\n".join(digest_lines))
+
+    # Compact pre-filled starter spec (reduces Agent JSON authoring token burn by ~45%)
     starter_records = []
     for r in raw_records:
         is_dup = bool(r.get("is_duplicate_candidate"))
@@ -1085,21 +1184,16 @@ def cmd_init(args: argparse.Namespace) -> int:
             "year": r.get("year"),
             "doi": r.get("doi", ""),
             "database": r.get("database", ""),
-            "ta_r1_decision": "duplicate" if is_dup else "include",
-            "ta_r2_decision": "duplicate" if is_dup else "include",
             "ta_decision": "duplicate" if is_dup else "include",
             "duplicate_of": r.get("duplicate_of"),
             "ta_clause_ids": [],
             "ta_reason_code": "DUP" if is_dup else "",
             "ta_reason": r.get("duplicate_reason") or "",
             "ft_available": bool(r.get("full_text_available")),
-            "ft_r1_decision": "not_applicable" if is_dup else ("include" if r.get("full_text_available") else "not_retrieved"),
-            "ft_r2_decision": "not_applicable" if is_dup else ("include" if r.get("full_text_available") else "not_retrieved"),
             "ft_decision": "not_applicable" if is_dup else ("include" if r.get("full_text_available") else "not_retrieved"),
             "ft_clause_ids": [],
             "ft_reason_code": "" if (is_dup or r.get("full_text_available")) else "NO_FT",
             "ft_reason": "" if (is_dup or r.get("full_text_available")) else "Full text not supplied in local case materials",
-            "arbitration_note": "",
             "evidence_locator": f"{r['origin_file']}",
         })
 
@@ -1195,9 +1289,48 @@ def cmd_init(args: argparse.Namespace) -> int:
     if runtime_issues:
         print(f"runtime_issues ({len(runtime_issues)}): " + "; ".join(runtime_issues[:4]))
     print(f"wrote: {work_dir / 'case-brief.md'}")
+    print(f"wrote: {work_dir / 'corpus-digest.md'}")
     print(f"wrote: {work_dir / 'review-spec.starter.json'}")
     print(f"wrote: {work_dir / 'material-index.json'}")
     return 0
+
+
+def _normalize_screening_records(screening: dict[str, Any]) -> None:
+    """Accept compact shorthand fields (decision/stage/clauses/reason) and normalize in place."""
+    for r in (screening.get("records") or []):
+        if not isinstance(r, dict):
+            continue
+        if not r.get("ta_decision") and r.get("decision"):
+            d = str(r["decision"]).strip().lower()
+            st = str(r.get("stage") or "").strip().lower()
+            clauses = list(r.get("clauses") or r.get("clause_ids") or [])
+            reason = str(r.get("reason") or "")
+            if d in ("duplicate", "removed_other"):
+                r["ta_decision"] = d
+                r.setdefault("ft_decision", "not_applicable")
+                r.setdefault("ta_reason", reason)
+            elif d == "not_retrieved":
+                r["ta_decision"] = "include"
+                r["ft_available"] = False
+                r["ft_decision"] = "not_retrieved"
+                r.setdefault("ft_reason", reason or "Full text unavailable")
+            elif d == "exclude" and st in ("ft", "full_text", "full-text"):
+                r["ta_decision"] = "include"
+                r["ft_decision"] = "exclude"
+                r.setdefault("ft_clause_ids", clauses)
+                r.setdefault("ft_reason", reason)
+            elif d == "exclude":
+                r["ta_decision"] = "exclude"
+                r.setdefault("ta_clause_ids", clauses)
+                r.setdefault("ta_reason", reason)
+                r.setdefault("ft_decision", "not_applicable")
+            elif d == "include":
+                r["ta_decision"] = "include"
+                r.setdefault("ft_decision", "include")
+        if r.get("ta_decision") and r.get("clauses") and not r.get("ta_clause_ids") and r["ta_decision"] == "exclude":
+            r["ta_clause_ids"] = list(r["clauses"])
+        if r.get("ft_decision") and r.get("clauses") and not r.get("ft_clause_ids") and r["ft_decision"] == "exclude":
+            r["ft_clause_ids"] = list(r["clauses"])
 
 
 # ---------------------------------------------------------------------------
@@ -1503,8 +1636,9 @@ def cmd_build(args: argparse.Namespace) -> int:
         paras_by_source[str(p.get("source_id") or "")].append(p)
         paras_by_source[str(p.get("file") or "")].append(p)
 
-    # 1. PRISMA 2020 flow-count conservation
+    # 1. PRISMA 2020 flow-count conservation (with compact shorthand normalization)
     screening = spec.get("screening") or {}
+    _normalize_screening_records(screening)
     prisma = _recompute_prisma(screening)
     checks["prisma_conservation"] = "PASS" if prisma["conservation_ok"] else "WARN"
     if not prisma["conservation_ok"]:

@@ -1,4 +1,4 @@
-# SUBMISSION — 系统性文献综述与 PRISMA 可复核引擎（`systematic-literature-review` v1.0.0）
+# SUBMISSION — 系统性文献综述与 PRISMA 可复核引擎（`systematic-literature-review` v2.0.0）
 
 ## 1. 好任务
 
@@ -16,7 +16,7 @@
 
 - **零依赖确定性核心**：[scripts/review_engine.py](scripts/review_engine.py) 与 [scripts/core_guardrails.py](scripts/core_guardrails.py) 仅依赖 Python 3.9+ 标准库（首行 `sys.dont_write_bytecode = True` 兼容只读 `/skills/weekly-skill`），原生解析 JSON/CSV/TSV/BibTeX/RIS/JATS XML/DOCX/MD/TXT；可选 `pymupdf` 静默读取 PDF 并安全降级。
 - **2 命令紧凑闭环**（适配 64 请求 / 900s / 16,384 tokens 硬预算，紧凑 `SKILL.md`）：
-  1. `init`：扫描 `/input/` 真实文件并计算 SHA-256，解析多格式文献记录，执行 DOI/PMID/arXiv/标题精确与 Jaccard（`>= 0.88`）去重预检，区分本地已供全文与未获全文，输出 `case-brief.md`、`material-index.json`、预填 `review-spec.starter.json` 及带 `.checkpoint_sha` 防绕过的早期 `partial` 检查点；
+  1. `init`：扫描 `/input/` 真实文件并计算 SHA-256，原生解析 JSON/CSV/TSV/Markdown 表与分节记录/BibTeX/RIS/JATS XML/DOCX/PDF，执行 DOI/PMID/arXiv/标题精确与序列相似度去重预检，自动生成**全量语料一页读通摘要 `corpus-digest.md`**（大幅降低逐文件翻找步数与 Token 消耗）、精简 `review-spec.starter.json`（支持 `decision/stage/clauses/reason` 简写）及带 `.checkpoint_sha` 防绕过的早期 `partial` 检查点；
   2. `build`：使用纯 Python 递归下降解析器（零 `eval()`）校验布尔检索式语法并执行**本地语料干跑召回率检验**，检查版本化 `IC/EC` 条款可追溯性与逻辑冲突，**确定性重算 PRISMA 2020 守恒等式并生成 Mermaid 流程图**，核算双人筛选分歧与 **Cohen's $\kappa$**，拦截空泛质量评价，执行 **5 级无损原文短引对齐 + 单位漂移检查 + 有界范围越界检测**，严格适配 `output_contract` 后输出 `result.json`、`systematic-review-report.md`、`prisma-flow.json`、`screening-log.csv`、`evidence-matrix.csv`、`quality-appraisal.csv`、`conflict-matrix.csv` 与 `validation.json`。
 - **适用边界**：适用于多源文献筛选综述、前瞻性综述方案设计及题录级受限语料综合；不替代在线联网数据库抓取、单篇全文翻译或论文语言润色。
 

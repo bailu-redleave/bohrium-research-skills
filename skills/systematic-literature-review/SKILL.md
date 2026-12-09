@@ -4,11 +4,11 @@ description: >-
   围绕固定科研问题与多源文献材料执行可复核的系统性文献综述闭环：研究问题结构化拆解（PICO/SPIDER/PCC）、可执行布尔检索式语法校验与本地语料干跑召回验证、条款化与版本化纳排标准（IC/EC 优先级与变更留痕）、题录与全文两轮筛选及 PRISMA 2020 计数守恒重算、双人筛选分歧与 Cohen kappa 一致性核算、分维度质量/偏倚评价及敏感性权重说明、5 级原文短引回链与单位/主语漂移拦截、冲突证据矩阵与有界研究空白报告。不适用于单篇全文精读翻译、论文语言润色或替代在线联网文献数据库抓取。
 license: MIT
 metadata:
-  version: "1.0.0"
+  version: "2.0.0"
   compatibility: "Python 3.9+ stdlib core; optional PyMuPDF for PDF text extraction with safe fallback"
 ---
 
-# 系统性文献综述与 PRISMA 可复核引擎（Systematic Literature Review v1.0）
+# 系统性文献综述与 PRISMA 可复核引擎（Systematic Literature Review v2.0）
 
 > **运行预算护栏**：单案例上限 **64 请求 / 900 秒 / 16,384 tokens**。坚持 **2 条核心命令（`init` → 语义筛选与建模 → `build`）**，控制在 **8–14 步**内完成交付；stdout 仅输出 25–40 行摘要，完整内容读 `/app/work/`。
 
@@ -30,15 +30,15 @@ python3 "$SKILL_ROOT/scripts/review_engine.py" init \
 ```
 
 非默认路径材料可重复传 `--material /input/<file>`。该命令自动完成：
-1. **实际文件与多格式语料解析**：扫描 `/input/`（最深 4 层）所有文本、表格、BibTeX、RIS、JATS XML、DOCX 与 PDF，计算 SHA-256 并建立段落级索引 `material-index.json`（以实际输入文件为准，绝不凭过期领域标签猜测学科或补造记录）。
-2. **精确与近似去重预检**：按规范化 DOI、PMID、arXiv ID、规范化标题及标题词集 Jaccard（`>= 0.88`，年份差 `<= 1`）自动标记 `duplicate_of` 与重复原因。
-3. **全文可得性分流与脚手架生成**：区分“本地已提供全文”与“仅题录/摘要或 URL 占位（未给全文）”；输出 `/app/work/case-brief.md`、`/app/work/contract-summary.json`、预填 `/app/work/review-spec.starter.json`（已填入全部记录与去重链接）以及**不覆盖式早期 `partial` 检查点** `/app/output/result.json`（配 `.checkpoint_sha` 防绕过）。
+1. **实际文件与多格式语料解析**：扫描 `/input/`（最深 4 层）所有文本、表格、Markdown 记录表/分节记录、BibTeX、RIS、JATS XML、DOCX 与 PDF，计算 SHA-256 并建立段落级索引 `material-index.json`（绝不凭过期领域标签猜测学科或补造记录）。
+2. **精确与近似去重预检**：按规范化 DOI、PMID、arXiv ID、规范化标题及标题词集 Jaccard/序列相似度自动标记 `duplicate_of` 与重复原因。
+3. **一次读全的语料摘要与精简脚手架**：自动区分本地已供全文与未获全文，输出 `/app/work/case-brief.md`、含全部记录完整标题/摘要/正文片段的 **`/app/work/corpus-digest.md`**（1 次读取掌握全语料，避免逐文件空耗步数）、紧凑 `/app/work/review-spec.starter.json`（支持 `decision`/`stage`/`clauses`/`reason` 简写）及**不覆盖式早期 `partial` 检查点** `/app/output/result.json`（配 `.checkpoint_sha`）。
 
 ---
 
 ## 第二步：语义拆解、两轮筛选与证据建模
 
-通读 `/app/work/case-brief.md` 及 `/input/` 实际文献材料，基于 `/app/work/review-spec.starter.json`（字段样例见 [assets/review-spec-template.json](./assets/review-spec-template.json)）写出 `/app/work/review-spec.json` 与综述正文 `/app/work/answer.md`。
+先通读 `/app/work/case-brief.md` 与 `/app/work/corpus-digest.md`（仅对需核对细节的全文再精准查阅原文件），基于 `/app/work/review-spec.starter.json`（样例见 [assets/review-spec-template.json](./assets/review-spec-template.json)）写出 `/app/work/review-spec.json` 与综述正文 `/app/work/answer.md`。
 
 ### 六条系统综述保真红线（直接决定 40 分实际效果与 25 分增益）
 
