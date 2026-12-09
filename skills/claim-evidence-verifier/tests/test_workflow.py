@@ -135,8 +135,9 @@ class TestClaimEvidenceVerifier(unittest.TestCase):
             self.assertEqual(res["status"], "answered")
             # additionalProperties=false enforced
             self.assertEqual(set(res.keys()), {"case_id", "status", "summary", "claims", "sources", "uncertainties", "artifacts"})
-            for fname in ("verification-report.md", "evidence-cards.csv", "subclaims-audit.csv", "conflicts-and-limits.md", "validation.json"):
+            for fname in ("verification-report.md", "evidence-audit-checklist.md", "evidence-cards.csv", "subclaims-audit.csv", "conflicts-and-limits.md", "validation.json"):
                 self.assertTrue((out / fname).is_file(), f"Missing output {fname}")
+            self.assertTrue((work / "corpus-digest.md").is_file())
 
     def test_missing_claim_and_ungrounded_quote_warning(self) -> None:
         demo_dir = SKILL_ROOT / "examples" / "minimal-demo"

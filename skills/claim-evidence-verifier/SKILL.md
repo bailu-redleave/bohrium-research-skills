@@ -4,11 +4,11 @@ description: >-
   针对真实科研文献与待核验论断（/input/claims-to-verify.json）完成端到端文献证据溯源与事实核验：将复杂复合论断拆解为事实/比较/因果/范围子判断，结合全文上下文定位精确到章节、段落、页码与原文短引的最小充分证据，严格执行四级支持度判定（supported / partially_supported / contradicted / insufficient_evidence），拦截把主题相关误判为支持、把无证据外推误判为实验反驳、比较方向/否定词/统计显著性/单位漂移及多源冲突漏报，交付可独立复核的证据卡片、核验报告与结构化 result.json。不适用于论文润色、开放式文献综述或无文献依据的自由问答。
 license: MIT
 metadata:
-  version: "1.0.0"
+  version: "2.0.0"
   compatibility: "Python 3.9+ stdlib core; optional silent PyMuPDF/python-docx with safe fallback"
 ---
 
-# 科研论断的文献证据核验引擎（Claim Evidence Verifier v1.0）
+# 科研论断的文献证据核验引擎（Claim Evidence Verifier v2.0）
 
 > **运行预算护栏**：单案例上限 **64 请求 / 900 秒 / 16,384 tokens**。坚持 **2 条核心命令（`init` → 精读原文与证据建模 → `build` → 修复警告）**，控制在 **6–12 步**内交付；stdout 仅输出精简摘要。
 
@@ -31,7 +31,7 @@ python3 "$SKILL_ROOT/scripts/verify_engine.py" init \
 
 该命令自动完成：
 1. **读取真实待核验论断**：优先解析 `/input/claims-to-verify.json`（兼容数组或 `{claims/items/questions}`），**严格将其视为待审计问题而非既定事实**，绝不盲信论断或领域标签。
-2. **全文分段建索引与候选段落预检**：扫描 `/input/`（最深 4 层）Markdown/TXT/JSON/CSV/TSV/JATS XML/DOCX/PDF，切分带稳定 `paragraph_id`、`section`、`page` 的全文段落，输出 `/app/work/material-index.json`；为每条论断自动标记复合句、否定词、比较方向、统计显著性、因果词、范围词与数值，并按跨章节多样性预排 Top-5 候选证据段落至 `/app/work/case-brief.md`。
+2. **全文分段建索引与全语境摘要**：扫描 `/input/` 全部文献切分带稳定 `paragraph_id`/`section`/`page` 的全文段落，输出 `/app/work/material-index.json`、完整未截断语境 `/app/work/corpus-digest.md`（标注引文与摘要/表格/局限定位）及含复合/否定/数值信号与 Top-5 候选段落的 `/app/work/case-brief.md`。
 3. **预填草稿与早期检查点**：输出含全部原 `claim_id` 的 `/app/work/verify-spec.starter.json`、`/app/work/contract-summary.json` 及**不覆盖式早期 `partial` 检查点** `/app/output/result.json`（配 `.checkpoint_sha`）。
 
 ---
@@ -67,8 +67,8 @@ python3 "$SKILL_ROOT/scripts/verify_engine.py" build \
 
 默认非阻断收敛（`rc=0`，问题写入 `warnings` 与 `validation.json`；严格模式加 `--strict`）。若发现任何 `[WARN]`（如原话未对齐、外推误判反驳、否定/方向反转、父子汇总矛盾、漏审论断），按提示修正 `/app/work/verify-spec.json` 并重跑 `build` 一次即可清零。
 
-- **10 项确定性审计**：100% 论断覆盖（零遗漏零重复）、四级标签校验、复合子项汇总一致性、5 级无损原话对齐（未命中时给出 `suggested_paragraph_id`）、无证据外推误判 `contradicted` 拦截、否定/显著性/比较方向反转拦截、数值单位量级漂移拦截、多源冲突双位置原话校验、转引孤证拦截、`output_contract` 严格校验并清除 `.checkpoint_sha`。
-- **完整交付物（`/app/output/`）**：`result.json`、`verification-report.md`（可扫读证据卡片）、`evidence-cards.csv`、`subclaims-audit.csv`、`conflicts-and-limits.md`、`validation.json`。
+- **11 项确定性审计**：100% 论断覆盖、四级标签校验、复合子项汇总一致性、5 级无损原话对齐、无证据外推误判 `contradicted` 拦截、否定/显著性/比较方向反转拦截、数值精确核对与单位量级漂移拦截、多源冲突双位置原话校验、转引孤证拦截、`output_contract` 严格校验并清除 `.checkpoint_sha`。
+- **完整交付物（`/app/output/`）**：`result.json`、`verification-report.md`、`evidence-audit-checklist.md`、`evidence-cards.csv`、`subclaims-audit.csv`、`conflicts-and-limits.md`、`validation.json`。
 
 ---
 

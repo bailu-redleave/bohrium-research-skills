@@ -53,7 +53,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "2.0.0"
 
 ALLOWED_VERDICTS = (
     "supported",
@@ -143,6 +143,11 @@ EXPLICIT_REFUTE_RE = re.compile(
     r"(\b(?:contradict(?:s|ed|ing)|refut(?:e[sd]?|ing)|disprov(?:e[sd]?|ing)|opposite|instead\s+of|rather\s+than|actually\s+(?:lower|higher|decreased|increased|less|more)|in\s+fact|contrary\s+to|explicitly\s+(?:states|reports|shows|found)\s+(?:no|that|the\s+opposite)|reversed|directly\s+conflicts)\b|相反|矛盾|反驳|实际为|实为|并非如此|与原文.+相悖|方向相反)",
     re.I,
 )
+SECONDARY_CITE_RE = re.compile(
+    r"(\b[A-Z][a-z]+(?:\s+et\s+al\.?)?,?\s*\(?(?:19|20)\d{2}[a-z]?\)?|\[\d+(?:[,\s–-]+\d+)*\]|\b(?:cited\s+in|according\s+to|previously\s+reported\s+by|as\s+shown\s+by)\b|转引|据.+报道)",
+    re.I,
+)
+P_VAL_NUM_RE = re.compile(r"\bp\s*[<>=≤≥]\s*(0?\.\d+)\b", re.I)
 UNIT_PAIR_RE = re.compile(
     r"(-?\d+(?:,\d{3})*(?:\.\d+)?)\s*(kg|g|mg|ug|µg|μg|ng|pg|L|mL|uL|µL|μL|M|mM|uM|µM|μM|nM|pM|km|m|cm|mm|um|µm|μm|nm|pm|ms|s|min|h|hr|hrs|days?|weeks?|months?|years?|%|fold|x|°C|K|kDa|Da|bp|kb|Mb|Hz|kHz|MHz|GHz)\b"
 )
@@ -545,7 +550,8 @@ def _rank_candidates(claim_text: str, paragraphs: list[dict[str, Any]], df: dict
                     "section": p["section"],
                     "page": p["page"],
                     "score": sc,
-                    "snippet": p["text"][:320].replace("\n", " "),
+                    "snippet": p["text"][:520].replace("\n", " "),
+                    "has_citations": bool(SECONDARY_CITE_RE.search(p["text"])),
                 })
         if len(selected) >= top_k:
             break
@@ -770,18 +776,48 @@ def cmd_init(args: argparse.Namespace) -> int:
         brief.append(f"### `{cl['claim_id']}` {'[' + ' | '.join(flags) + ']' if flags else ''}")
         brief.append(f"> {cl['claim_text']}")
         if cl["metadata"]:
-            brief.append(f"- Metadata: `{json.dumps(cl['metadata'], ensure_ascii=False)[:300]}`")
+            brief.append(f"- Metadata: `{json.dumps(cl['metadata'], ensure_ascii=False)[:800]}`")
         brief.append(f"- Suggested sub-claim dimensions: `{sf['suggested_dimensions']}`")
         if cl["candidates"]:
             brief.append("- Top candidate paragraphs:")
             for c in cl["candidates"]:
                 pg = f" p.{c['page']}" if c["page"] else ""
-                brief.append(f"  - `{c['paragraph_id']}` ({c['section']}{pg}, score={c['score']}): {c['snippet']}")
+                ctag = " [CITES]" if c.get("has_citations") else ""
+                brief.append(f"  - `{c['paragraph_id']}` ({c['section']}{pg}, score={c['score']}){ctag}: {c['snippet']}")
         else:
             brief.append("- Top candidate paragraphs: *(none matched lexically — inspect full source files carefully)*")
         brief.append("")
 
+    # Highlight Abstract / Table / Figure / Limitations paragraphs to prevent Abstract-vs-Body misses
+    key_secs = [
+        p for p in paragraphs
+        if any(k in p["section"].lower() for k in ("abstract", "table", "figure", "limit", "discussion", "conclusion", "摘要", "表", "图", "局限", "讨论"))
+    ]
+    if key_secs:
+        brief.append("## Key Context Sections Map (Abstract / Tables / Figures / Limitations)")
+        for kp in key_secs[:25]:
+            pg = f" p.{kp['page']}" if kp["page"] else ""
+            brief.append(f"- `{kp['paragraph_id']}` ({kp['section']}{pg}): {kp['text'][:240].replace(chr(10), ' ')}")
+        brief.append("")
+
     write_text_lf(work_dir / "case-brief.md", "\n".join(brief))
+
+    # Write full-context indexed corpus-digest.md (up to 36 KB) for 1-read complete-context auditing
+    digest_lines = [f"# Full-Context Indexed Source Digest — `{contract_summary['case_id']}`", ""]
+    used_chars = 0
+    truncated = False
+    for p in paragraphs:
+        pg = f" | p.{p['page']}" if p["page"] else ""
+        ctag = " | [HAS_CITATIONS]" if SECONDARY_CITE_RE.search(p["text"]) else ""
+        chunk = f"### `{p['paragraph_id']}` ({p['section']}{pg}{ctag})\n{p['text']}\n\n"
+        if used_chars + len(chunk) > 36000:
+            truncated = True
+            break
+        digest_lines.append(chunk)
+        used_chars += len(chunk)
+    if truncated:
+        digest_lines.append("*(Digest capped at 36 KB; read remaining source files directly under /input/.)*")
+    write_text_lf(work_dir / "corpus-digest.md", "".join(digest_lines))
 
     # Honest non-overwriting early partial checkpoint
     ckpt_payload = adapt_result_to_contract({
@@ -891,6 +927,22 @@ def _check_polarity_and_extrapolation(
         for u_msg in _audit_unit_mismatch(claim_text, quotes_joined):
             counters["unit_drifts"] += 1
             warnings.append(f"[{label}] {u_msg}.")
+        # Numeric claim-vs-evidence grounding guard (ignore p-value thresholds satisfied by smaller exact p)
+        c_pvals = {m.group(1) for m in P_VAL_NUM_RE.finditer(claim_text)}
+        q_has_exact_p = bool(P_VAL_NUM_RE.search(quotes_joined))
+        q_nums = set(extract_numeric_tokens(quotes_joined))
+        missing_nums = []
+        for n in surf["numeric_tokens"]:
+            if n in q_nums:
+                continue
+            if n in c_pvals and q_has_exact_p:
+                continue
+            if len(n) == 4 and n.startswith(("19", "20")):
+                continue
+            missing_nums.append(n)
+        if missing_nums:
+            counters["numeric_claim_evidence_gaps"] += 1
+            warnings.append(f"[{label}] verdict='supported' cites numeral(s) {missing_nums[:5]} not found verbatim in grounded evidence quote(s); verify exact value or qualify verdict.")
 
 
 def cmd_build(args: argparse.Namespace) -> int:
@@ -927,6 +979,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         "extrapolation_as_contradicted": 0,
         "polarity_or_negation_flips": 0,
         "unit_drifts": 0,
+        "numeric_claim_evidence_gaps": 0,
         "conflict_rule_issues": 0,
         "secondary_citation_unverified": 0,
         "missing_expected_claims": 0,
@@ -1171,6 +1224,7 @@ def cmd_build(args: argparse.Namespace) -> int:
     checks["extrapolation_not_contradicted"] = "PASS" if counters["extrapolation_as_contradicted"] == 0 else "WARN"
     checks["negation_comparator_polarity"] = "PASS" if counters["polarity_or_negation_flips"] == 0 else "WARN"
     checks["unit_scale_fidelity"] = "PASS" if counters["unit_drifts"] == 0 else "WARN"
+    checks["numeric_evidence_match"] = "PASS" if counters["numeric_claim_evidence_gaps"] == 0 else "WARN"
     checks["dual_source_conflict_rule"] = "PASS" if counters["conflict_rule_issues"] == 0 else "WARN"
     checks["secondary_citation_guard"] = "PASS" if counters["secondary_citation_unverified"] == 0 else "WARN"
 
@@ -1269,10 +1323,27 @@ def cmd_build(args: argparse.Namespace) -> int:
         rep.extend(["## Additional Reviewer Notes", "", answer_md.strip(), ""])
     write_text_lf(output_dir / "verification-report.md", "\n".join(rep))
 
+    # Independent 1-page verification chain checklist
+    chk_lines = [
+        f"# Independent Evidence Audit Checklist — `{cid_str}`",
+        "",
+        "| Claim | Sub-claims | Verdict | Source & Location | Match Level | Verbatim Quote (Excerpt) | Limits / Conflict |",
+        "|---|---:|---|---|---|---|---|",
+    ]
+    for cl in normalized_claims:
+        all_e = [e for e in (cl["evidence"] + [se for s in cl["sub_claims"] for se in s["evidence"]]) if e.get("quote")]
+        e0 = all_e[0] if all_e else {}
+        lim = "; ".join(cl["scope_and_limitations"])[:80] or ("Conflict logged" if cl["conflicting_sources"] else "-")
+        chk_lines.append(
+            f"| `{cl['claim_id']}` | {len(cl['sub_claims'])} | **`{cl['verdict']}`** | `{e0.get('source_id', '-')}` {e0.get('location', '')} | `{e0.get('match_level', '-')}` | {str(e0.get('quote', '-'))[:90].replace('|', '/')} | {lim.replace('|', '/')} |"
+        )
+    write_text_lf(output_dir / "evidence-audit-checklist.md", "\n".join(chk_lines))
+
     # Build contract-adapted result.json
     artifacts = [
         "result.json",
         "verification-report.md",
+        "evidence-audit-checklist.md",
         "evidence-cards.csv",
         "subclaims-audit.csv",
         "conflicts-and-limits.md",

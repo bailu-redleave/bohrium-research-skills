@@ -1,4 +1,4 @@
-# 作品说明（SUBMISSION）— `claim-evidence-verifier` v1.0.0
+# 作品说明（SUBMISSION）— `claim-evidence-verifier` v2.0.0
 
 ## 一、好任务：解决什么真实科研问题，为什么值得做
 
