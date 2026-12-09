@@ -4,11 +4,11 @@ description: >-
   依据固定科研材料生成或非破坏性编辑可复用的科研示意图、生物机制/通路图、实验流程图、结构层级图及配套源数据图表：完成实体-关系-方向-层级抽取与原文 5 级溯源、激活/抑制极性反转拦截、单位漂移校验、分层可编辑 SVG（真实可选 <text> + 内联几何箭头/T 型抑制端零 marker 兼容问题）、中英文混排自动换行与避碰布局、图例与实体/关系双向同步、色盲友好 Okabe-Ito 配色、已有 SVG 保图层无损编辑与差分、真实 PDF/300-DPI PNG 导出与期刊印刷合规检查。不适用于艺术插画美化、海报封面设计或纯文本综述写作。
 license: MIT
 metadata:
-  version: "3.0.0"
+  version: "4.0.0"
   compatibility: "Python 3.9+ stdlib SVG core; optional PyMuPDF/CairoSVG/rsvg-convert/Inkscape/Pillow/Matplotlib with safe fallback"
 ---
 
-# 科研示意图生成、无损编辑与溯源引擎（Scientific Schematic Studio v3.0）
+# 科研示意图生成、无损编辑与溯源引擎（Scientific Schematic Studio v4.0）
 
 > **运行预算护栏**：单案例上限 **64 请求 / 900 秒 / 16,384 tokens**。坚持 **2 条核心命令（`init` → 语义抽取与图稿建模 → `build` → 视觉复看 PNG）**，控制在 **8–14 步**内完成交付；stdout 仅输出 25–40 行摘要。
 
@@ -45,11 +45,11 @@ python3 "$SKILL_ROOT/scripts/schematic_engine.py" init \
 1. **严禁极性反转与方向颠倒（最高优先级）**：区分 7 类语义连接——`activate`/`promote`/`induce`（实线实心三角 `->`）、`inhibit`/`repress`/`suppress`/`block`（橙红实线垂直 **T 型钝端** `-|`）、`catalyze`/`mediate`（点划线空心菱形）、`bind`/`interact`（双圆端）、`transform`/`flow`/`sequence`（流程箭头）、`bidirectional`（双箭头）、`indirect`/`uncertain`（虚线空心 V 箭头 + `?`）。**绝不把抑制画成激活、把包含画成并列、把推测画成已证实。**
 2. **零幻觉实体与逐元素原文溯源**：图中每个节点（基因、蛋白、化合物、步骤、模块、浓度、时间点、单位）与每条边都必须填写 `source_ref: {source_id, location, quote}`，严禁添加材料中不存在的基因名、剂量或时间点。多源描述矛盾时，用 `uncertain` 虚线或脚注显式标注并记入 `uncertainties.human_confirmation_needed`。
 3. **层级布局与复杂图直通（`passthrough_svg`）**：
-   - 有细胞区室/模块用 `compartments[]`（支持 `style: "membrane"|"nucleus"`）+ `layout: "compartment_grid"`，节点支持 `ptm_badges: ["P","Ub","Ac"]`；斜体入 `italic_terms[]`，关键术语入 `scientific_entities[]` 逐字拼写核查。
+   - 有细胞区室/模块用 `compartments[]` + `layout: "compartment_grid"`，链式机制用 `row_flow`/`top_down`；斜体基因/物种入 `italic_terms[]`，关键实体入 `scientific_entities[]` 做逐字拼写核查。
    - 若需自由绘制生物膜/细胞器或复杂多面板组合图（如 `figure03`），可先用 Python 脚本生成含真实 `<text>` 的分层 SVG 至 `/app/work/<name>.svg`（Matplotlib 设 `svg.fonttype='none'`、`pdf.fonttype=42`），再经 `mode: "passthrough_svg", source_svg: "/app/work/<name>.svg"` 过 `build` 统一完成 `300-DPI` PNG（写入 `pHYs`）+ PDF 导出与全量审计；`basename` 优先对齐题面指定文件名。
 4. **图例与配色强制同步**：默认 `show_legend: true`，`<g id="layer-legend">` 直接由图中实际绘制的节点 `category` 与边 `relation` 确定性生成，保证图例与图面 **100% 一一对应**；默认采用色盲友好的 **Okabe-Ito** 出版配色，避免原始纯红+纯绿冲突。
 5. **已有 SVG 必须保图层无损编辑**：遇到修改任务（`mode: "svg_edit"`），指定 `source_svg` 与精准 `operations[]`（`replace_text` / `replace_color` / `set_stroke_width` / `set_font_family` / `italicize_terms` / `move_element` / `scale_rect_bar` / `set_attr` / `add_text_annotation` / `delete_element`），**严禁整张重画丢弃原有图层与 ID**；引擎自动注册标准 SVG 命名空间（零 `ns0:` 污染）并输出修改前后元素保留差分。
-6. **必须真实视觉复看渲染 PNG**：`build` 完成后，**务必打开 `/app/output/*.png` 检查**文字换行、箭头/T 型端朝向、边标签避让、分区对齐与图例完整性；发现拥挤或遮挡时调大 `gap_x`/`gap_y`、切 `compartment_orientation` 或指定 `tier` 后重跑 `build` 一次。
+6. **必须真实视觉复看渲染 PNG 与四象限放大质检图**：`build` 完成后，**务必打开 `/app/output/*.png` 与 `/app/work/inspect/*_qa_quadrants.png` 检查**文字换行、下标/斜体、箭头/T 型端朝向、边标签避让、分区对齐与图例完整性，并处理 `svg_text_geometry_qa`（任意 SVG 文字重叠/越界）或 `png_border_clip_qa`（画布边缘裁切）警告，修正后重跑 `build` 一次。
 
 ---
 
@@ -66,7 +66,7 @@ python3 "$SKILL_ROOT/scripts/schematic_engine.py" build \
 
 默认非阻断收敛（`rc=0`，异常写入 `warnings` 与 `validation.json`；严格模式加 `--strict`）。自动完成：
 - **分层可编辑 SVG**（`layer-background/title/compartments/edges/nodes/edge-labels/legend/footer`，全内联几何箭头防 MuPDF/Office 丢 `<marker>`，真实可选 `<text>`）+ **矢量 PDF + 300-DPI PNG**；
-- **10 项审计**：5 级原文短引溯源、**激活↔抑制极性反转拦截**、数值单位漂移拦截、图例同步、AABB 节点/边标签重叠与画布裁切检测、字体/线宽期刊下限、红绿配色预警、PNG 非空白墨水率校验、SVG 无损保留差分、`output_contract` 严格校验并清除 `.checkpoint_sha`；
+- **12 项审计**：5 级原文短引溯源、**激活↔抑制极性反转拦截**、数值单位漂移拦截、图例同步、全模式 `<text>` 重叠/越界与 PNG 四边裁切质检（配 `/app/work/inspect/*_qa_quadrants.png` 四象限放大图）、字体/线宽期刊下限、红绿配色预警、PNG 非空白墨水率校验、SVG 无损保留差分、`output_contract` 严格校验并清除 `.checkpoint_sha`；
 - **完整交付物（`/app/output/`）**：`<basename>.svg`、`<basename>.pdf`、`<basename>.png`、`entity-relation-provenance.csv`、`export-audit.json`、`schematic-spec.snapshot.json`、`reproduce.py`（改数据即可一键重绘）、`schematic-report.md`、`validation.json`、`result.json`。
 
 ---
