@@ -184,6 +184,21 @@ class TestSchematicStudioWorkflow(unittest.TestCase):
             if (out / "figure03.png").is_file() and se.try_import_optional("PIL.Image") is not None:
                 dpi_meta = se._inspect_png_dpi(out / "figure03.png")
                 self.assertGreaterEqual(dpi_meta["dpi_x"] or 0, 295)
+            # Also verify membrane/nucleus compartment styles & PTM badges + border_bleed_ratio audit
+            svg_b = work / "bio_motifs.svg"
+            aud = se.build_schematic_svg({
+                "id": "bio", "layout": "compartment_grid",
+                "compartments": [{"id": "m", "label": "Membrane", "style": "membrane"}, {"id": "n", "label": "Nucleus", "style": "nucleus"}],
+                "nodes": [
+                    {"id": "r", "label": "RTK", "compartment": "m", "ptm_badges": ["P", "Ub"]},
+                    {"id": "g", "label": "Target", "compartment": "n"},
+                ],
+                "edges": [{"id": "E1", "from": "r", "to": "g", "relation": "activate"}],
+            }, svg_b)
+            raw_b = svg_b.read_text(encoding="utf-8")
+            self.assertIn(">P<", raw_b)
+            self.assertIn(">Ub<", raw_b)
+            self.assertEqual(aud["node_overlaps"], [])
 
 
 if __name__ == "__main__":

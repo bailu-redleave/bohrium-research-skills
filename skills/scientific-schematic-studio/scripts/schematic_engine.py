@@ -61,7 +61,7 @@ from core_guardrails import (  # noqa: E402
     write_text_lf,
 )
 
-ENGINE_VERSION = "2.0.0"
+ENGINE_VERSION = "3.0.0"
 SVG_NS = "http://www.w3.org/2000/svg"
 XLINK_NS = "http://www.w3.org/1999/xlink"
 ET.register_namespace("", SVG_NS)
@@ -525,6 +525,19 @@ def _render_svg_to_pdf_and_png(svg_path: pathlib.Path, pdf_path: pathlib.Path, p
                     nonwhite = sum(1 for r, g, b in px if r < 248 or g < 248 or b < 248)
                     png_info["ink_ratio"] = round(nonwhite / max(1, len(px)), 4)
                     png_info["blank_warning"] = png_info["ink_ratio"] < 0.005 or png_info["ink_ratio"] > 0.96
+                    # Edge-bleed visual clipping check on 2-px outer border of downsampled preview
+                    tw, th = thumb.width, thumb.height
+                    border_px = []
+                    if tw >= 8 and th >= 8:
+                        for x in range(tw):
+                            border_px.append(px[x])
+                            border_px.append(px[(th - 1) * tw + x])
+                        for y in range(1, th - 1):
+                            border_px.append(px[y * tw])
+                            border_px.append(px[y * tw + tw - 1])
+                    bleed_n = sum(1 for r, g, b in border_px if r < 235 or g < 235 or b < 235)
+                    png_info["border_bleed_ratio"] = round(bleed_n / max(1, len(border_px)), 4) if border_px else 0.0
+                    png_info["border_bleed_warning"] = png_info["border_bleed_ratio"] > 0.08
             except Exception as exc:
                 notes.append(f"pil_inspect_err:{exc}")
         dpi_meta = _inspect_png_dpi(png_path)
@@ -823,6 +836,7 @@ def build_schematic_svg(fig_spec: dict[str, Any], svg_path: pathlib.Path) -> dic
                     "stroke": str(cdef.get("stroke") or cpal["stroke"]),
                     "header": str(cdef.get("header") or cpal["header"]),
                     "dashed": bool(cdef.get("dashed", True)),
+                    "style": str(cdef.get("style") or "standard").lower(),
                 })
                 total_nw = sum(geom[m]["w"] for m in mids) + max(0, len(mids) - 1) * (gap_x * 0.72)
                 sx = margin_x + (max_cw - total_nw) / 2.0
@@ -865,6 +879,7 @@ def build_schematic_svg(fig_spec: dict[str, Any], svg_path: pathlib.Path) -> dic
                     "stroke": str(cdef.get("stroke") or cpal["stroke"]),
                     "header": str(cdef.get("header") or cpal["header"]),
                     "dashed": bool(cdef.get("dashed", True)),
+                    "style": str(cdef.get("style") or "standard").lower(),
                 })
                 sx = cur_x + cpad_x
                 inner_h = max_ch - cpad_top - cpad_bot
@@ -1004,14 +1019,19 @@ def build_schematic_svg(fig_spec: dict[str, Any], svg_path: pathlib.Path) -> dic
         svg_parts.append(_render_centered_text_svg(canvas_w / 2.0, 54.0, subtitle, 11.5, "#475569", italic_terms, bold=False, indent="    "))
     svg_parts.append('  </g>')
 
-    # Compartments layer
+    # Compartments layer (supports standard, membrane double-bilayer, and nucleus double-ring motifs)
     svg_parts.append('  <g id="layer-compartments">')
     for cb in comp_boxes:
         dash = ' stroke-dasharray="6,4"' if cb["dashed"] else ""
         bx, by, bw, bh, br = cb["x"], cb["y"], cb["w"], cb["h"], 12.0
+        cstyle = cb.get("style", "standard")
         hdr_d = f"M {bx:.1f} {by+br:.1f} Q {bx:.1f} {by:.1f} {bx+br:.1f} {by:.1f} L {bx+bw-br:.1f} {by:.1f} Q {bx+bw:.1f} {by:.1f} {bx+bw:.1f} {by+br:.1f} L {bx+bw:.1f} {by+28:.1f} L {bx:.1f} {by+28:.1f} Z"
         svg_parts.append(f'    <g class="compartment" id="comp-{_xml_esc(cb["id"])}">')
         svg_parts.append(f'      <rect x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="12" fill="{cb["fill"]}" stroke="{cb["stroke"]}" stroke-width="1.4"{dash}/>')
+        if cstyle in ("membrane", "bilayer"):
+            svg_parts.append(f'      <rect x="{bx+4:.1f}" y="{by+4:.1f}" width="{bw-8:.1f}" height="{bh-8:.1f}" rx="10" fill="none" stroke="{cb["stroke"]}" stroke-width="1.1" stroke-opacity="0.65"/>')
+        elif cstyle in ("nucleus", "envelope"):
+            svg_parts.append(f'      <rect x="{bx+4:.1f}" y="{by+4:.1f}" width="{bw-8:.1f}" height="{bh-8:.1f}" rx="10" fill="none" stroke="{cb["stroke"]}" stroke-width="1.0" stroke-dasharray="4,3"/>')
         svg_parts.append(f'      <path d="{hdr_d}" fill="{cb["header"]}" stroke="{cb["stroke"]}" stroke-width="1.0"/>')
         svg_parts.append(_render_centered_text_svg(bx + bw / 2.0, by + 19.0, cb["label"], 12.0, "#1E293B", italic_terms, bold=True, indent="      "))
         svg_parts.append('    </g>')
@@ -1164,6 +1184,15 @@ def build_schematic_svg(fig_spec: dict[str, Any], svg_path: pathlib.Path) -> dic
             for ln in sl:
                 svg_parts.append(_render_centered_text_svg(cx, ty, ln, fs_sub, "#334155", italic_terms, bold=False, indent="      "))
                 ty += lhs
+        # Optional post-translational modification / state badges e.g. ["P", "Ub", "Ac"]
+        ptms = [str(b).strip() for b in (n_obj.get("ptm_badges") or []) if str(b).strip()]
+        ptm_colors = {"P": ("#FEF3C7", "#B45309"), "Ub": ("#F3E8FF", "#6B21A8"), "Ac": ("#CCFBF1", "#0F766E"), "Me": ("#DBEAFE", "#1E40AF")}
+        for bi, btxt in enumerate(ptms[:3]):
+            bfill, bstrk = ptm_colors.get(btxt, ("#F1F5F9", "#334155"))
+            bx_c = g["x"] + g["w"] - 4.0 - bi * 20.0
+            by_c = g["y"] + 2.0
+            svg_parts.append(f'      <circle cx="{bx_c:.1f}" cy="{by_c:.1f}" r="9.0" fill="{bfill}" stroke="{bstrk}" stroke-width="1.3"/>')
+            svg_parts.append(f'      <text x="{bx_c:.1f}" y="{by_c+3.2:.1f}" text-anchor="middle" font-size="8.5" font-weight="bold" fill="{bstrk}">{_xml_esc(btxt[:3])}</text>')
         svg_parts.append('    </g>')
     svg_parts.append('  </g>')
     svg_parts.extend(elabel_svg)
@@ -1626,7 +1655,7 @@ def cmd_init(args: argparse.Namespace) -> int:
             txt = fp.read_text(encoding="utf-8-sig", errors="replace")
             rows = list(csv.DictReader(io.StringIO(txt), delimiter=delim))
             cols = list(rows[0].keys()) if rows else []
-            data_tables.append({"file": rel, "rows": len(rows), "columns": cols})
+            data_tables.append({"file": rel, "rows": len(rows), "columns": cols, "sample_rows": rows[:15]})
             item["rows"] = len(rows)
             item["columns"] = len(cols)
             for ri, r in enumerate(rows[:200], start=1):
@@ -1712,16 +1741,20 @@ def cmd_init(args: argparse.Namespace) -> int:
         brief.extend(["", "## Existing SVG Files (Source-Preserving Edit Ready)"])
         for sf in svg_files:
             brief.append(f"- `{sf['rel_path']}` viewBox=`{sf.get('viewBox')}` layers={sf.get('layer_count')} texts={sf.get('text_count')} fonts={sf.get('fonts')} rg_warn={sf.get('red_green_warning')}")
+            if sf.get("layer_ids"):
+                brief.append("  - Layer IDs: `" + ", ".join(sf["layer_ids"][:24]) + "`")
             if sf.get("texts_preview"):
-                brief.append("  - Texts: `" + " | ".join(sf["texts_preview"][:15]) + "`")
+                brief.append("  - Texts: `" + " | ".join(sf["texts_preview"][:30]) + "`")
     if data_tables:
-        brief.extend(["", "## Tabular Source Data"])
+        brief.extend(["", "## Tabular Source Data (Preview)"])
         for dt in data_tables:
             brief.append(f"- `{dt['file']}` ({dt['rows']} rows, cols={dt['columns']})")
+            for sr in (dt.get("sample_rows") or [])[:10]:
+                brief.append("  - " + " | ".join(f"{k}={v}" for k, v in sr.items()))
     if paragraphs:
-        brief.extend(["", "## Key Indexed Text Excerpts"])
-        for p in paragraphs[:16]:
-            snip = p["text"].replace("\n", " ")[:240]
+        brief.extend(["", "## Indexed Source Material Digest"])
+        for p in paragraphs[:28]:
+            snip = p["text"].replace("\n", " ")[:420]
             brief.append(f"- `{p['paragraph_id']}` (`{p['file']}`): {snip}")
     write_text_lf(work_dir / "case-brief.md", "\n".join(brief))
 
@@ -1959,6 +1992,8 @@ def cmd_build(args: argparse.Namespace) -> int:
             artifacts.append(png_p.name)
             if exp["png"].get("blank_warning"):
                 warnings.append(f"[{fid}] PNG ink_ratio={exp['png'].get('ink_ratio')} looks blank or saturated")
+            if exp["png"].get("border_bleed_warning"):
+                warnings.append(f"[{fid}] PNG border_bleed_ratio={exp['png'].get('border_bleed_ratio')} suggests edge clipping; add margin or increase viewBox")
             if dpi >= 300 and exp["png"].get("dpi_x") is not None and exp["png"]["dpi_x"] < 295:
                 warnings.append(f"[{fid}] PNG DPI metadata is {exp['png']['dpi_x']} (< 300 DPI)")
         else:
