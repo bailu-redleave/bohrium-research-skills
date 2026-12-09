@@ -1,0 +1,23 @@
+{
+  "case_id": "DEMO-TOPIC-01",
+  "proposal_summary": "Evaluate whether lightweight LoRA fine-tuning of a 7B open-weights LLM with citation-anchored retrieval can reduce clinical trial eligibility screening errors below 5% on a single 24 GB GPU within 6 weeks.",
+  "constraints": {
+    "hardware": "1x 24 GB consumer GPU",
+    "timeline": "6 weeks",
+    "data": "200 de-identified public protocol pairs available; no hospital EHR access"
+  },
+  "output_contract": {
+    "required": ["case_id", "status", "rq_decomposition", "prior_work_matrix", "novelty_claims", "feasibility_assessment", "sources", "uncertainties", "artifacts"],
+    "properties": {
+      "case_id": {"type": "string"},
+      "status": {"type": "string", "enum": ["answered", "partial", "failed"]},
+      "rq_decomposition": {"type": "object"},
+      "prior_work_matrix": {"type": "array"},
+      "novelty_claims": {"type": "array"},
+      "feasibility_assessment": {"type": "object"},
+      "sources": {"type": "array"},
+      "uncertainties": {"type": "array"},
+      "artifacts": {"type": "array"}
+    }
+  }
+}

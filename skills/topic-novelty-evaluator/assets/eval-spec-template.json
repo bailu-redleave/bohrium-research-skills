@@ -1,0 +1,119 @@
+{
+  "case_id": "DEMO-TOPIC-01",
+  "status": "answered",
+  "scope_boundary": "Bounded 3-source synthetic corpus and stated 24 GB GPU / 6-week constraint scenario only; neither global novelty/completeness nor completed experiments are claimed.",
+  "executive_summary": "Decomposed proposal into a falsifiable RQ, benchmarked against 3 corpus papers, classified novelty as partially covered scenario transfer combining SRC-01 (7B LoRA) with SRC-02 (citation-anchored retrieval), and rated feasibility as high_risk_needs_redesign because counter-evidence SRC-03 shows 11.4%-18.6% error on negated multi-hop criteria for <13B models and only 200 public pairs exist.",
+  "rq_decomposition": {
+    "raw_idea": "Use 7B LoRA + citation-anchored retrieval on 1x 24 GB GPU to cut clinical trial screening error below 5% in 6 weeks.",
+    "research_object": "Automated clinical trial eligibility screening on de-identified protocol-criterion pairs under a 24 GB VRAM budget.",
+    "key_variables": "Independent: 7B LoRA rank-16 + sentence-level citation anchoring; Dependent: criterion-level eligibility error rate and unsupported-claim rate; Controls: prompt-only 7B and non-anchored LoRA 7B.",
+    "comparison_baseline": "Zero-shot 7B baseline and non-anchored LoRA 7B (SRC-01 protocol adapted to clinical criteria).",
+    "expected_claim": "Combining citation-anchored retrieval with 7B LoRA lowers criterion screening error below 5% within 24 GB VRAM.",
+    "falsification_condition": "If held-out error on negated/temporal exclusion clauses remains >= 5% or fails to beat non-anchored LoRA 7B by >= 2 percentage points, the <5% claim is falsified.",
+    "scope_constraints": "1x 24 GB GPU, 6-week timeline, 200 public de-identified protocol pairs, no hospital EHR access."
+  },
+  "source_screening": [
+    {"source_id": "SRC-01", "source_file": "corpus_sources.csv", "screen_status": "included", "reason": "Direct 7B LoRA single-24GB-GPU screening benchmark."},
+    {"source_id": "SRC-02", "source_file": "corpus_sources.csv", "screen_status": "included", "reason": "Direct citation-anchored clinical trial criteria matching mechanism."},
+    {"source_id": "SRC-03", "source_file": "corpus_sources.csv", "screen_status": "included", "reason": "Critical counter-evidence on <13B failure modes in negated exclusion clauses."}
+  ],
+  "prior_work_matrix": [
+    {
+      "source_id": "SRC-01",
+      "task_object": "Biomedical abstract screening (500 PubMed reviews)",
+      "method": "Rank-16 LoRA on 7B open LLM (1x 24 GB GPU)",
+      "data_or_material": "500 PubMed systematic review datasets",
+      "evaluation_metric": "False-negative screening error rate",
+      "key_finding": "Reduced false-negative error from 14.2% to 6.8% on single 24 GB GPU.",
+      "incomparability_reason": "Evaluated on PubMed abstract screening rather than structured clinical trial exclusion logic.",
+      "location": "corpus_sources.csv#SRC-01",
+      "evidence_quote": "We fine-tune a 7B model with rank-16 LoRA on a single 24 GB GPU and reduce literature screening false-negative error from 14.2% to 6.8% on 500 PubMed reviews."
+    },
+    {
+      "source_id": "SRC-02",
+      "task_object": "Clinical trial eligibility criteria matching (n2c2)",
+      "method": "Citation-anchored retrieval with 70B LLM (4x A100)",
+      "data_or_material": "n2c2 clinical trial cohorts",
+      "evaluation_metric": "Unsupported eligibility claim reduction",
+      "key_finding": "Sentence-level anchoring reduced unsupported claims by 48%.",
+      "incomparability_reason": "Uses 70B model on 4x A100 GPUs (exceeding 1x 24 GB constraint) and measures unsupported claims rather than total error rate.",
+      "location": "corpus_sources.csv#SRC-02",
+      "evidence_quote": "Binding each criterion verdict to an exact protocol sentence reduces unsupported eligibility claims by 48% on n2c2 clinical trial cohorts using 70B models across 4x A100 GPUs."
+    },
+    {
+      "source_id": "SRC-03",
+      "task_object": "Multi-hop negated clinical exclusion criteria",
+      "method": "Supervised fine-tuning of <13B open models on 1000 synthetic pairs",
+      "data_or_material": "1000 synthetic clinical exclusion pairs",
+      "evaluation_metric": "Clause error rate on negated/temporal exclusions",
+      "key_finding": "<13B models still show 11.4% to 18.6% error after SFT.",
+      "incomparability_reason": "Uses synthetic stress pairs without citation-anchored retrieval, so serves as an upper-bound risk indicator.",
+      "location": "corpus_sources.csv#SRC-03",
+      "evidence_quote": "Models under 13B parameters exhibit 11.4% to 18.6% error rates on nested temporal and negated exclusion clauses even after supervised fine-tuning on 1000 synthetic pairs."
+    }
+  ],
+  "novelty_claims": [
+    {
+      "claim_id": "NOV-01",
+      "proposed_claim": "Combining rank-16 LoRA 7B fine-tuning with sentence-level citation anchoring under a single 24 GB GPU budget for clinical trial eligibility screening.",
+      "novelty_type": "scenario_transfer",
+      "coverage_verdict": "partially_covered",
+      "closest_prior_source_ids": ["SRC-01", "SRC-02"],
+      "delta_boundary": "SRC-01 already demonstrated 7B LoRA on 1x 24 GB GPU for PubMed screening, while SRC-02 already demonstrated citation-anchored eligibility matching on 70B/4x A100; the incremental delta is solely compressing citation-anchored clinical criteria matching down to 7B/24GB.",
+      "evidence_quote": "Binding each criterion verdict to an exact protocol sentence reduces unsupported eligibility claims by 48% on n2c2 clinical trial cohorts using 70B models across 4x A100 GPUs.",
+      "rationale": "Component techniques exist individually; novelty is bounded engineering transfer/compression rather than a new algorithmic paradigm."
+    }
+  ],
+  "feasibility_assessment": {
+    "overall_verdict": "high_risk_needs_redesign",
+    "conditions_for_success": [
+      "Relax the <5% error target or decouple deterministic rule-based temporal/negation parsers from the 7B LLM.",
+      "Expand training/evaluation beyond 200 pairs via stratified cross-validation with external clinical annotation."
+    ],
+    "premises": [
+      {
+        "dimension": "compute",
+        "premise_statement": "1x 24 GB GPU can run 7B LoRA fine-tuning and inference.",
+        "premise_status": "verified_from_input",
+        "source_or_basis": "Confirmed by SRC-01 (rank-16 LoRA on 7B using single 24 GB GPU) and proposal constraint.",
+        "failure_risk": "Retrieval context length plus long trial protocols may trigger OOM without 4-bit QLoRA.",
+        "mitigation": "Use 4-bit QLoRA + gradient checkpointing and top-k sentence chunking."
+      },
+      {
+        "dimension": "data",
+        "premise_statement": "200 public de-identified protocol pairs suffice to fine-tune and evaluate <5% error without EHR access.",
+        "premise_status": "blocking_constraint",
+        "source_or_basis": "Proposal specifies 200 pairs and no hospital EHR; SRC-03 still had 11.4%-18.6% error even with 1000 pairs.",
+        "failure_risk": "Severe overfitting and non-generalization to noisy clinical eligibility criteria.",
+        "mitigation": "Pivot target from <5% absolute error to recall/citation-faithfulness gains or add hybrid deterministic negation rules."
+      },
+      {
+        "dimension": "timeline",
+        "premise_statement": "6 weeks suffices for pipeline build, ablation, and error audit.",
+        "premise_status": "explicit_assumption",
+        "source_or_basis": "Assumed team already has PyTorch/LoRA tooling; not independently verified in input.",
+        "failure_risk": "Annotation/cleaning of 200 pairs could consume half the 6-week window.",
+        "mitigation": "Freeze evaluation split in Week 1 and lock baseline metrics by Week 2."
+      }
+    ]
+  },
+  "conflicting_evidence": [
+    {
+      "source_id": "SRC-03",
+      "conflict_summary": "Directly contradicts the proposed <5% error target for 7B models by showing 11.4%-18.6% error on negated/temporal exclusion clauses even after 1000-pair SFT.",
+      "evidence_quote": "Models under 13B parameters exhibit 11.4% to 18.6% error rates on nested temporal and negated exclusion clauses even after supervised fine-tuning on 1000 synthetic pairs.",
+      "impact_on_proposal": "Forces downgrade of feasibility to high_risk_needs_redesign and requires adding a deterministic negation/temporal check or revising the <5% claim."
+    }
+  ],
+  "research_gaps": [
+    "Within this 3-source corpus, no study tests whether sentence-level citation anchoring (SRC-02) reduces the 11.4%-18.6% negated-clause error observed in <13B models (SRC-03) on a single 24 GB GPU."
+  ],
+  "exceptions": [],
+  "uncertainties": [
+    "Bounded 3-source corpus only; absence of a combined 7B+citation-anchoring study here does not prove global novelty, and no experiments have been executed."
+  ],
+  "change_log": [
+    "Completed 4-pillar topic evaluation with verified quotes and explicit counter-evidence risk downgrade."
+  ],
+  "contract_fields": {}
+}

@@ -1,0 +1,4 @@
+source_id,title,year,doi,abstract
+SRC-01,LoRA Adaptation of 7B Open LLMs for Biomedical Abstract Screening,2024,10.1000/bio.2024.101,"We fine-tune a 7B model with rank-16 LoRA on a single 24 GB GPU and reduce literature screening false-negative error from 14.2% to 6.8% on 500 PubMed reviews."
+SRC-02,Citation-Anchored Retrieval Improves Clinical Trial Criteria Matching with 70B Models,2024,10.1000/med.2024.205,"Binding each criterion verdict to an exact protocol sentence reduces unsupported eligibility claims by 48% on n2c2 clinical trial cohorts using 70B models across 4x A100 GPUs."
+SRC-03,Failure Modes of Small Open Models on Multi-Hop Negated Clinical Exclusion Criteria,2025,10.1000/med.2025.018,"Models under 13B parameters exhibit 11.4% to 18.6% error rates on nested temporal and negated exclusion clauses even after supervised fine-tuning on 1000 synthetic pairs."
