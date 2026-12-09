@@ -1,0 +1,19 @@
+{
+  "case_id": "DEMO-SQL-01",
+  "questions": [
+    "Q1: Count valid samples per group excluding status_code=9 (rejected), without averaging status_code.",
+    "Q2: Compute per-sample mean compressive strength (MPa) across repeated measurements and join cleanly to samples without 1-to-many row inflation."
+  ],
+  "output_contract": {
+    "required": ["case_id", "status", "executed_queries", "field_dictionary", "sources", "uncertainties", "artifacts"],
+    "properties": {
+      "case_id": {"type": "string"},
+      "status": {"type": "string", "enum": ["answered", "partial", "failed"]},
+      "executed_queries": {"type": "array"},
+      "field_dictionary": {"type": "array"},
+      "sources": {"type": "array"},
+      "uncertainties": {"type": "array"},
+      "artifacts": {"type": "array"}
+    }
+  }
+}

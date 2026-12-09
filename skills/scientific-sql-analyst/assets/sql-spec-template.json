@@ -1,0 +1,52 @@
+{
+  "case_id": "DEMO-SQL-01",
+  "status": "answered",
+  "scope_boundary": "Read-only queries executed on the local synthetic snapshot only; no in-place database writes or external live connections.",
+  "executive_summary": "Executed 2 read-only SQL queries on samples and measurements: Group A has 2 valid samples and Group B has 1 valid sample (excluding status_code=9); CTE pre-aggregation prevented 1-to-many join inflation across 3 valid samples (S01=41.0 MPa, S02=38.0 MPa with 1 NULL dropout, S03=52.0 MPa).",
+  "field_dictionary": [
+    {"table": "samples", "column": "sample_id", "semantic_role": "identifier_key", "unit_or_encoding": "unique string key", "aggregatable": false, "notes": "Primary key of samples."},
+    {"table": "samples", "column": "status_code", "semantic_role": "coded_categorical", "unit_or_encoding": "1=valid, 2=retest, 9=rejected", "aggregatable": false, "notes": "Coded status; never average or sum."},
+    {"table": "measurements", "column": "strength_mpa", "semantic_role": "numeric_metric", "unit_or_encoding": "MPa", "aggregatable": true, "notes": "Blank/NULL denotes sensor dropout."}
+  ],
+  "queries": [
+    {
+      "query_id": "Q1_valid_counts",
+      "db_label": "__csv_mirror__",
+      "question": "Count valid samples per formulation group excluding status_code=9.",
+      "sql": "SELECT mix_group, COUNT(*) AS valid_samples FROM samples WHERE status_code != 9 GROUP BY mix_group ORDER BY mix_group;",
+      "base_tables": ["samples"],
+      "join_keys": [],
+      "allow_row_expansion": false,
+      "expected_granularity": "1 row per mix_group",
+      "verified_metrics": [
+        {"row_index": 0, "column": "valid_samples", "expected_value": 2},
+        {"row_index": 1, "column": "valid_samples", "expected_value": 1}
+      ],
+      "interpretation": "Group A has 2 valid samples and Group B has 1 valid sample after excluding rejected status_code=9 (S04)."
+    },
+    {
+      "query_id": "Q2_cte_cross_table_strength",
+      "db_label": "__csv_mirror__",
+      "question": "Compute per-sample mean compressive strength (MPa) and NULL dropout count without 1-to-many join inflation.",
+      "sql": "WITH meas_agg AS (SELECT sample_id, COUNT(*) AS total_replicates, COUNT(strength_mpa) AS non_null_replicates, ROUND(AVG(strength_mpa), 4) AS mean_strength_mpa FROM measurements GROUP BY sample_id) SELECT s.sample_id, s.mix_group, m.total_replicates, m.non_null_replicates, m.mean_strength_mpa FROM samples s LEFT JOIN meas_agg m ON s.sample_id = m.sample_id WHERE s.status_code != 9 ORDER BY s.sample_id;",
+      "base_tables": ["samples"],
+      "join_keys": ["sample_id"],
+      "allow_row_expansion": false,
+      "expected_granularity": "1 row per valid sample (3 rows)",
+      "verified_metrics": [
+        {"row_index": 0, "column": "mean_strength_mpa", "expected_value": 41.0},
+        {"row_index": 1, "column": "non_null_replicates", "expected_value": 1},
+        {"row_index": 2, "column": "mean_strength_mpa", "expected_value": 52.0}
+      ],
+      "interpretation": "Pre-aggregating measurements in CTE meas_agg preserves 1-to-1 sample granularity (3 rows <= 4 base rows) and surfaces 1 NULL sensor dropout on S02."
+    }
+  ],
+  "exceptions": [],
+  "uncertainties": [
+    "S02 has 1 NULL strength_mpa measurement (M04), so its mean_strength_mpa=38.0 MPa is computed from 1 non-null replicate only."
+  ],
+  "change_log": [
+    "Introspected schema read-only, executed Q1 and Q2 live, verified metrics, and generated reproduce_queries.py."
+  ],
+  "contract_fields": {}
+}
