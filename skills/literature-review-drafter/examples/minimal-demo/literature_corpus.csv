@@ -1,0 +1,5 @@
+source_id,title,authors,year,doi,fulltext_available,abstract
+LIT-01,Sentence-Window Chunking Improves Citation Precision in Clinical RAG,Wang L.,2024,10.1000/rag.2024.01,true,"Using 128-token sentence-window chunks with cross-encoder reranking raised biomedical citation precision from 68.4% to 84.1% across 300 PubMedQA items."
+LIT-02,Long-Context Full-Section Retrieval Outperforms Fine Chunking on Multi-Paragraph Clinical Guidelines,Patel R.,2025,10.1000/rag.2025.07,true,"On multi-paragraph dosage guidelines, 128-token chunks severed contraindication qualifiers and lowered accuracy by 9.2% compared with full-section retrieval."
+LIT-03,Hybrid BM25-Dense Reranking for Rare Disease Abstracts (Abstract Only),Kim H.,2024,10.1000/rag.2024.19,false,"Abstract-only conference summary reporting a 6.5% recall gain from reciprocal-rank fusion on rare disease queries; full experimental protocol not provided."
+LIT-04,Graph Neural Networks for Molecular Docking Affinity Prediction,Smith J.,2023,10.1000/mol.2023.44,true,"Equivariant graph transformers predict ligand binding affinity on PDBbind without retrieval-augmented text generation."

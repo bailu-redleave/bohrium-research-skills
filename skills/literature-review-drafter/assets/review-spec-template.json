@@ -1,0 +1,112 @@
+{
+  "case_id": "DEMO-REVIEW-01",
+  "status": "answered",
+  "scope_boundary": "Bounded 4-source synthetic corpus only; neither global literature completeness nor completed experiments are claimed.",
+  "executive_summary": "Screened 4 sources (2 full-text included, 1 abstract-only included, 1 off-topic excluded), synthesized 2 corpus-derived themes anchored to 3 verified verbatim evidence rows, juxtaposed the chunk-size trade-off conflict between LIT-01 and LIT-02, and capped LIT-03 at limited_abstract_only strength.",
+  "screening_protocol": {
+    "research_question": "How do RAG chunking strategies and rerankers affect factual grounding in biomedical QA?",
+    "inclusion_criteria": [
+      "IC1: Evaluates chunking or retrieval/reranking design for biomedical QA grounding."
+    ],
+    "exclusion_criteria": [
+      "EC1: Non-RAG molecular docking or non-text prediction tasks."
+    ],
+    "abstract_only_policy": "Abstract-only records are tagged abstract_only_included and strictly capped at limited_abstract_only strength."
+  },
+  "screening_records": [
+    {"source_id": "LIT-01", "source_file": "literature_corpus.csv", "fulltext_available": true, "screen_status": "included", "reason": "Full-text empirical test of 128-token sentence-window chunking + cross-encoder reranking."},
+    {"source_id": "LIT-02", "source_file": "literature_corpus.csv", "fulltext_available": true, "screen_status": "included", "reason": "Full-text empirical counter-evidence on fine chunking severing contraindications."},
+    {"source_id": "LIT-03", "source_file": "literature_corpus.csv", "fulltext_available": false, "screen_status": "abstract_only_included", "reason": "Relevant hybrid reranking finding, but only conference abstract is available."},
+    {"source_id": "LIT-04", "source_file": "literature_corpus.csv", "fulltext_available": true, "screen_status": "excluded", "reason": "Excluded under EC1: molecular docking affinity without RAG."}
+  ],
+  "themes": [
+    {
+      "theme_id": "TH-01",
+      "theme_name": "Chunk Granularity Trade-Offs: Precision vs Contraindication Integrity",
+      "supporting_source_ids": ["LIT-01", "LIT-02"],
+      "boundary_note": "Applies to biomedical QA vs multi-paragraph clinical dosing guidelines.",
+      "conflict_or_tension": "128-token chunking improves PubMedQA citation precision (LIT-01) yet degrades multi-paragraph clinical guideline accuracy (LIT-02)."
+    },
+    {
+      "theme_id": "TH-02",
+      "theme_name": "Cross-Encoder and Hybrid Sparse-Dense Reranking for Biomedical Recall",
+      "supporting_source_ids": ["LIT-01", "LIT-03"],
+      "boundary_note": "LIT-03 is abstract-only and cannot support established claims.",
+      "conflict_or_tension": "Sparse-dense fusion lacks full-text protocol verification in LIT-03."
+    }
+  ],
+  "evidence_table": [
+    {
+      "evidence_id": "EV-01",
+      "source_id": "LIT-01",
+      "theme_id": "TH-01",
+      "location": "literature_corpus.csv#LIT-01",
+      "evidence_quote": "Using 128-token sentence-window chunks with cross-encoder reranking raised biomedical citation precision from 68.4% to 84.1% across 300 PubMedQA items.",
+      "supported_claim": "128-token sentence-window chunking with cross-encoder reranking increased citation precision on PubMedQA from 68.4% to 84.1%.",
+      "evidence_strength": "suggestive",
+      "polarity": "supporting"
+    },
+    {
+      "evidence_id": "EV-02",
+      "source_id": "LIT-02",
+      "theme_id": "TH-01",
+      "location": "literature_corpus.csv#LIT-02",
+      "evidence_quote": "On multi-paragraph dosage guidelines, 128-token chunks severed contraindication qualifiers and lowered accuracy by 9.2% compared with full-section retrieval.",
+      "supported_claim": "128-token chunks reduced multi-paragraph dosage guideline accuracy by 9.2% relative to full-section retrieval by severing contraindication qualifiers.",
+      "evidence_strength": "contested",
+      "polarity": "contradicting"
+    },
+    {
+      "evidence_id": "EV-03",
+      "source_id": "LIT-03",
+      "theme_id": "TH-02",
+      "location": "literature_corpus.csv#LIT-03",
+      "evidence_quote": "Abstract-only conference summary reporting a 6.5% recall gain from reciprocal-rank fusion on rare disease queries; full experimental protocol not provided.",
+      "supported_claim": "Preliminary conference abstract suggests a 6.5% recall gain from reciprocal-rank fusion on rare disease queries without full protocol details.",
+      "evidence_strength": "limited_abstract_only",
+      "polarity": "conditional"
+    }
+  ],
+  "draft_sections": [
+    {
+      "theme_id": "TH-01",
+      "heading": "Chunk Granularity Trade-Offs: Precision vs Contraindication Integrity",
+      "paragraphs": [
+        {
+          "paragraph_text": "Current corpus evidence on fine-grained chunking remains task-dependent and contested. Suggestive evidence from PubMedQA indicates that 128-token sentence-window chunks paired with cross-encoder reranking improved citation precision from 68.4% to 84.1% [EV-01]. However, directly opposing evidence on multi-paragraph clinical dosing guidelines shows that identical 128-token chunking severed contraindication qualifiers and reduced accuracy by 9.2% compared with full-section retrieval [EV-02].",
+          "cited_evidence_ids": ["EV-01", "EV-02"]
+        }
+      ]
+    },
+    {
+      "theme_id": "TH-02",
+      "heading": "Cross-Encoder and Hybrid Sparse-Dense Reranking for Biomedical Recall",
+      "paragraphs": [
+        {
+          "paragraph_text": "Reranking offers suggestive grounding benefits when paired with sentence-window retrieval [EV-01]. For rare disease queries, an abstract-only conference summary preliminarily reports a 6.5% recall gain from reciprocal-rank fusion [EV-03], though absence of full experimental details limits confidence to abstract-only evidence.",
+          "cited_evidence_ids": ["EV-01", "EV-03"]
+        }
+      ]
+    }
+  ],
+  "conflicts": [
+    {
+      "conflict_id": "CONF-01",
+      "opposing_evidence_ids": ["EV-01", "EV-02"],
+      "summary": "LIT-01 reports +15.7 percentage points citation precision from 128-token chunks on PubMedQA, whereas LIT-02 reports -9.2% accuracy from 128-token chunks on multi-paragraph dosing guidelines due to severed contraindications.",
+      "reconciliation_hypothesis": "Optimal chunk granularity depends on whether safety qualifiers span multiple paragraphs."
+    }
+  ],
+  "research_gaps": [
+    "No study in this 4-source corpus tests hybrid hierarchical retrieval (small-chunk retrieval with full-section parent expansion) jointly across both PubMedQA and multi-paragraph clinical dosing guidelines.",
+    "Full methodological details and error breakdowns for rare-disease reciprocal-rank fusion (LIT-03) are absent because only an abstract is available."
+  ],
+  "exceptions": [],
+  "uncertainties": [
+    "Finite 4-source corpus only; LIT-03 is abstract-only and capped at limited_abstract_only strength."
+  ],
+  "change_log": [
+    "Completed 4-stage linked review synthesis with reverse-traceable [EV-xx] citations and calibrated certainty."
+  ],
+  "contract_fields": {}
+}

@@ -1,0 +1,18 @@
+{
+  "case_id": "DEMO-REVIEW-01",
+  "research_question": "How do retrieval-augmented generation (RAG) chunking strategies and rerankers affect factual grounding in biomedical QA?",
+  "output_contract": {
+    "required": ["case_id", "status", "screening_records", "themes", "evidence_table", "draft_sections", "sources", "uncertainties", "artifacts"],
+    "properties": {
+      "case_id": {"type": "string"},
+      "status": {"type": "string", "enum": ["answered", "partial", "failed"]},
+      "screening_records": {"type": "array"},
+      "themes": {"type": "array"},
+      "evidence_table": {"type": "array"},
+      "draft_sections": {"type": "array"},
+      "sources": {"type": "array"},
+      "uncertainties": {"type": "array"},
+      "artifacts": {"type": "array"}
+    }
+  }
+}
