@@ -1,0 +1,18 @@
+{
+  "note": "Synthetic non-official paper excerpt for presentation workflow testing.",
+  "sections": [
+    {
+      "heading": "Introduction",
+      "paragraphs": [
+        {"paragraph_id": "S1-P1", "text": "Conventional polymer filters lose 34.5% permeability after 10 cycles due to fouling."}
+      ]
+    },
+    {
+      "heading": "Results",
+      "paragraphs": [
+        {"paragraph_id": "S2-P1", "text": "Our zwitterionic coating retains 94.2% permeability across 20 cycles (n = 12, p = 0.002)."},
+        {"paragraph_id": "S2-P2", "text": "Preliminary thermal tests suggest stability up to 340 K, pending long-term pilot trials."}
+      ]
+    }
+  ]
+}

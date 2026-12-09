@@ -209,7 +209,29 @@ def adapt_result_to_contract(payload: dict[str, Any], case_obj: dict[str, Any] |
     else:
         for k in contract:
             if k not in CONTRACT_METADATA_KEYS and k not in out:
-                out[k] = [] if k.endswith("s") else {}
+                kl = k.lower()
+                if kl in ("summary", "answer", "explanation", "report", "note"):
+                    r_obj = out.get("result")
+                    out[k] = str(r_obj.get("answer_markdown") or "") if isinstance(r_obj, dict) else ""
+                elif kl == "sources":
+                    srcs, seen_s = [], set()
+                    for cl in (out.get("claims") or []):
+                        if isinstance(cl, dict):
+                            key_t = (str(cl.get("source_id") or ""), str(cl.get("location") or ""))
+                            if any(key_t) and key_t not in seen_s:
+                                seen_s.add(key_t)
+                                srcs.append({"source_id": key_t[0], "location": key_t[1]})
+                    out[k] = srcs
+                elif kl in ("artifacts", "files", "outputs"):
+                    r_obj = out.get("result")
+                    out[k] = list(r_obj.get("artifacts") or []) if isinstance(r_obj, dict) else []
+                elif kl in ("change_log", "changes", "change_records"):
+                    r_obj = out.get("result")
+                    out[k] = list(r_obj.get("change_log") or []) if isinstance(r_obj, dict) else []
+                elif kl in ("uncertainty", "limitations", "gaps"):
+                    out[k] = out.get("uncertainties") if "uncertainties" in out else {}
+                else:
+                    out[k] = [] if k.endswith("s") else {}
     return out
 
 
