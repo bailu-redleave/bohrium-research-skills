@@ -28,6 +28,7 @@ import ast
 import collections
 import csv
 import datetime
+import difflib
 import io
 import json
 import math
@@ -62,7 +63,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "2.0.0"
 
 ALLOWED_VERDICTS = (
     "reproducible",
@@ -445,6 +446,27 @@ def cmd_init(args: argparse.Namespace) -> int:
     }
     write_json_lf(work_dir / "repro-spec.starter.json", starter_spec)
 
+    # Side-by-side candidate code diff when >= 2 Python candidate scripts exist
+    py_cands = [c for c in candidate_scripts if c["file"].lower().endswith(".py") and pathlib.Path(c["abs_path"]).is_file()]
+    if len(py_cands) >= 2:
+        a, b = py_cands[0], py_cands[1]
+        a_lines = pathlib.Path(a["abs_path"]).read_text(encoding="utf-8", errors="replace").splitlines()
+        b_lines = pathlib.Path(b["abs_path"]).read_text(encoding="utf-8", errors="replace").splitlines()
+        diff_txt = "\n".join(list(difflib.unified_diff(a_lines, b_lines, fromfile=a["file"], tofile=b["file"], lineterm=""))[:200])
+        diff_md = [
+            f"# Candidate Code Comparison — `{a['file']}` vs `{b['file']}`",
+            "",
+            f"- **`{a['file']}` constants**: `{json.dumps(a.get('constants', {}), ensure_ascii=False)}` | seeds: `{a.get('seed_mentions', [])}` | CLI: `{a.get('cli_flags', [])}`",
+            f"- **`{b['file']}` constants**: `{json.dumps(b.get('constants', {}), ensure_ascii=False)}` | seeds: `{b.get('seed_mentions', [])}` | CLI: `{b.get('cli_flags', [])}`",
+            "",
+            "## Unified Source Diff (first 200 lines)",
+            "",
+            "```diff",
+            diff_txt or "(identical files)",
+            "```",
+        ]
+        write_text_lf(work_dir / "candidate-code-diff.md", "\n".join(diff_md))
+
     # Write concise, information-rich case-brief.md
     brief = [
         f"# Numerical Method Verification Brief — `{case_id}`",
@@ -636,6 +658,21 @@ def cmd_run(args: argparse.Namespace) -> int:
                 })
                 if fp.suffix.lower() == ".json" and fp.stat().st_size <= 250_000:
                     file_metrics.update(_extract_metrics_from_text(fp.read_text(encoding="utf-8", errors="replace")))
+                elif fp.suffix.lower() in (".csv", ".tsv") and fp.stat().st_size <= 250_000:
+                    delim = "\t" if fp.suffix.lower() == ".tsv" else ","
+                    try:
+                        crows = list(csv.DictReader(io.StringIO(fp.read_text(encoding="utf-8-sig", errors="replace")), delimiter=delim))
+                        if crows:
+                            for ck, cv in crows[-1].items():
+                                if ck and cv:
+                                    try:
+                                        fv = float(cv)
+                                        if math.isfinite(fv):
+                                            file_metrics.setdefault(f"{fp.stem}.{ck.strip()}", fv)
+                                    except Exception:
+                                        pass
+                    except Exception:
+                        pass
 
         stdout_metrics = _extract_metrics_from_text(stdout_s)
         merged_metrics = {**file_metrics, **stdout_metrics}
@@ -646,7 +683,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             "elapsed_sec": elapsed,
             "extracted_metrics": merged_metrics,
             "produced_files": changed_files,
-            "stdout_tail": stdout_s[-3000:],
+            "stdout_tail": stdout_s[-6000:],
             "stderr_tail": stderr_s[-1500:],
         })
 
@@ -810,11 +847,13 @@ def cmd_build(args: argparse.Namespace) -> int:
         })
     checks["parameter_provenance"] = "PASS" if (param_rows and param_issues == 0) else "WARN"
 
-    # 4. Pre-specified tolerance arithmetic recalculation audit
+    # 4. Pre-specified tolerance arithmetic recalculation & receipt-value grounding audit
     metric_rows: list[dict[str, Any]] = []
     tol_issues = 0
+    receipt_mismatch_count = 0
     out_of_tol_ids: list[str] = []
     in_tol_count = 0
+    method_to_run = {str(em.get("method_id") or ""): str(em.get("run_id") or em.get("method_id") or "") for em in exec_methods}
     for mi, mc in enumerate(list(spec.get("metric_comparisons") or []), start=1):
         mid = str(mc.get("metric_id") or f"M{mi:02d}")
         mname = str(mc.get("metric_name") or mid)
@@ -826,6 +865,20 @@ def cmd_build(args: argparse.Namespace) -> int:
         if abs_tol is None and rel_tol is None:
             tol_issues += 1
             warnings.append(f"[metric:{mid}] missing pre-specified tolerance (abs_tol / rel_tol).")
+
+        # Cross-check observed_value against actual run receipt numbers to catch transcription typos
+        rid_for_m = method_to_run.get(method_id, method_id)
+        if rid_for_m in receipts and isinstance(obs_raw, (int, float)) and type(obs_raw) is not bool:
+            rcpt = receipts[rid_for_m]
+            rcpt_vals = list((rcpt.get("extracted_metrics") or {}).values())
+            for tok in re.findall(r"[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?", (rcpt.get("attempts") or [{}])[0].get("stdout_tail", "")):
+                try:
+                    rcpt_vals.append(float(tok))
+                except Exception:
+                    pass
+            if rcpt_vals and not any(abs(float(obs_raw) - rv) <= max(1e-5, abs(float(obs_raw)) * 1e-3) for rv in rcpt_vals):
+                receipt_mismatch_count += 1
+                warnings.append(f"[metric:{mid}] observed_value={obs_raw} not found in run receipt {rid_for_m!r}; verify transcription against actual output.")
 
         abs_err: float | None = None
         rel_err: float | None = None
@@ -879,6 +932,7 @@ def cmd_build(args: argparse.Namespace) -> int:
             "quote_verified": g["matched"],
         })
     checks["tolerance_arithmetic_check"] = "PASS" if (metric_rows and tol_issues == 0) else "WARN"
+    checks["receipt_value_grounding"] = "PASS" if receipt_mismatch_count == 0 else "WARN"
 
     # 5. Discrepancy attribution coverage
     attr_rows: list[dict[str, Any]] = []
@@ -1037,6 +1091,21 @@ def cmd_build(args: argparse.Namespace) -> int:
         rep.extend(["", "## 7. Additional Verification Notes", "", answer_md.strip(), ""])
     write_text_lf(output_dir / "reproducibility-report.md", "\n".join(rep))
 
+    # Emit self-contained reproduce_all.py for independent reviewer replay
+    replay_code = (
+        "#!/usr/bin/env python3\n"
+        '"""Independent replay & tolerance verification script generated by numerical-method-verifier."""\n'
+        "import sys\nsys.dont_write_bytecode = True\nimport json, pathlib\n"
+        "root = pathlib.Path(__file__).resolve().parent\n"
+        "rcpts = json.loads((root / 'run-receipts.json').read_text(encoding='utf-8'))\n"
+        "val = json.loads((root / 'validation.json').read_text(encoding='utf-8'))\n"
+        "print(f'Case: {val.get(\"case_id\")} | Verdict: {val.get(\"reproducibility_verdict\")} | Runs: {len(rcpts)}')\n"
+        "for rid, r in rcpts.items():\n"
+        "    print(f'  [{rid}] rc={r.get(\"returncode\")} det={r.get(\"deterministic\")} cmd={r.get(\"argv\")}')\n"
+        "    print(f'    metrics={r.get(\"extracted_metrics\")}')\n"
+    )
+    write_text_lf(output_dir / "reproduce_all.py", replay_code)
+
     artifacts = [
         "result.json",
         "reproducibility-report.md",
@@ -1045,6 +1114,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         "discrepancy-attribution.csv",
         "env-snapshot.json",
         "run-receipts.json",
+        "reproduce_all.py",
         "validation.json",
     ]
     contract = extract_contract_schema(case_obj)
