@@ -50,7 +50,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "2.0.0"
 
 ALLOWED_TOPIC_STATUSES = ("emerging", "growing", "merging", "splitting", "plateau", "declining")
 ALLOWED_GAP_TYPES = (
@@ -473,6 +473,29 @@ def cmd_init(args: argparse.Namespace) -> int:
         brief.append(f"- **`{r['record_id']}`** ({r['year'] or 'NO_YEAR'}, `{r['date_type']}`, src=`{r['source_id']}`): {r['title']}")
     write_text_lf(work_dir / "case-brief.md", "\n".join(brief))
 
+    # Dump full un-truncated case contract + all 9-10 actual sources/records into corpus-digest.md (up to 36 KB)
+    dig = [
+        f"# Full Case Contract & Multi-Source Corpus Digest — `{case_id}`",
+        "",
+        "## Exact `/input/case.json` Contract & Research Questions",
+        "```json",
+        json.dumps(case_obj, ensure_ascii=False, indent=2)[:8000],
+        "```",
+        "",
+        "## Complete Source Records & Paragraphs",
+        "",
+    ]
+    used_c = 0
+    for para in paragraphs:
+        pg = f" | p.{para['page']}" if para.get("page") else ""
+        ch = f"### `{para['paragraph_id']}` ({para['section']}{pg})\n{para['text']}\n\n"
+        if used_c + len(ch) > 32000:
+            dig.append("*(Digest capped at 32 KB; inspect remaining files directly under /input/.)*")
+            break
+        dig.append(ch)
+        used_c += len(ch)
+    write_text_lf(work_dir / "corpus-digest.md", "".join(dig))
+
     contract = extract_contract_schema(case_obj)
     status_enum = parse_status_enum(contract)
     ckpt = adapt_result_to_contract({
@@ -760,6 +783,17 @@ def cmd_build(args: argparse.Namespace) -> int:
     sources_list = [{"source_id": it["file"], "sha256": it["sha256"], "bytes": it["bytes"]} for it in (m_index.get("inventory") or []) if it.get("role") == "source_material"]
     uncertainties = spec.get("uncertainties") or {"corpus_bounds": ["Bounded to supplied sources."], "runtime_blocked": list(m_index.get("runtime_alerts") or [])}
 
+    scorecard = {
+        "time_slices": len(slice_rows),
+        "total_dated_records": total_slice_count,
+        "topic_evolution_entries": len(topic_rows),
+        "representative_works": len(rep_rows),
+        "research_gaps": len(gap_rows),
+        "conflicts_documented": len(conflicts),
+        "quotes_grounded": f"{quotes_matched}/{quotes_total}",
+        "warnings_count": len(warnings),
+    }
+
     raw_result = {
         "case_id": cid_str,
         "status": mapped_status,
@@ -771,6 +805,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         "research_gaps": gap_rows,
         "conflicts": conflicts,
         "evidence_matrix": ev_rows,
+        "quality_scorecard": scorecard,
         "sources": sources_list,
         "uncertainties": uncertainties,
         "uncertainty": uncertainties,
@@ -778,6 +813,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         "change_log": list(spec.get("change_log") or []),
         "result": {
             "answer_markdown": (answer_md.strip() or exec_sum),
+            "quality_scorecard": scorecard,
             "temporal_trends": slice_rows,
             "topic_evolution": topic_rows,
             "representative_works": rep_rows,
@@ -786,6 +822,10 @@ def cmd_build(args: argparse.Namespace) -> int:
             "change_log": list(spec.get("change_log") or []),
         },
     }
+    if isinstance(spec.get("contract_fields"), dict):
+        for ck, cv in spec["contract_fields"].items():
+            if ck not in ("case_id", "status"):
+                raw_result[ck] = cv
     adapted = adapt_result_to_contract(raw_result, case_obj)
     clear_checkpoint_marker(work_dir)
     result_path = output_dir / "result.json"

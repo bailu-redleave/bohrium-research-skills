@@ -53,6 +53,7 @@ class TestFrontierTrendAnalyzer(unittest.TestCase):
             self.assertEqual(res["status"], "answered")
             for fn in ("frontier-trend-report.md", "temporal-slices.csv", "topic-evolution.csv", "representative-works.csv", "research-gaps.csv", "evidence-matrix.csv"):
                 self.assertTrue((out / fn).is_file())
+            self.assertTrue((work / "corpus-digest.md").is_file())
 
 
 if __name__ == "__main__":

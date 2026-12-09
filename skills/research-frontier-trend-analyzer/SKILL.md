@@ -4,11 +4,11 @@ description: >-
   针对固定多源科研文献集合执行可独立复核的研究前沿与趋势分析：从真实输入文献抽取年份、发表口径（published/online_first/preprint）与主题证据，确定性复算时间切片占比与增速、追踪主题出现/合并/分裂/衰退及术语漂移、按非纯被引口径跨阶段遴选代表作（覆盖方法首创与长尾工作）、给出带检索范围与排除依据的研究空白及冲突证据双锚回链，严格拦截“全球穷尽/全球首次/已完成实验”越界声明并交付结构化表格与 result.json。不适用于单篇翻译、论文润色或无文献依据的开放预测。
 license: MIT
 metadata:
-  version: "1.0.0"
+  version: "2.0.0"
   compatibility: "Python 3.9+ stdlib core; optional silent PyMuPDF/python-docx with safe fallback"
 ---
 
-# 研究前沿与趋势分析引擎（Research Frontier & Trend Analyzer v1.0）
+# 研究前沿与趋势分析引擎（Research Frontier & Trend Analyzer v2.0）
 
 > **运行预算护栏**：单案例上限 **64 请求 / 900 秒 / 16,384 tokens**。坚持 **2 条核心命令（`init` → 精读材料与前沿建模 → `build`）**，控制在 **6–12 步**内交付；stdout 仅输出精简摘要。
 
@@ -31,13 +31,13 @@ python3 "$SKILL_ROOT/scripts/frontier_engine.py" init \
 
 该命令自动完成：
 1. **真实多源文献抽取**：扫描 `/input/`（最深 4 层）CSV/TSV/JSON/BibTeX/MD/TXT/XML/DOCX/PDF，提取全部文献记录与段落索引（`/app/work/material-index.json`）。
-2. **基线年度切片与口径识别**：直接按实际输入记录统计年度分布、缺失年份数及发表口径（`published` / `online_first` / `preprint`），写入 `/app/work/case-brief.md`、预填 `/app/work/frontier-spec.starter.json` 及**不覆盖式早期 `partial` 检查点** `/app/output/result.json`。
+2. **基线年度切片与全量多源摘要**：直接按实际输入记录统计年度分布、缺失年份数及发表口径（`published` / `online_first` / `preprint`），写出完整任务契约与全量多源正文的 `/app/work/corpus-digest.md`、`/app/work/case-brief.md`、预填 `/app/work/frontier-spec.starter.json` 及**不覆盖式早期 `partial` 检查点** `/app/output/result.json`。
 
 ---
 
 ## 第二步：四支柱前沿建模与原文回链
 
-精读 `/app/work/case-brief.md` 与 `/input/` 原文材料（以实际输入文件为唯一真源），基于 `/app/work/frontier-spec.starter.json`（样例见 [assets/frontier-spec-template.json](./assets/frontier-spec-template.json)）编写 `/app/work/frontier-spec.json`。
+精读 `/app/work/corpus-digest.md`、`/app/work/case-brief.md` 与 `/input/` 原文材料（以实际输入文件与具体领域问题为唯一真源），基于 `/app/work/frontier-spec.starter.json`（样例见 [assets/frontier-spec-template.json](./assets/frontier-spec-template.json)）编写 `/app/work/frontier-spec.json`（`case.json` 额外契约字段入 `contract_fields`）及直答全部具体研究问题、前瞻检索协议与有界约束的 `/app/work/answer.md`。
 
 ### 六条前沿分析保真红线（直接决定 40 分实际效果与 25 分增益）
 
@@ -55,6 +55,7 @@ python3 "$SKILL_ROOT/scripts/frontier_engine.py" init \
 ```bash
 python3 "$SKILL_ROOT/scripts/frontier_engine.py" build \
   --spec /app/work/frontier-spec.json \
+  --answer-file /app/work/answer.md \
   --case /input/case.json --input /input \
   --index /app/work/material-index.json \
   --work /app/work --output /app/output
@@ -62,7 +63,7 @@ python3 "$SKILL_ROOT/scripts/frontier_engine.py" build \
 
 默认非阻断收敛（`rc=0`，问题写入 `warnings` 与 `validation.json`；严格模式加 `--strict`）。自动复算时间片占比与增速、拦截仅按被引选代表作、拦截缺排除证据的空泛研究空白、拦截全球穷尽越界声明、校验 5 级原话对齐与 `output_contract` 并清除 `.checkpoint_sha`。
 
-- **完整交付物（`/app/output/`）**：`result.json`、`frontier-trend-report.md`、`temporal-slices.csv`、`topic-evolution.csv`、`representative-works.csv`、`research-gaps.csv`、`evidence-matrix.csv`、`validation.json`。
+- **完整交付物（`/app/output/`）**：`result.json`、`frontier-trend-report.md`、`temporal-slices.csv`、`topic-evolution.csv`、`representative-works.csv`、`research-gaps.csv`、`evidence-matrix.csv`、`validation.json`。**最终回复中直接给出清晰的时间趋势表、主题演化与术语归一、各阶段代表作、带排除依据的研究空白、前瞻协议约束边界及 `/app/output/` 清单。**
 
 ---
 
