@@ -142,6 +142,39 @@ class TestManuscriptRevisionWorkflow(unittest.TestCase):
         self.assertIn("revision_engine.py", p.stdout)
         self.assertEqual(list((ROOT / "scripts").glob("__pycache__")), [])
 
+    def test_normalized_anchor_append_section_and_passthrough(self) -> None:
+        base = "# Title\n\n## Methods\nSamples were tested  at “room temperature” with 15 mg/L.\n\n## Discussion\nInitial findings.\n"
+        # Whitespace + smart-quote normalized match + append_to_section
+        clean, tracked, recs = rev.apply_manuscript_edits(base, [
+            {"edit_id": "E01", "op": "replace_exact", "comment_ids": ["R1-C1"], "old_text": 'tested at "room temperature"', "new_text": "tested at ambient temperature"},
+            {"edit_id": "E02", "op": "append_to_section", "section": "Discussion", "comment_ids": ["R1-C2"], "new_text": "Limitations: external cohort pending."},
+        ])
+        self.assertTrue(all(r["applied"] and r["post_verified"] for r in recs))
+        self.assertIn("ambient temperature", clean)
+        self.assertIn("Limitations: external cohort pending.", clean)
+
+        # Passthrough revised_manuscript_file mode
+        with tempfile.TemporaryDirectory() as td:
+            tp = pathlib.Path(td)
+            inp, work, out = tp / "in", tp / "work", tp / "out"
+            (inp / "materials").mkdir(parents=True)
+            (inp / "case.json").write_text(json.dumps({"case_id": "PT-01", "output_contract": {"case_id": "id", "deliverable": "obj", "preserved_facts": "obj", "evidence_map": "arr", "change_log": "arr"}}), encoding="utf-8")
+            (inp / "materials" / "manuscript-baseline.md").write_text(base, encoding="utf-8")
+            (inp / "materials" / "reviewer-comments.md").write_text("## Reviewer 1\n1. Add limitations in Discussion.\n", encoding="utf-8")
+            rev.main(["init", "--case", str(inp / "case.json"), "--input", str(inp), "--work", str(work), "--output", str(out)])
+            (work / "my_revised.md").write_text(clean, encoding="utf-8")
+            plan = {
+                "case_id": "PT-01", "status": "answered", "revised_manuscript_file": "my_revised.md",
+                "comments": [{"comment_id": "R1-C1", "reviewer": "Reviewer 1", "decision": "accept", "tone": "accept", "response_text": "We added explicit limitations in Discussion."}],
+            }
+            (work / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+            rc = rev.main(["build", "--plan", str(work / "plan.json"), "--case", str(inp / "case.json"), "--input", str(inp), "--index", str(work / "material-index.json"), "--work", str(work), "--output", str(out), "--strict"])
+            self.assertEqual(rc, 0)
+            res = json.loads((out / "result.json").read_text(encoding="utf-8"))
+            self.assertIn("revised_manuscript_markdown", res["deliverable"])
+            self.assertIn("Limitations: external cohort pending.", res["deliverable"]["revised_manuscript_markdown"])
+            self.assertNotIn("WARNING: edit failed", res["deliverable"]["response_letter_markdown"])
+
 
 if __name__ == "__main__":
     unittest.main()

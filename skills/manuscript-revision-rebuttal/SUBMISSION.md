@@ -1,4 +1,4 @@
-# SUBMISSION — 论文返修与逐条审稿回复引擎（`manuscript-revision-rebuttal` v1.0.0）
+# SUBMISSION — 论文返修与逐条审稿回复引擎（`manuscript-revision-rebuttal` v2.0.0）
 
 ## 1. 好任务
 
@@ -17,7 +17,7 @@
 - **零依赖确定性核心**：[scripts/revision_engine.py](scripts/revision_engine.py) 与 [scripts/core_guardrails.py](scripts/core_guardrails.py) 仅依赖 Python 3.9+ 标准库（首行 `sys.dont_write_bytecode = True` 兼容只读 `/skills/weekly-skill`），原生支持 Markdown/TXT/LaTeX/DOCX/JSON/CSV（可选静默 `pymupdf` 读取 PDF）。
 - **2 命令紧凑闭环**（适配 64 请求 / 900s / 16,384 tokens 硬预算）：
   1. `init`：自动识别基线稿件（`materials/manuscript-baseline.md`）与审稿意见（`materials/reviewer-comments.md`），计算 SHA-256 版本指纹与 1-based 行号视图 `baseline-numbered.md`，自动解析审稿意见并标记类型、严重度、可执行性与**复合多子要求提示（`compound_hint`）**，冻结基线数值/单位/统计量/DOI 事实台账 `baseline-facts.json`，输出 `case-brief.md`、`revision-plan.starter.json` 及带 `.checkpoint_sha` 防绕过的早期 `partial` 检查点；
-  2. `build`：对基线执行**精确原文锚点补丁**（`replace_exact` / `insert_after` / `insert_before` / `delete_exact`），全部落盘后**自动重算改后行号、段落 ID 与章节标题**并回填至 `response-to-reviewers.md`，同步生成 `revised-manuscript.md`、`tracked-changes-manuscript.md`、`manuscript.diff`、`revision-matrix.csv`、`missing-evidence-checklist.md`、`evidence-checklist.csv`、`preserved-facts-audit.json`、`validation.json` 与严格匹配 `output_contract` 的 `result.json`。
+  2. `build`：支持精确/空白归一化锚点补丁、`para_id`/`append_to_section` 定位及 `revised_manuscript_file` 整稿直通自动抽 hunk 差分，全部落盘后**自动重算改后行号、段落 ID 与章节标题**并回填至 `response-to-reviewers.md`（零内部告警泄露进回复信），在 `result.json` 中内联完整修订稿/回复信/保留事实与逐条 `Before → After` 映射。
 - **8 项双向一致性审计**：补丁精确落盘与改后复验、意见 100% 覆盖（支持 `parent_id` 拆子条）、**零幽灵修改 & 零孤儿补丁**、防躺平跳过可执行修改、**受控演练防越界声明拦截**、基线数字/单位/DOI 保真校验、冒犯语气与过度承诺检测、严格契约校验。
 
 ## 3. 好效果

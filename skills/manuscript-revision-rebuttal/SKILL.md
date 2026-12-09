@@ -4,11 +4,11 @@ description: >-
   围绕指定基线稿件（如 materials/manuscript-baseline.md）与审稿意见清单（如 materials/reviewer-comments.md）执行可核对的论文返修与逐条审稿回复闭环：自动编号锚定基线段落与行号、冻结基线数值/单位/统计量/DOI 事实台账、拆解审稿意见与复合多子要求、通过精确原文锚点补丁真改基线稿件、自动重算改后行号与章节定位并生成修订稿/内联修订痕迹稿/unified diff/逐条回复信/未到位证据清单/映射矩阵，执行 8 项双向一致性、幽灵修改拦截、受控演练防越界声明、数字单位保真与语气外交审计。不适用于从零撰写全新论文或代做真实湿实验。
 license: MIT
 metadata:
-  version: "1.0.0"
+  version: "2.0.0"
   compatibility: "Python 3.9+ stdlib core; optional PyMuPDF for PDF input with safe fallback"
 ---
 
-# 论文返修与逐条审稿回复引擎（Manuscript Revision & Rebuttal v1.0）
+# 论文返修与逐条审稿回复引擎（Manuscript Revision & Rebuttal v2.0）
 
 > **运行预算护栏**：单案例上限 **64 请求 / 900 秒 / 16,384 tokens**。坚持 **2 条核心命令（`init` → 拆条与补丁建模 → `build`）**，控制在 **8–14 步**内完成交付；stdout 仅输出 25–40 行摘要。
 
@@ -45,7 +45,7 @@ python3 "$SKILL_ROOT/scripts/revision_engine.py" init \
 1. **受控演练边界严守（严禁越界冒称）**：若材料为基线摘要与意见摘要，**只修订指定基线**；公开论文/报告链接仅作来源身份，不代表已联网核验原评审全文。**严禁冒称**已完成新湿实验、真实补测数据、逐字审稿报告全文、原作者已改稿、编辑部已接收或整篇全文返修完成。
 2. **必须真改基线，禁止“声明缺材料后躺平跳过”**：即使某条意见包含无法现场补做的实验/队列要求，只要其中存在**可在基线中执行的实质修改**（如澄清方法细节、收紧过度论断、补充局限性、修正术语/结构/表格说明、标注待补证据占位），**必须通过 `edits[]` 真实写入修订稿**（`decision: "partial"`），而非整条跳过。
 3. **答得全——拆透复合多子要求**：对 `compound_hint: true` 的长意见，拆分为 `R1-C1a`、`R1-C1b` 等子条目并设 `parent_id: "R1-C1"`；逐条明确 `decision`（`accept | partial | decline_clarify | defer_evidence`）与 `tone`（`accept | clarify | polite_rebuttal | appeal`），拒绝笼统致谢或只答一半。
-4. **改得准——零幽灵修改**：所有改动通过确定性 `edits[]` 施加（`replace_exact` / `insert_after` / `insert_before` / `delete_exact`，填唯一 `old_text` 锚点与 `new_text`）。**凡 `decision="accept"` 或回复声称“已修改/已补充”的条目，必须绑定 `>= 1` 条成功落盘的 `edit_id`**；回复信中的改后行号、章节与 `Before → After` 引文由 `build` 自动重算回填，绝不手编行号。
+4. **改得准——零幽灵修改（支持多级锚点与整稿直通）**：优先用 `edits[]`（`replace_exact` / `insert_after` / `insert_before` / `delete_exact` / `append_to_section`，支持 `old_text` 空白/引号归一化匹配与 `para_id`/`section` 定位）；若需大段结构性改写，也可先写出 `/app/work/revised-manuscript.md` 并在计划中填 `revised_manuscript_file`，由 `build` 自动提取确定性差分并重算全部改后行号与 `Before → After` 引文（零内部告警泄露进回复信）。**凡 `decision="accept"` 或回复声称“已修改”的条目，必绑 `>= 1` 条落盘改动。**
 5. **证得住——未到位证据三分类**：凡涉及补实验、补数据、外部验证、补文献或作者确认的需求，均须登记到 `evidence_items[]`，严格分为 `available_in_materials`（材料已有依据）、`pending_author_data`（待作者提供内部数据/确认）与 `cannot_complete_in_exercise`（受控演练无法完成），并附替代缓解方案（`mitigation`）。
 6. **事实保真与外交语气**：保留基线全部真实数字、单位、统计量与 DOI；确需修正基线数字时必须填写 `fact_change_justification`。不同意审稿意见时使用**克制、礼貌、基于证据**的语气（`polite_rebuttal`），严禁冒犯性措辞或无依据保证录用；两位审稿人意见冲突时写入 `cross_reviewer_conflicts[]` 说明仲裁依据。
 

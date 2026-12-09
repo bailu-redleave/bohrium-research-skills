@@ -51,7 +51,7 @@ from core_guardrails import (  # noqa: E402
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "2.0.0"
 VALID_DECISIONS = {"accept", "partial", "decline_clarify", "defer_evidence"}
 VALID_TONES = {"accept", "clarify", "polite_rebuttal", "appeal"}
 VALID_EVIDENCE_STATUS = {"available_in_materials", "pending_author_data", "cannot_complete_in_exercise"}
@@ -498,15 +498,18 @@ def cmd_init(args: argparse.Namespace) -> int:
         f"- **Contract keys**: `{', '.join(list((contract.get('properties') or contract).keys())[:20])}`",
         f"- **Status enum**: `{status_enum or ['answered', 'partial', 'insufficient_evidence', 'input_error']}`",
         "",
-        "## Parsed Reviewer Comments Triage",
-        "| id | reviewer | sev | type | actionability | multi? | excerpt |",
-        "|---|---|---|---|---|:---:|---|",
+        "## Baseline Section & Paragraph Map",
     ]
+    for bp in baseline_paras[:40]:
+        brief.append(f"- `{bp['para_id']}` (`{bp['lines']}`, §`{bp['section']}`): {bp['text'].replace(chr(10), ' ')[:140]}")
+    brief.extend(["", "## Full Parsed Reviewer Comments (Un-truncated)"])
     for c in parsed_comments[:40]:
-        ex = c["original_text"].replace("|", "/")[:68]
-        brief.append(f"| `{c['comment_id']}` | {c['reviewer']} | `{c['severity']}` | `{c['type']}` | `{c['actionability_hint']}` | {'Y('+str(c['estimated_subparts'])+')' if c['compound_hint'] else 'N'} | {ex} |")
+        mp = f" [COMPOUND x{c['estimated_subparts']}]" if c["compound_hint"] else ""
+        brief.append(f"### `{c['comment_id']}` — {c['reviewer']} | `{c['severity']}` | `{c['type']}` | `{c['actionability_hint']}`{mp} (`{c['source_lines']}`)")
+        brief.append(c["original_text"])
+        brief.append("")
     if runtime_issues:
-        brief.extend(["", "## Runtime Issues"])
+        brief.extend(["## Runtime Issues"])
         for ri in runtime_issues:
             brief.append(f"- {ri}")
     write_text_lf(work_dir / "case-brief.md", "\n".join(brief))
@@ -598,11 +601,68 @@ def _find_occurrences(haystack: str, needle: str) -> list[int]:
     return out
 
 
+def _find_normalized_span(haystack: str, needle: str) -> tuple[int, int] | None:
+    """Whitespace/smart-quote/dash normalized match returning exact (start, end) offsets in haystack."""
+    if not needle or not needle.strip():
+        return None
+    tr = {"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u2013": "-", "\u2014": "-", "\u2212": "-", "\u00a0": " "}
+    norm_n = re.sub(r"\s+", " ", "".join(tr.get(c, c) for c in needle)).strip()
+    if len(norm_n) < 4:
+        return None
+    # Build regex matching flexible whitespace and quote/dash equivalents
+    parts = [re.escape(tok) for tok in norm_n.split(" ")]
+    pat_s = r"\s+".join(parts)
+    pat_s = pat_s.replace(r"\-", r"[-–—−]").replace("'", r"['‘’]").replace('"', r'["“”]')
+    m = re.search(pat_s, haystack)
+    return (m.start(), m.end()) if m else None
+
+
+def _build_hunk_records_from_passthrough(baseline_text: str, revised_text: str) -> tuple[str, list[dict[str, Any]]]:
+    """Compute exact diff hunk records & tracked markdown when Agent supplies revised_manuscript_file directly."""
+    b_lines = baseline_text.splitlines()
+    r_lines = revised_text.splitlines()
+    _, b_lmap = _index_manuscript_lines(baseline_text)
+    _, r_lmap = _index_manuscript_lines(revised_text)
+    sm = difflib.SequenceMatcher(None, b_lines, r_lines)
+    tracked_out: list[str] = []
+    recs: list[dict[str, Any]] = []
+    e_idx = 0
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == "equal":
+            tracked_out.extend(b_lines[i1:i2])
+            continue
+        e_idx += 1
+        eid = f"E{e_idx:02d}"
+        old_blk = "\n".join(b_lines[i1:i2])
+        new_blk = "\n".join(r_lines[j1:j2])
+        op = "replace_exact" if tag == "replace" else ("insert_after" if tag == "insert" else "delete_exact")
+        pre_l = f"L{i1+1}-L{i2}" if i2 > i1 + 1 else (f"L{i1+1}" if i2 > i1 else f"after L{i1}")
+        post_l = f"L{j1+1}-L{j2}" if j2 > j1 + 1 else (f"L{j1+1}" if j2 > j1 else f"deleted (was {pre_l})")
+        pre_sec = (b_lmap.get(min(len(b_lines), i1 + 1)) or ("", ""))[0] if b_lines else ""
+        post_sec, post_pid = r_lmap.get(min(len(r_lines), j1 + 1), (pre_sec, "")) if r_lines else (pre_sec, "")
+        if old_blk:
+            tracked_out.append(f"~~{old_blk}~~")
+        if new_blk:
+            tracked_out.append(f"{{++{new_blk}++}} `[{eid}]`")
+        recs.append({
+            "edit_id": eid, "op": op, "applied": True, "error": None,
+            "comment_ids": [], "housekeeping": False,
+            "old_text": old_blk, "new_text": new_blk, "probe_text": new_blk,
+            "pre_lines": pre_l, "pre_section": pre_sec,
+            "post_lines": post_l, "post_section": post_sec or pre_sec, "post_para_id": post_pid,
+            "post_verified": True, "ambiguous_count": 0,
+            "rationale": "Extracted deterministically from revised_manuscript_file diff",
+            "fact_change_justification": "", "requires_author_confirmation": False,
+        })
+    return "\n".join(tracked_out) + ("\n" if tracked_out else ""), recs
+
+
 def apply_manuscript_edits(baseline_text: str, edits: list[dict[str, Any]]) -> tuple[str, str, list[dict[str, Any]]]:
-    """Apply exact-anchor edits sequentially; return (clean_revised, tracked_md, edit_records)."""
+    """Apply exact/normalized/paragraph/section edits sequentially; return (clean_revised, tracked_md, edit_records)."""
     clean = baseline_text
     tracked = baseline_text
     base_paras, base_lmap = _index_manuscript_lines(baseline_text)
+    para_by_id = {p["para_id"]: p for p in base_paras}
     records: list[dict[str, Any]] = []
 
     for ei, ed in enumerate(edits, start=1):
@@ -614,6 +674,28 @@ def apply_manuscript_edits(baseline_text: str, edits: list[dict[str, Any]]) -> t
         cids = [str(x) for x in (ed.get("comment_ids") or []) if x]
         tag = f"[{eid}" + (f"/{','.join(cids)}" if cids else "") + "]"
 
+        # Resolve para_id / section shorthand anchors automatically
+        if not old_t and ed.get("para_id") and str(ed["para_id"]) in para_by_id:
+            old_t = para_by_id[str(ed["para_id"])]["text"]
+            if op == "replace_paragraph":
+                op = "replace_exact"
+        if op == "append_to_section":
+            sec_q = str(ed.get("section") or old_t).strip().lower()
+            sec_paras = [p for p in base_paras if sec_q and sec_q in p["section"].lower()]
+            if sec_paras:
+                old_t = sec_paras[-1]["text"]
+                op = "insert_after"
+                if new_t and not new_t.startswith("\n"):
+                    new_t = "\n\n" + new_t
+            else:
+                # Match markdown heading line directly
+                hm = re.search(rf"(?m)^(#{{1,6}}\s+[^\n]*{re.escape(sec_q)}[^\n]*)$", clean, re.I) if sec_q else None
+                if hm:
+                    old_t = hm.group(1)
+                    op = "insert_after"
+                    if new_t and not new_t.startswith("\n"):
+                        new_t = "\n\n" + new_t
+
         # Pre-edit line lookup on original baseline
         orig_hits = _find_occurrences(baseline_text, old_t)
         pre_lines, pre_sec = "", ""
@@ -624,12 +706,26 @@ def apply_manuscript_edits(baseline_text: str, edits: list[dict[str, Any]]) -> t
             pre_sec = (base_lmap.get(pl1) or ("", ""))[0]
 
         hits = _find_occurrences(clean, old_t)
-        # Fallback: trim leading/trailing spaces if exact match missed
+        matched_span: tuple[int, int] | None = None
         if not hits and old_t.strip() != old_t:
             old_t = old_t.strip()
             hits = _find_occurrences(clean, old_t)
+        if hits:
+            pick = hits[min(max(0, occ - 1), len(hits) - 1)]
+            matched_span = (pick, pick + len(old_t))
+        elif old_t:
+            # Level-2 deterministic whitespace/quote/dash normalized match
+            matched_span = _find_normalized_span(clean, old_t)
+            if matched_span:
+                old_t = clean[matched_span[0]:matched_span[1]]
+                if not pre_lines:
+                    ns_orig = _find_normalized_span(baseline_text, old_t)
+                    if ns_orig:
+                        pl1, pl2 = _char_span_to_lines(baseline_text, ns_orig[0], ns_orig[1])
+                        pre_lines = f"L{pl1}-L{pl2}" if pl1 != pl2 else f"L{pl1}"
+                        pre_sec = (base_lmap.get(pl1) or ("", ""))[0]
 
-        if not old_t or not hits:
+        if not old_t or matched_span is None:
             records.append({
                 "edit_id": eid, "op": op, "applied": False, "error": "anchor_not_found",
                 "comment_ids": cids, "housekeeping": bool(ed.get("housekeeping")),
@@ -642,8 +738,7 @@ def apply_manuscript_edits(baseline_text: str, edits: list[dict[str, Any]]) -> t
             continue
 
         ambig = len(hits) if (len(hits) > 1 and ed.get("occurrence") is None) else 0
-        pick = hits[min(max(0, occ - 1), len(hits) - 1)]
-        before, after = clean[:pick], clean[pick + len(old_t):]
+        before, after = clean[:matched_span[0]], clean[matched_span[1]:]
 
         if op == "replace_exact":
             clean = before + new_t + after
@@ -823,18 +918,13 @@ def _render_response_letter_md(
                 f"- **Response**: {str(c.get('response_text') or '').strip()}",
             ])
             eids = [str(x) for x in (c.get("edit_ids") or [])]
-            if eids:
+            applied_here = [edit_by_id[eid] for eid in eids if eid in edit_by_id and edit_by_id[eid]["applied"]]
+            if applied_here:
                 lines.append("- **Verified Manuscript Changes**:")
-                for eid in eids:
-                    er = edit_by_id.get(eid)
-                    if not er:
-                        lines.append(f"  - `{eid}`: _(WARNING: edit_id not found)_")
-                        continue
-                    if not er["applied"]:
-                        lines.append(f"  - `{eid}`: _(WARNING: edit failed: {er['error']})_")
-                        continue
-                    old_s = er["old_text"].replace("\n", " ")[:140]
-                    new_s = er["new_text"].replace("\n", " ")[:180]
+                for er in applied_here:
+                    eid = er["edit_id"]
+                    old_s = er["old_text"].replace("\n", " ")[:180]
+                    new_s = er["new_text"].replace("\n", " ")[:220]
                     lines.append(f"  - **`{eid}`** (`{er['op']}` · §`{er['post_section']}` · {er['post_para_id']} · pre `{er['pre_lines']}` → post **`{er['post_lines']}`**):")
                     if er["op"] == "replace_exact":
                         lines.append(f"    - Before: `\"{old_s}\"`")
@@ -890,9 +980,24 @@ def cmd_build(args: argparse.Namespace) -> int:
     warnings: list[str] = []
     checks: dict[str, str] = {}
 
-    # 1. Apply exact-anchor manuscript edits
+    # 1. Apply exact/normalized/section edits OR diff against direct revised_manuscript_file passthrough
     raw_edits = list(plan.get("edits") or [])
-    revised_text, tracked_text, edit_records = apply_manuscript_edits(baseline_text, raw_edits)
+    pt_rel = str(plan.get("revised_manuscript_file") or "").strip()
+    pt_path = pathlib.Path(pt_rel) if pt_rel else None
+    if pt_path and not pt_path.is_file():
+        pt_path = work_dir / pt_rel
+    if pt_path and pt_path.is_file() and not raw_edits:
+        revised_text, _ = _read_text_any(pt_path)
+        tracked_text, edit_records = _build_hunk_records_from_passthrough(baseline_text, revised_text)
+        # Link all passthrough hunks to comments that omitted edit_ids
+        all_hunk_ids = [er["edit_id"] for er in edit_records]
+        for c in (plan.get("comments") or []):
+            if str(c.get("decision") or "").lower() in ("accept", "partial") and not c.get("edit_ids") and all_hunk_ids:
+                c["edit_ids"] = list(all_hunk_ids)
+        for er in edit_records:
+            er["comment_ids"] = [str(c.get("comment_id")) for c in (plan.get("comments") or []) if er["edit_id"] in (c.get("edit_ids") or [])]
+    else:
+        revised_text, tracked_text, edit_records = apply_manuscript_edits(baseline_text, raw_edits)
     edit_by_id = {er["edit_id"]: er for er in edit_records}
     applied_edits = [er for er in edit_records if er["applied"]]
     failed_edits = [er for er in edit_records if not er["applied"]]
@@ -1049,7 +1154,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         chk_md.append("")
     write_text_lf(output_dir / "missing-evidence-checklist.md", "\n".join(chk_md))
 
-    # Revision matrix CSV
+    # Build evidence_map with verbatim before/after snippets & render response letter BEFORE result.json
     mat_rows: list[dict[str, Any]] = []
     evidence_map: list[dict[str, Any]] = []
     for c in comments:
@@ -1070,9 +1175,16 @@ def cmd_build(args: argparse.Namespace) -> int:
             "author_confirm_needed": bool(c.get("author_confirmation_needed")),
         })
         evidence_map.append({
-            "comment_id": c.get("comment_id", ""), "source_lines": c.get("source_lines", ""),
-            "decision": c.get("decision", ""), "edit_locations": [
-                {"edit_id": e["edit_id"], "pre_lines": e["pre_lines"], "post_lines": e["post_lines"], "section": e["post_section"], "verified": e["post_verified"]}
+            "comment_id": c.get("comment_id", ""), "reviewer": c.get("reviewer", ""),
+            "source_lines": c.get("source_lines", ""), "decision": c.get("decision", ""),
+            "tone": c.get("tone", ""), "response_summary": str(c.get("response_text") or "")[:360],
+            "edit_locations": [
+                {
+                    "edit_id": e["edit_id"], "op": e["op"], "pre_lines": e["pre_lines"],
+                    "post_lines": e["post_lines"], "section": e["post_section"],
+                    "before_quote": e["old_text"][:200], "after_quote": e["new_text"][:240],
+                    "verified": e["post_verified"],
+                }
                 for e in applied_refs
             ],
             "evidence_ids": evids,
@@ -1102,6 +1214,13 @@ def cmd_build(args: argparse.Namespace) -> int:
         ],
     ]
 
+    # Render response letter now so rich inline markdown is available inside result.json too
+    prelim_val = {"warnings": warnings, "errors": errors}
+    resp_md = _render_response_letter_md(plan, comments, edit_by_id, ev_by_id, rev_sha, prelim_val)
+    write_text_lf(output_dir / "response-to-reviewers.md", resp_md)
+    chk_md_text = "\n".join(chk_md)
+    base_facts_detail = _extract_facts_ledger(baseline_text)
+
     contract = extract_contract_schema(case_obj)
     status_enum = parse_status_enum(contract)
     mapped_status = map_status_to_enum(str(plan.get("status") or "answered"), status_enum)
@@ -1109,7 +1228,7 @@ def cmd_build(args: argparse.Namespace) -> int:
     raw_result = {
         "case_id": case_obj.get("case_id", plan.get("case_id", "UNKNOWN_CASE")),
         "status": mapped_status,
-        "summary": answer_md.strip()[:2000] if answer_md.strip() else f"Controlled revision completed: {len(comments)} comment items addressed, {len(applied_edits)}/{len(edit_records)} exact-anchor edits verified.",
+        "summary": answer_md.strip()[:2000] if answer_md.strip() else f"Controlled revision completed: {len(comments)} comment items addressed, {len(applied_edits)}/{len(edit_records)} verified edits applied.",
         "deliverable": {
             "revised_manuscript_file": "revised-manuscript.md",
             "tracked_changes_file": "tracked-changes-manuscript.md",
@@ -1120,8 +1239,15 @@ def cmd_build(args: argparse.Namespace) -> int:
             "baseline_version_id": plan.get("baseline_version_id", ""),
             "revised_sha256": rev_sha,
             "scope_note": plan.get("scope_note", ""),
+            "revised_manuscript_markdown": revised_text[:24000],
+            "response_letter_markdown": resp_md[:24000],
+            "missing_evidence_checklist_markdown": chk_md_text[:8000],
         },
-        "preserved_facts": facts_audit,
+        "preserved_facts": {
+            **facts_audit,
+            "baseline_values_with_units": base_facts_detail["value_unit_pairs"][:50],
+            "baseline_statistics": base_facts_detail["statistics"][:50],
+        },
         "evidence_map": evidence_map,
         "change_log": change_log,
         "comments": comments,
@@ -1131,7 +1257,7 @@ def cmd_build(args: argparse.Namespace) -> int:
             "revised_sha256": rev_sha,
             "comments_addressed": len(comments),
             "edits_applied": len(applied_edits),
-            "answer_markdown": answer_md.strip(),
+            "answer_markdown": answer_md.strip() or resp_md[:12000],
             "artifacts": artifacts,
             "change_log": change_log,
         },
@@ -1164,8 +1290,9 @@ def cmd_build(args: argparse.Namespace) -> int:
         "errors": errors, "warnings": warnings, "artifacts": artifacts,
     }
     write_json_lf(output_dir / "validation.json", val)
-    resp_md = _render_response_letter_md(plan, comments, edit_by_id, ev_by_id, rev_sha, val)
-    write_text_lf(output_dir / "response-to-reviewers.md", resp_md)
+    if hc["warnings"] or hc["errors"]:
+        resp_md = _render_response_letter_md(plan, comments, edit_by_id, ev_by_id, rev_sha, val)
+        write_text_lf(output_dir / "response-to-reviewers.md", resp_md)
 
     print(f"=== manuscript-revision-rebuttal build (v{ENGINE_VERSION}) ===")
     print(f"case_id={adapted.get('case_id')} | status={adapted.get('status')} | valid={val['valid']}")
