@@ -1,0 +1,133 @@
+{
+  "case_id": "SYNTHETIC_SYNTH_DEMO_001",
+  "status": "answered",
+  "executive_summary": "Decomposed the hydrogel stability question into 2 DAG sub-questions, synthesized 2 supplied sources with paragraph-level quotes, documented an explicit thermal-degradation conflict with methodological explanation, and noted an unverified in-vivo durability gap.",
+  "research_question": "Does ionic crosslinking improve hydrogel mechanical toughness without sacrificing thermal stability across the supplied studies?",
+  "sub_questions": [
+    {
+      "sub_question_id": "SQ1",
+      "question": "What mechanical toughness change is reported for ionically crosslinked hydrogels?",
+      "target": "Ionically crosslinked hydrogels",
+      "mechanism_or_method": "Ca2+ alginate-PAAm dual network",
+      "comparator": "Uncrosslinked control gel",
+      "time_scope": "2022-2024 supplied records",
+      "evidence_requirement": "Quantitative tensile or fracture toughness metrics",
+      "depends_on": []
+    },
+    {
+      "sub_question_id": "SQ2",
+      "question": "How do the supplied studies compare on thermal stability above 60 C?",
+      "target": "Dual-network hydrogels at >= 60 C",
+      "mechanism_or_method": "Thermal cycling / TGA",
+      "comparator": "Room-temperature baseline",
+      "time_scope": "2022-2024 supplied records",
+      "evidence_requirement": "Retention percentage after elevated temperature exposure",
+      "depends_on": ["SQ1"]
+    }
+  ],
+  "search_protocol": {
+    "corpus_scope": "Bounded synthesis across 2 synthetic source documents in /input/; neither global completeness/novelty nor completed experiments are claimed.",
+    "execution_plan": [
+      {"stage": 1, "mode": "parallel", "sub_question_ids": ["SQ1"], "sources_targeted": ["study_a.md", "study_b.md"]},
+      {"stage": 2, "mode": "sequential", "sub_question_ids": ["SQ2"], "sources_targeted": ["study_a.md", "study_b.md"]}
+    ],
+    "inclusion_criteria": ["Studies reporting ionic crosslinking toughness or thermal stability in /input/"],
+    "exclusion_criteria": ["External unprovided literature"],
+    "dedup_rule": "Deduplicate extracted passages by (source_id, paragraph_id).",
+    "stopping_rule": "Stop once both SQ1 and SQ2 are grounded across all supplied sources and conflicts/gaps are documented."
+  },
+  "step_trace": [
+    {
+      "step_id": "S01",
+      "sub_question_id": "ALL",
+      "action_or_tool": "synthesis_engine.py init",
+      "inputs": "study_a.md, study_b.md",
+      "outputs": "Indexed paragraphs in material-index.json",
+      "status": "succeeded",
+      "retry_or_fallback": "none"
+    },
+    {
+      "step_id": "S02",
+      "sub_question_id": "SQ1,SQ2",
+      "action_or_tool": "evidence extraction & conflict pairing",
+      "inputs": "material-index.json",
+      "outputs": "2 anchored conclusions, 1 side-by-side conflict, 1 bounded gap",
+      "status": "succeeded",
+      "retry_or_fallback": "none"
+    }
+  ],
+  "synthesis_conclusions": [
+    {
+      "conclusion_id": "K01",
+      "sub_question_id": "SQ1",
+      "statement": "Ca2+ dual-network crosslinking consistently increased fracture energy by 3.2-fold over uncrosslinked controls at room temperature.",
+      "evidence_strength": "high",
+      "applicability_scope": "Room-temperature bench testing in Study A",
+      "evidence": [
+        {
+          "source_id": "study_a.md",
+          "paragraph_id": "study_a.md:P002",
+          "location": "Results",
+          "quote": "Ionic Ca2+ crosslinking increased fracture energy 3.2-fold relative to uncrosslinked controls at 25 C."
+        }
+      ]
+    },
+    {
+      "conclusion_id": "K02",
+      "sub_question_id": "SQ2",
+      "statement": "Thermal stability above 60 C is conflicting across the two supplied studies depending on hydration sealing (92% retention sealed vs 41% retention open air).",
+      "evidence_strength": "moderate",
+      "applicability_scope": "60-65 C thermal exposure; strongly sensitive to evaporative moisture loss",
+      "evidence": [
+        {
+          "source_id": "study_a.md",
+          "paragraph_id": "study_a.md:P003",
+          "location": "Thermal Test",
+          "quote": "In sealed silicone vials at 65 C for 4 h, gels retained 92% of baseline modulus."
+        },
+        {
+          "source_id": "study_b.md",
+          "paragraph_id": "study_b.md:P002",
+          "location": "Thermal Test",
+          "quote": "Under open-air heating at 65 C for 4 h, modulus dropped to 41% due to rapid dehydration."
+        }
+      ]
+    }
+  ],
+  "conflicts": [
+    {
+      "summary": "Divergent 65 C modulus retention (92% in Study A vs 41% in Study B)",
+      "divergence_reason": "Study A tested inside sealed silicone vials preventing water evaporation, whereas Study B used open-air heating causing rapid dehydration.",
+      "side_a": {
+        "source_id": "study_a.md",
+        "paragraph_id": "study_a.md:P003",
+        "location": "Thermal Test",
+        "quote": "In sealed silicone vials at 65 C for 4 h, gels retained 92% of baseline modulus."
+      },
+      "side_b": {
+        "source_id": "study_b.md",
+        "paragraph_id": "study_b.md:P002",
+        "location": "Thermal Test",
+        "quote": "Under open-air heating at 65 C for 4 h, modulus dropped to 41% due to rapid dehydration."
+      }
+    }
+  ],
+  "research_gaps": [
+    {
+      "gap_id": "G01",
+      "related_sub_question_id": "SQ2",
+      "description": "Long-term (>30 day) physiological in-vivo stability under cyclic load is unaddressed in the supplied corpus.",
+      "exclusion_or_scope_evidence": "Both supplied records (study_a.md and study_b.md) were fully inspected; tests terminated at 4 h benchtop heating and Study B explicitly noted in-vivo testing was not performed.",
+      "source_id": "study_b.md",
+      "location": "Limitations",
+      "quote": "Long-term in-vivo implantation stability was outside the scope of this study."
+    }
+  ],
+  "uncertainties": {
+    "corpus_bounds": ["Restricted to 2 synthetic input documents; global completeness/novelty not claimed."],
+    "conflicting_evidence": ["65 C retention depends on sealed vs open-air moisture control."],
+    "human_confirmation_needed": [],
+    "runtime_blocked": []
+  },
+  "change_log": [{"step": "build", "detail": "Synthesized 2 DAG sub-questions with dual-anchor conflict & bounded gap."}]
+}

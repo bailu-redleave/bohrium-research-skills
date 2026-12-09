@@ -1,0 +1,23 @@
+{
+  "case_id": "SYNTHETIC_SYNTH_DEMO_001",
+  "title": "Synthetic Deep Research Synthesis Demo (Illustrative Only)",
+  "output_contract": {
+    "type": "object",
+    "required": ["case_id", "status", "summary", "sub_questions", "search_protocol", "step_trace", "synthesis_conclusions", "conflicts", "research_gaps", "sources", "uncertainties", "artifacts"],
+    "properties": {
+      "case_id": {"type": "string"},
+      "status": {"type": "string", "enum": ["answered", "partial", "insufficient_evidence", "input_error"]},
+      "summary": {"type": "string"},
+      "sub_questions": {"type": "array"},
+      "search_protocol": {"type": "object"},
+      "step_trace": {"type": "array"},
+      "synthesis_conclusions": {"type": "array"},
+      "conflicts": {"type": "array"},
+      "research_gaps": {"type": "array"},
+      "sources": {"type": "array"},
+      "uncertainties": {"type": "object"},
+      "artifacts": {"type": "array"}
+    },
+    "additionalProperties": false
+  }
+}
