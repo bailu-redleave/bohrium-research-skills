@@ -1,0 +1,24 @@
+{
+  "records": [
+    {
+      "record_id": "REC-01",
+      "title": "Visible-light photocatalytic stability of g-C3N4 heterojunctions",
+      "authors": "Chen L; Wang Y",
+      "year": 2024,
+      "doi": "10.1234/demo.2024.01",
+      "database": "DemoDB-A",
+      "abstract": "Retention reached 92.5% after 5 cycles at 10 mg/L pollutant concentration.",
+      "full_text_available": true
+    },
+    {
+      "record_id": "REC-02",
+      "title": "Visible-light photocatalytic stability of g-C3N4 heterojunctions",
+      "authors": "Chen L; Wang Y",
+      "year": 2024,
+      "doi": "https://doi.org/10.1234/DEMO.2024.01",
+      "database": "DemoDB-B",
+      "abstract": "Duplicate record from second database export.",
+      "full_text_available": false
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "case_id": "DEMO-SYNTHETIC-SR",
+  "task_instruction": "Illustrative synthetic demo: screen records on photocatalyst stability and construct a PRISMA 2020 synthesis.",
+  "output_contract": {
+    "case_id": "preserve exactly",
+    "status": "answered|partial|insufficient_evidence|input_error",
+    "summary": "executive synthesis",
+    "evidence_matrix": "extracted evidence table",
+    "sources": "input file provenance",
+    "uncertainty": "bounded gaps and conflicts"
+  }
+}

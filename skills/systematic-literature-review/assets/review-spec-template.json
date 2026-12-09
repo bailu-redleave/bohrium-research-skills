@@ -1,0 +1,41 @@
+{
+  "case_id": "EXAMPLE-SR-01",
+  "status": "answered",
+  "protocol_version": "1.0.0",
+  "review_mode": "corpus_screening",
+  "research_question": {
+    "raw_question": "Illustrative question: Does method X improve metric Y compared with baseline Z?",
+    "framework": "PICO",
+    "elements": {"P": "Target cohort/system", "I": "Method X", "C": "Baseline Z", "O": "Metric Y"},
+    "scope_boundaries": ["Bounded to fixed local records; no claim of global completeness."]
+  },
+  "search_strategy": {
+    "search_date": "2026-01-01",
+    "time_window": "2020-2026",
+    "languages": ["en"],
+    "databases": ["PubMed", "Web of Science"],
+    "queries": [
+      {"database": "LocalDryRun", "intent": "Core P+I query", "query": "(\"method x\" OR catalyst*) AND metric* AND yr:2020-2026"}
+    ]
+  },
+  "eligibility_criteria": {
+    "version": "1.0.0",
+    "priority_order_note": "Apply EC1..ECn in ascending priority before confirming IC1..ICn.",
+    "inclusion": [{"id": "IC1", "domain": "intervention", "priority": 1, "rule": "Evaluates method X quantitatively"}],
+    "exclusion": [{"id": "EC1", "domain": "study_design", "priority": 1, "rule": "Editorial or review without primary data"}],
+    "amendments": []
+  },
+  "screening": {"other_removed_before_screening": 0, "records": []},
+  "quality_appraisal": {
+    "tool_name": "Domain-Adapted Empirical Quality Rubric",
+    "tool_rationale": "Matches empirical comparative design.",
+    "domains": ["study_design", "measurement_validity", "bias_or_confounding"],
+    "studies": []
+  },
+  "evidence_matrix": [],
+  "claims": [],
+  "conflict_matrix": [],
+  "research_gaps": [],
+  "uncertainties": {"source_gap": [], "human_confirmation_needed": [], "runtime_blocked": []},
+  "change_log": []
+}
