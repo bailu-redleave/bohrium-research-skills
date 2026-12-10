@@ -2043,6 +2043,116 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("Cross-Paper Comparison Matrix", rep_md)
         self.assertIn("Provenance Scorecard", rep_md)
 
+    def test_v6_blocks_dsl_computed_strength_causal_guard_and_undetermined_queries(self):
+        kg_mod = load_module("kg_engine")
+        audit_mod = load_module("audit_graph")
+        inp = self.root / "v6_in"
+        wrk = self.root / "v6_wk"
+        out = self.root / "v6_out"
+        self.write_json(
+            inp / "case.json",
+            {
+                "case_id": "V6-BLK-01",
+                "title": "Catalyst Benchmark",
+                "output_contract": {
+                    "required_fields": ["case_id", "status", "answer", "custom_note"],
+                    "properties": {
+                        "case_id": {"type": "string"},
+                        "status": {"type": "string"},
+                        "answer": {"type": "string"},
+                        "custom_note": {"type": "string"},
+                    },
+                },
+            },
+        )
+        self.write_json(
+            inp / "material.json",
+            {
+                "documents": [
+                    {
+                        "source_id": "S1",
+                        "doi": "10.1000/v6-1",
+                        "title": "Study One",
+                        "authors": ["A. Lin"],
+                        "paragraphs": [
+                            {"paragraph_id": "P1", "text": "Catalyst A outperforms Catalyst B on OER with 240 mV overpotential."},
+                            {"paragraph_id": "P2", "text": "Surface roughness is associated with higher activity in Catalyst A."},
+                            {"paragraph_id": "P3", "text": "Prior work (Smith et al., 2021) previously reported Catalyst B stability."},
+                        ],
+                    },
+                    {
+                        "source_id": "S2",
+                        "doi": "10.1000/v6-2",
+                        "title": "Study Two",
+                        "authors": ["A. Lin"],
+                        "paragraphs": [
+                            {"paragraph_id": "P1", "text": "Catalyst A may improve durability under acidic electrolyte."},
+                        ],
+                    },
+                ]
+            },
+        )
+        rc_i = kg_mod.main(["init", "--case", str(inp / "case.json"), "--input", str(inp), "--work", str(wrk), "--output", str(out)])
+        self.assertEqual(0, rc_i)
+        self.assertTrue((wrk / "kg-blocks.starter.txt").is_file())
+
+        (wrk / "p1.txt").write_text(
+            "=== entity s1-catA\nsource: S1\nname: Catalyst A\ntype: Material\nscope: concept\nev: P1\nquote: Catalyst A outperforms Catalyst B on OER with 240 mV overpotential.\n\n"
+            "=== entity s1-catB\nsource: S1\nname: Catalyst B\ntype: Material\nscope: concept\nev: P1\nquote: Catalyst A outperforms Catalyst B on OER with 240 mV overpotential.\n\n"
+            "=== entity s1-rough\nsource: S1\nname: Surface roughness\ntype: Concept\nscope: concept\nev: P2\nquote: Surface roughness is associated with higher activity in Catalyst A.\n\n"
+            "=== entity s1-stab\nsource: S1\nname: Catalyst B stability\ntype: Metric\nscope: concept\nev: P3\nquote: Prior work (Smith et al., 2021) previously reported Catalyst B stability.\n\n"
+            "=== edge s1-e1\nsource: S1\ns: s1-catA\np: outperforms\no: s1-catB\ncond: OER, 240 mV\nclaim: author_result\nev: P1\nquote: Catalyst A outperforms Catalyst B on OER with 240 mV overpotential.\n\n"
+            "=== edge s1-e2\nsource: S1\ns: s1-rough\np: increases\no: s1-catA\ncond: OER\nclaim: author_result\nev: P2\nquote: Surface roughness is associated with higher activity in Catalyst A.\n\n"
+            "=== edge s1-e3\nsource: S1\ns: s1-catB\np: has_metric\no: s1-stab\ncond: reported\nclaim: author_result\nev: P3\nquote: Prior work (Smith et al., 2021) previously reported Catalyst B stability.\n",
+            encoding="utf-8",
+        )
+        (wrk / "p2.txt").write_text(
+            "=== entity s2-catA\nsource: S2\nname: Catalyst A\ntype: Material\nscope: concept\nev: P1\nquote: Catalyst A may improve durability under acidic electrolyte.\n\n"
+            "=== entity s2-dur\nsource: S2\nname: durability\ntype: Metric\nscope: concept\nev: P1\nquote: Catalyst A may improve durability under acidic electrolyte.\n\n"
+            "=== edge s2-e1\nsource: S2\ns: s2-catA\np: improves\no: s2-dur\ncond: acidic electrolyte\nclaim: author_result\nmodality: hedged\nev: P1\nquote: Catalyst A may improve durability under acidic electrolyte.\n\n"
+            "=== align a-catA\nprimary: s1-catA\nsecondary: s2-catA\ndecision: merged\nrationale: Identical catalyst concept across both papers.\n\n"
+            "=== query q-cmp\ntype: compare\nquestion: Compare Catalyst A across S1 and S2.\nnode: s1-catA\n\n"
+            "=== query q-unsup\ntype: unsupported\nquestion: Does Catalyst B improve durability?\nsubject: s1-catB\npredicate: improves\nobject: s2-dur\n\n"
+            "=== query q-strict\ntype: relation\nquestion: Direct-only edges?\nmin_strength: direct\n",
+            encoding="utf-8",
+        )
+        (wrk / "answers.txt").write_text("custom_note: Verified via --answers.\n", encoding="utf-8")
+        (wrk / "ans.md").write_text("Catalyst A outperforms Catalyst B (S1/P1) and may improve durability (S2/P1).", encoding="utf-8")
+
+        rc_b = kg_mod.main([
+            "build",
+            "--blocks", str(wrk / "kg-blocks.starter.txt"), str(wrk / "p1.txt"), str(wrk / "p2.txt"),
+            "--answers", str(wrk / "answers.txt"),
+            "--answer-file", str(wrk / "ans.md"),
+            "--case", str(inp / "case.json"),
+            "--index", str(wrk / "material-index.json"),
+            "--work", str(wrk),
+            "--output", str(out),
+        ])
+        self.assertEqual(0, rc_b)
+        graph = json.loads((out / "knowledge-graph.json").read_text(encoding="utf-8"))
+        edges_by_id = {e["edge_id"]: e for e in graph["edges"]}
+        # Computed-never-declared strength checks:
+        self.assertEqual("direct", edges_by_id["s1-e1"]["evidence_strength"])
+        self.assertEqual("tentative", edges_by_id["s1-e2"]["evidence_strength"])  # causal from association downgraded!
+        self.assertEqual("cited_report", edges_by_id["s1-e3"]["claim_type"])     # citation auto-downgraded!
+        self.assertEqual("secondary", edges_by_id["s1-e3"]["evidence_strength"])
+        self.assertEqual("tentative", edges_by_id["s2-e1"]["evidence_strength"]) # modality hedged!
+        # Audit detects causal-from-association alert:
+        aud = audit_mod.audit_graph(graph)
+        self.assertEqual(1, aud["summary"]["causal_overclaim_alerts"])
+        # Query undetermined & unsupported & min_strength:
+        qres = json.loads((out / "query-results.json").read_text(encoding="utf-8"))
+        q_by_id = {q["query_id"]: q for q in qres["queries"]}
+        self.assertEqual("not_reported_in_supplied_corpus", q_by_id["q-unsup"]["status"])
+        self.assertIn("not in this graph", q_by_id["q-unsup"]["answer_summary"].lower())
+        self.assertTrue(any(u["kind"] == "non_direct_edge:tentative" for u in q_by_id["q-cmp"]["undetermined"]))
+        for m in q_by_id["q-strict"]["matches"]:
+            for e in m.get("edges", []):
+                self.assertEqual("direct", e["evidence_strength"])
+        res = json.loads((out / "result.json").read_text(encoding="utf-8"))
+        self.assertEqual("Verified via --answers.", res["custom_note"])
+
 
 if __name__ == "__main__":
     unittest.main()

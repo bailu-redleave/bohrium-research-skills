@@ -149,7 +149,7 @@ def _build_answer_summary(result):
         return f"Ambiguous entity reference; specify an explicit node_id among: {cands}."
     if status == "not_reported_in_supplied_corpus":
         scope_srcs = ", ".join((result.get("search_scope") or {}).get("source_ids") or []) or "none"
-        return f"Not reported in the supplied corpus (searched sources: {scope_srcs})."
+        return f"Not reported in the supplied corpus / not in this graph (searched sources: {scope_srcs})."
 
     matches = result.get("matches") or []
     src_str = ", ".join(result.get("source_ids") or []) or "none"
@@ -203,8 +203,11 @@ def execute_query(spec, node_map, edge_map, alignments, conflicts=None, uncertai
     source_filter = spec.get("source_id")
     claim_type_filter = spec.get("claim_type")
     strength_filter = spec.get("evidence_strength")
+    min_strength_filter = spec.get("min_strength")
     type_filter = spec.get("type_filter")
     scope_filter = spec.get("scope")
+    strength_rank = {"direct": 3, "strong": 3, "tentative": 2, "moderate": 2, "secondary": 1, "weak": 1, "speculative": 1}
+    min_rank = strength_rank.get(str(min_strength_filter or "").strip().lower(), 0)
 
     def in_scope(record):
         return not source_filter or source_filter in record.get("source_ids", [])
@@ -217,6 +220,8 @@ def execute_query(spec, node_map, edge_map, alignments, conflicts=None, uncertai
         if claim_type_filter and edge.get("claim_type") != claim_type_filter:
             return False
         if strength_filter and edge.get("evidence_strength") != strength_filter:
+            return False
+        if min_rank and strength_rank.get(str(edge.get("evidence_strength") or "").lower(), 0) < min_rank:
             return False
         return True
 
@@ -345,7 +350,7 @@ def execute_query(spec, node_map, edge_map, alignments, conflicts=None, uncertai
             predicate = spec.get("predicate")
             predicates = spec.get("predicates")
             validate_predicates(predicate, predicates)
-            if not any((subject, obj, predicate, predicates, source_filter, claim_type_filter, strength_filter)):
+            if not any((subject, obj, predicate, predicates, source_filter, claim_type_filter, strength_filter, min_strength_filter)):
                 raise ValueError("relation requires at least one filter")
             subject_ids = resolve(subject) if subject else None
             object_ids = resolve(obj) if obj else None
@@ -660,6 +665,36 @@ def execute_query(spec, node_map, edge_map, alignments, conflicts=None, uncertai
                 touched_node_ids.update(nid for nid in (item.get("member_node_ids") or []) if nid in node_map)
             result["matches"] = matches
 
+        elif kind == "unsupported":
+            subj_ref = spec.get("subject") or spec.get("source")
+            obj_ref = spec.get("object") or spec.get("target")
+            pred_ref = spec.get("predicate") or spec.get("relation")
+            subj_ids = set(resolve(subj_ref)) if subj_ref else None
+            obj_ids = set(resolve(obj_ref)) if obj_ref else None
+            matches = []
+            for eid, edge in sorted(edge_map.items()):
+                if not edge_passes_filters(edge, predicate=pred_ref):
+                    continue
+                if subj_ids is not None and edge["subject"] not in subj_ids:
+                    continue
+                if obj_ids is not None and edge["object"] not in obj_ids:
+                    continue
+                matches.append({
+                    "nodes": [node_map[edge["subject"]], node_map[edge["object"]]],
+                    "edges": [edge],
+                })
+                touched_node_ids.update((edge["subject"], edge["object"]))
+                touched_edge_ids.add(eid)
+            result["matches"] = matches
+            if not matches:
+                result["unsupported_relation"] = {
+                    "subject": subj_ref,
+                    "predicate": pred_ref,
+                    "object": obj_ref,
+                    "status": "not_in_this_graph",
+                    "note": "No supporting edge found in supplied corpus; absence in this graph does not prove absence in the literature.",
+                }
+
         else:
             raise ValueError(f"Unsupported query type: {kind}")
 
@@ -675,7 +710,7 @@ def execute_query(spec, node_map, edge_map, alignments, conflicts=None, uncertai
                         if not source_filter or source == source_filter
                     }
                 ),
-                "interpretation": "No match in the supplied graph/corpus only; this is not evidence of general absence",
+                "interpretation": "Not in this graph / no match in the supplied corpus only; this is not evidence of general absence",
             }
     except Exception as exc:
         result["status"] = "invalid_query"
@@ -720,6 +755,25 @@ def execute_query(spec, node_map, edge_map, alignments, conflicts=None, uncertai
     else:
         result["related_conflicts"] = []
         result["related_uncertainties"] = []
+
+    # Explicit `undetermined` list (EXIST-D pattern): tentative/secondary edges, unresolved alignments, conflicts & uncertainties
+    undetermined_items = []
+    for eid in valid_edges:
+        eobj = edge_map.get(eid) or {}
+        if eobj.get("evidence_strength") in ("tentative", "secondary"):
+            undetermined_items.append({
+                "kind": f"non_direct_edge:{eobj.get('evidence_strength')}",
+                "edge_id": eid,
+                "claim_type": eobj.get("claim_type"),
+                "detail": f"{eobj.get('subject')} --{eobj.get('predicate')}--> {eobj.get('object')} is {eobj.get('evidence_strength')} ({eobj.get('claim_type')}).",
+            })
+    for c in result["related_conflicts"]:
+        undetermined_items.append({"kind": f"conflict:{c.get('kind')}", "conflict_id": c.get("conflict_id"), "detail": c.get("description", "")})
+    for u in result["related_uncertainties"]:
+        undetermined_items.append({"kind": f"uncertainty:{u.get('kind')}", "uncertainty_id": u.get("uncertainty_id"), "detail": u.get("description", "")})
+    if result["status"] == "not_reported_in_supplied_corpus":
+        undetermined_items.append({"kind": "not_in_this_graph", "detail": (result.get("search_scope") or {}).get("interpretation", "Not in this graph.")})
+    result["undetermined"] = undetermined_items
 
     strength_counts = Counter(item.get("strength", "unknown") for item in result["evidence"])
     result["evidence_summary"] = {
@@ -818,6 +872,11 @@ def markdown_report(payload):
             lines.append("**Related Uncertainties**:")
             for u in result["related_uncertainties"]:
                 lines.append(f"- `{u['uncertainty_id']}` ({u['kind']}): {u['description']}")
+            lines.append("")
+        if result.get("undetermined"):
+            lines.append("**Undetermined / Boundary Caveats**:")
+            for ui in result["undetermined"][:12]:
+                lines.append(f"- `{ui['kind']}`: {ui.get('detail', '')}")
             lines.append("")
         if result.get("evidence"):
             lines.append("**Supporting Quotations**:")

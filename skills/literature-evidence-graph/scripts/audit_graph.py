@@ -36,6 +36,22 @@ SPECULATION_RE = re.compile(
     r"(?:推测|假设|尚不清楚|有待进一步)",
     re.IGNORECASE,
 )
+CAUSAL_PREDICATES = {
+    "causes", "activates", "inhibits", "increases", "decreases", "improves", "prevents", "produces", "enables",
+}
+ASSOC_ONLY_RE = re.compile(
+    r"\b(?:associated\s+with|correlated\s+with|correlation\s+between|co-?occur\w*|linked\s+to)\b|(?:显著相关|呈正相关|呈负相关|相关联|伴随|共现)",
+    re.IGNORECASE,
+)
+CAUSAL_WORDING_RE = re.compile(
+    r"\b(?:caus\w*|induc\w*|increas\w*|decreas\w*|improv\w*|enhanc\w*|reduc\w*|inhibit\w*|activat\w*|prevent\w*|driv\w*|led\s+to|leads\s+to|result\w*\s+in|produc\w*|yield\w*)\b|"
+    r"(?:导致|引起|提高|降低|抑制|激活|促进|产生)",
+    re.IGNORECASE,
+)
+PASSIVE_REVERSE_OUTPERF_RE = re.compile(
+    r"\b(?:outperformed\s+by|inferior\s+to|worse\s+than|lower\s+than\s+that\s+of|surpassed\s+by)\b|(?:不如|低于|劣于)",
+    re.IGNORECASE,
+)
 
 
 def load_json(path):
@@ -303,6 +319,29 @@ def audit_graph(graph):
                     }
                 )
 
+    # 4b. Causal-from-association overclaim & reversed-comparison direction guard
+    causal_overclaim_alerts = []
+    direction_alerts = []
+    for edge in edges:
+        pred = edge.get("predicate_label") if edge.get("predicate") == "other" else edge.get("predicate")
+        quotes = " ".join(ev.get("quote", "") for ev in (edge.get("evidence") or []))
+        if pred in CAUSAL_PREDICATES and ASSOC_ONLY_RE.search(quotes) and not CAUSAL_WORDING_RE.search(quotes):
+            causal_overclaim_alerts.append(
+                {
+                    "edge_id": edge["edge_id"],
+                    "triple": f"{edge['subject']} --{pred}--> {edge['object']}",
+                    "note": "Causal predicate backed only by association/correlation wording in quote; verify or downgrade to associated_with/tentative.",
+                }
+            )
+        if pred == "outperforms" and PASSIVE_REVERSE_OUTPERF_RE.search(quotes):
+            direction_alerts.append(
+                {
+                    "edge_id": edge["edge_id"],
+                    "triple": f"{edge['subject']} --outperforms--> {edge['object']}",
+                    "note": "Quote contains passive/inferiority wording ('outperformed by'/'worse than'); verify subject is the better-performing entity.",
+                }
+            )
+
     # 5. Isolated nodes & coverage
     connected = {e["subject"] for e in edges} | {e["object"] for e in edges}
     isolated_nodes = [
@@ -356,6 +395,8 @@ def audit_graph(graph):
             "attribute_discrepancies": len(attribute_discrepancies),
             "ungrounded_nodes": len(ungrounded_nodes),
             "attribution_alerts": len(attribution_alerts),
+            "causal_overclaim_alerts": len(causal_overclaim_alerts),
+            "direction_alerts": len(direction_alerts),
             "isolated_nodes": len(isolated_nodes),
         },
         "quality_metrics": quality_metrics,
@@ -371,6 +412,8 @@ def audit_graph(graph):
         "attribute_discrepancies": attribute_discrepancies,
         "ungrounded_nodes": ungrounded_nodes,
         "attribution_alerts": attribution_alerts,
+        "causal_overclaim_alerts": causal_overclaim_alerts,
+        "direction_alerts": direction_alerts,
         "isolated_nodes": isolated_nodes,
     }
 
@@ -419,6 +462,16 @@ def render_audit_markdown(audit):
         lines.extend(["## Lexical Grounding Alerts", ""])
         for item in audit["ungrounded_nodes"]:
             lines.append(f"- `{item['node_id']}` **{item['canonical_name']}** ({item['type']}): {item['note']}")
+        lines.append("")
+    if audit.get("causal_overclaim_alerts"):
+        lines.extend(["## Causal-from-Association Overclaim Alerts", ""])
+        for item in audit["causal_overclaim_alerts"]:
+            lines.append(f"- `{item['edge_id']}` ({item['triple']}): {item['note']}")
+        lines.append("")
+    if audit.get("direction_alerts"):
+        lines.extend(["## Reversed-Direction Review Alerts", ""])
+        for item in audit["direction_alerts"]:
+            lines.append(f"- `{item['edge_id']}` ({item['triple']}): {item['note']}")
         lines.append("")
     if audit["isolated_nodes"]:
         lines.extend(["## Isolated Nodes (No Incident Edges)", ""])
