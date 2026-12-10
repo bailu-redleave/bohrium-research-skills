@@ -1,0 +1,30 @@
+{
+  "case_id": "DEMO-QA-01",
+  "paper_id": "PAPER-CAT-2024",
+  "material_version": "v3",
+  "questions": [
+    {"question_id": "Q1", "question": "在可见光条件下，ZnO/g-C3N4 异质结的降解效率相比纯 ZnO 提升了多少？实验条件是什么？"},
+    {"question_id": "Q2", "question": "循环 5 次后催化剂活性保留率是多少？作者认为性能衰减的主要原因是什么？"},
+    {"question_id": "Q3", "question": "论文是否报告了催化剂在 pH=3 强酸环境下的长期金属浸出浓度？"}
+  ],
+  "paragraphs": [
+    {"paragraph_id": "P01", "section": "Methods", "text": "Photocatalytic degradation of rhodamine B (10 mg/L, 100 mL) was conducted using 50 mg catalyst under a 300 W Xe lamp with a 420 nm cutoff filter at 25 C and initial pH 7.0."},
+    {"paragraph_id": "P02", "section": "Results", "text": "After 90 min of visible-light irradiation, the ZnO/g-C3N4 heterojunction achieved 94.6% degradation efficiency, compared with 51.2% for pristine ZnO under identical conditions."},
+    {"paragraph_id": "P03", "section": "Results", "text": "Over five consecutive recycling runs, the degradation efficiency of ZnO/g-C3N4 retained 88.3% of its initial activity."},
+    {"paragraph_id": "P04", "section": "Discussion", "text": "The minor activity decline after five cycles is attributed by the authors to partial catalyst mass loss during centrifugation recovery rather than structural collapse. Acidic leaching tests below pH 5 were not performed in this study."}
+  ],
+  "output_contract": {
+    "required": ["case_id", "paper_id", "material_version", "status", "answers", "coverage", "sources", "uncertainties", "artifacts"],
+    "properties": {
+      "case_id": {"type": "string"},
+      "paper_id": {"type": "string"},
+      "material_version": {"type": "string"},
+      "status": {"type": "string", "enum": ["answered", "partial", "insufficient_evidence", "input_error"]},
+      "answers": {"type": "array"},
+      "coverage": {"type": "object"},
+      "sources": {"type": "array"},
+      "uncertainties": {"type": "array"},
+      "artifacts": {"type": "array"}
+    }
+  }
+}
