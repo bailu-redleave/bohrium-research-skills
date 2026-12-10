@@ -1,0 +1,20 @@
+{
+  "case_id": "DEMO_LATEST_TRACKER_SYNTHETIC_01",
+  "title": "Synthetic Solid-State Electrolyte Watermark Tracking Case (Illustrative Example)",
+  "task": "Compare prior_snapshot_t0.csv against current_import_t1_crossref.json and retraction_notice.md over UTC window [2025-02-01T00:00:00Z, 2025-02-28T23:59:59Z]. Separate true new discoveries, delayed-indexing catch-up, preprint-to-published version updates, and retractions while suppressing already-seen and duplicate records.",
+  "output_contract": {
+    "required_fields": [
+      "case_id",
+      "status",
+      "executive_summary",
+      "sources",
+      "uncertainties",
+      "artifacts"
+    ],
+    "status_enum": [
+      "answered",
+      "partial",
+      "unanswerable"
+    ]
+  }
+}

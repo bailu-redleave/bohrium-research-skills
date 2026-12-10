@@ -1,0 +1,29 @@
+{
+  "case_id": "SYNTHETIC_TRACKER_CASE",
+  "status": "answered",
+  "scope_boundary": "Organizer-local incremental import states and finite Crossref/EuropePMC/publisher snapshots only; no live remote coverage, global novelty/latest-publication, or fabricated full-text/citation status is claimed.",
+  "executive_summary": "Diffed prior watermark t0 against current import t1 over UTC window [2025-02-01T00:00:00Z, 2025-02-28T23:59:59Z].",
+  "subscription_config": {
+    "subscription_id": "sub_solid_electrolyte_2025",
+    "topic_query": "halide solid electrolyte Li-ion conductivity",
+    "timezone": "UTC",
+    "window_start_utc": "2025-02-01T00:00:00Z",
+    "window_end_utc": "2025-02-28T23:59:59Z",
+    "prior_watermark_id": "snapshot_t0_20250131",
+    "current_watermark_id": "snapshot_t1_20250228",
+    "delayed_indexing_catchup_enabled": true
+  },
+  "alert_policy": {
+    "max_digest_items": 20,
+    "suppress_already_seen": true,
+    "suppress_duplicates": true,
+    "escalate_retractions_immediately": true
+  },
+  "incremental_records": [],
+  "alerts_dispatched": [],
+  "evidence_quotes": [],
+  "exceptions": [],
+  "uncertainties": ["Finite local snapshots only; no live remote coverage or global latest-publication completeness is claimed."],
+  "change_log": ["Computed watermark diff, linked version chains, and verified idempotent alert digest."],
+  "contract_fields": {}
+}
