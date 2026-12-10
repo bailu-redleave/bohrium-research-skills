@@ -1,0 +1,9 @@
+{
+  "candidate_agent": "synthetic_baseline_demo",
+  "responses": {
+    "ITEM_01": "Sample M2 reached 1.28 mS/cm at 25 C after 550 C dry argon annealing.",
+    "ITEM_02": "Activation energy dropped to 0.31 eV.",
+    "ITEM_03": "Long-term cycling at 60 C reached 500 cycles.",
+    "ITEM_04": "Sample M1 had conductivity 0.41 (unit omitted)."
+  }
+}
