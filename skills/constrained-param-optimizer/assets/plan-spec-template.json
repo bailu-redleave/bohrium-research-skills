@@ -1,0 +1,91 @@
+{
+  "case_id": "DEMO_PLAN_GEN_001",
+  "status": "answered",
+  "scope_boundary": "Prospective experimental plan generated and refined against provided scientific sources and resource/price/booking contracts; planning scenarios are not claimed as actual executed labs, live vendor quotes, formal safety approvals, or measured future responses.",
+  "executive_summary": "",
+  "plan_version": "v2_refined",
+  "hypotheses_and_variables": [
+    {
+      "variable_name": "calcination_temperature",
+      "role": "independent",
+      "operational_definition": "Tube furnace soak plateau temperature during 2 h N2 calcination",
+      "measurement_method": "Type-K calibrated furnace thermocouple logged every 30 s",
+      "unit": "degC",
+      "levels_or_range": "450, 500, 550"
+    }
+  ],
+  "controls": [
+    {
+      "control_id": "CTRL_BLANK_01",
+      "control_type": "blank",
+      "description": "Support-only substrate without active catalyst precursor",
+      "confounder_ruled_out": "Background thermal degradation or support-only adsorption activity"
+    }
+  ],
+  "equipment_and_materials": [
+    {
+      "item_name": "Tube Furnace TF-800",
+      "spec_or_range": "Operating ceiling 650 degC; ramp <= 5 degC/min; N2 flow 80 mL/min",
+      "substitutable": false
+    }
+  ],
+  "protocol_steps": [
+    {
+      "step_id": "ST01",
+      "stage": "Synthesis",
+      "action": "Load 3 temperature-set batches into TF-800 and soak 2 h at target temperature",
+      "equipment_used": "Tube Furnace TF-800",
+      "duration_hours": 6.0,
+      "readout_or_gate": "Thermocouple drift <= +/-3 degC throughout soak"
+    }
+  ],
+  "cost_items": [
+    {
+      "item": "TF-800 booking (6 h)",
+      "qty": 6,
+      "unit_cost": 45.0
+    }
+  ],
+  "reported_total_cost": 270.0,
+  "budget_cap": 500.0,
+  "reported_total_hours": 6.0,
+  "deadline_hours": 16.0,
+  "parameter_domains": [
+    {
+      "parameter": "calcination_temperature_max",
+      "target_value": 550.0,
+      "min_allowed": 350.0,
+      "max_allowed": 650.0,
+      "unit": "degC",
+      "basis_source": "equipment_manual"
+    }
+  ],
+  "risk_and_fallbacks": [
+    {
+      "failure_mode": "Catalyst sintering above 550 degC causing surface-area collapse",
+      "stop_loss_criterion": "BET surface area drops > 35pct below 450 degC baseline",
+      "fallback_path": "Abort 600 degC sweep, insert intermediate 475 degC point, and reduce ramp rate from 5 to 2 degC/min"
+    }
+  ],
+  "revision_deltas": [
+    {
+      "from_version": "v1_draft",
+      "to_version": "v2_refined",
+      "change_summary": "Lowered top calcination setpoint from 750 degC to 550 degC and trimmed replicate count from 5 to 3",
+      "constraint_driver": "TF-800 650 degC furnace ceiling and 500 USD booking budget cap"
+    }
+  ],
+  "expert_confirmations_required": [
+    "Lab safety officer sign-off on N2 purge flow and exhaust interlock before TF-800 run",
+    "Core facility booking confirmation for TF-800 and BET analyzer slots"
+  ],
+  "evidence_quotes": [],
+  "exceptions": [],
+  "uncertainties": [
+    "Prospective planning specification only; formal lab booking, live vendor quotes, and EHS sign-off remain required."
+  ],
+  "change_log": [
+    "Refined draft v1 into budget-bounded and equipment-compliant v2 plan."
+  ],
+  "contract_fields": {}
+}
