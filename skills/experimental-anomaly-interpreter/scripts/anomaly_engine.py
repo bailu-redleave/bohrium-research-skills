@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Experimental Result Interpretation, Multi-Sheet XLSX/CSV/MATLAB Profiler & Anomaly Audit Engine (v1.0.0).
+"""Experimental Result Interpretation, Multi-Sheet XLSX/CSV/MATLAB Profiler & Anomaly Audit Engine (v1.1.0).
 
 Zero-dependency Python 3.9+ stdlib core (`zipfile`, `xml.etree.ElementTree`, `csv`, `statistics`,
 plus optional silent PyMuPDF fallback for PDFs) for:
@@ -67,7 +67,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "1.1.0"
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
 TEXT_EXTS = {".md", ".txt", ".json", ".jsonl", ".csv", ".tsv", ".m", ".py", ".r", ".yaml", ".yml", ".xml", ".log"}
@@ -321,7 +321,7 @@ def cmd_init(args: argparse.Namespace) -> int:
                 inventory.append({"source_rel": rel, "ext": ext, "bytes": size, "sha256": sha, "readable": True, "issue": ""})
                 if len(csv_profiles) < 35:
                     csv_profiles.append({"source_rel": rel, "row_count": len(drows), "headers": headers[:20], "numeric_stats": _profile_numeric_columns(headers, drows)})
-                if len(text_blobs) < 25:
+                if len(text_blobs) < 12:
                     text_blobs.append((rel, txt))
         elif ext in TEXT_EXTS:
             raw = p.read_bytes()
@@ -332,8 +332,8 @@ def cmd_init(args: argparse.Namespace) -> int:
             else:
                 txt = raw.decode("utf-8-sig", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
                 inventory.append({"source_rel": rel, "ext": ext, "bytes": size, "sha256": sha, "readable": True, "issue": ""})
-                if len(text_blobs) < 35:
-                    text_blobs.append((rel, txt))
+                # Prioritize non-CSV scripts/papers/notes (.m, .py, .md, .txt, .json) ahead of trace CSVs
+                text_blobs.insert(0, (rel, txt))
         else:
             rec = {"source_rel": rel, "ext": ext, "bytes": size, "sha256": sha, "readable": False, "issue": f"unsupported_ext:{ext}"}
             inventory.append(rec)
@@ -500,30 +500,69 @@ if __name__ == "__main__":
     write_text_lf(output_dir / "verify_anomaly_audit.py", script)
 
 
-def _load_source_texts(input_dir: pathlib.Path, inventory: list[dict[str, Any]]) -> dict[str, str]:
+def _read_xlsx_full_text(path: pathlib.Path) -> str:
+    try:
+        with zipfile.ZipFile(path, "r") as zf:
+            names = set(zf.namelist())
+            shared: list[str] = []
+            if "xl/sharedStrings.xml" in names:
+                root_ss = ET.fromstring(zf.read("xl/sharedStrings.xml"))
+                for si in root_ss.iter():
+                    if si.tag.endswith("}si") or si.tag == "si":
+                        shared.append("".join(t.text or "" for t in si.iter() if t.tag.endswith("}t") or t.tag == "t"))
+            lines: list[str] = []
+            for zn in sorted(names):
+                if zn.startswith("xl/worksheets/sheet") and zn.endswith(".xml"):
+                    sroot = ET.fromstring(zf.read(zn))
+                    for row_el in sroot.iter():
+                        if not (row_el.tag.endswith("}row") or row_el.tag == "row"):
+                            continue
+                        vals = []
+                        for c_el in row_el:
+                            if not (c_el.tag.endswith("}c") or c_el.tag == "c"):
+                                continue
+                            ctype = c_el.attrib.get("t", "")
+                            if ctype == "inlineStr":
+                                vals.append("".join(t.text or "" for t in c_el.iter() if t.tag.endswith("}t") or t.tag == "t"))
+                            else:
+                                v_el = next((ch for ch in c_el if ch.tag.endswith("}v") or ch.tag == "v"), None)
+                                if v_el is not None and v_el.text is not None:
+                                    if ctype == "s":
+                                        try:
+                                            vals.append(shared[int(v_el.text)])
+                                        except Exception:
+                                            vals.append(v_el.text)
+                                    else:
+                                        vals.append(v_el.text)
+                        if vals:
+                            lines.append(" ".join(v.strip() for v in vals if v.strip()))
+            return "\n".join(lines)
+    except Exception:
+        return ""
+
+
+def _load_source_texts(input_dir: pathlib.Path, inventory: list[dict[str, Any]], wanted_rels: set[str] | None = None) -> dict[str, str]:
     texts: dict[str, str] = {}
     for it in inventory:
         if not it.get("readable"):
             continue
-        p = input_dir / it["source_rel"]
+        rel = it["source_rel"]
+        if wanted_rels is not None and rel not in wanted_rels:
+            continue
+        p = input_dir / rel
         if not p.is_file():
             continue
         ext = p.suffix.lower()
         if ext == ".pdf":
             txt, err = _read_pdf_text(p)
             if not err:
-                texts[it["source_rel"]] = txt
+                texts[rel] = txt
         elif ext == ".xlsx":
-            sheets, err = _parse_xlsx_stdlib(p)
-            if not err:
-                lines = []
-                for sh in sheets:
-                    lines.append(sh["sheet_name"] + " " + " ".join(sh["headers"]))
-                    for sr in sh["sample_rows"]:
-                        lines.append(" ".join(sr))
-                texts[it["source_rel"]] = "\n".join(lines)
+            ftxt = _read_xlsx_full_text(p)
+            if ftxt:
+                texts[rel] = ftxt
         else:
-            texts[it["source_rel"]] = p.read_bytes().decode("utf-8-sig", errors="replace")
+            texts[rel] = p.read_bytes().decode("utf-8-sig", errors="replace")
     return texts
 
 
@@ -598,10 +637,11 @@ def cmd_build(args: argparse.Namespace) -> int:
             exec_issues += 1
             warnings.append(f"[followup:{fe.get('exp_id')}] missing target_cause_or_gap or proposed_change")
 
-    # 6. Quote grounding
+    # 6. Quote grounding (on-demand across 100pct of readable files — no 60-file truncation!)
     indexed_inv = list(m_index.get("inventory") or [])
-    source_texts = _load_source_texts(input_dir, indexed_inv[:60])
     ev_quotes = list(spec.get("evidence_quotes") or [])
+    wanted_rels = {str(ev.get("source_rel") or "").strip() for ev in ev_quotes if isinstance(ev, dict) and str(ev.get("source_rel") or "").strip()}
+    source_texts = _load_source_texts(input_dir, indexed_inv, wanted_rels=wanted_rels)
     ground_issues = 0
     grounded_count = 0
     for ev in ev_quotes:
