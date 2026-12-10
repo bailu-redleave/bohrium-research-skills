@@ -4,11 +4,11 @@ description: >-
   围绕论文数值方法的参数、代码、指标验算与差异归因场景，构建可独立复核的端到端数值验证闭环：捕获真实运行环境快照（Python/OS/CPU/科学计算库版本与随机种子），静态盘点论文材料、数据表与候选脚本的默认参数/CLI，真实隔离执行包内候选数值方法并做重复运行确定性检验，区分参数来源（paper_specified / code_inferred / user_chosen），基于事前容差（abs_tol / rel_tol）自动复算绝对与相对偏差，对超差项做结构化归因并严格拦截“把合成试验冒充原作者代码/物理实验/全量PMLB复现”的越界声明，输出分级复现结论、完整验算表与 result.json。不适用于论文语言润色或无代码/无数值指标的纯概念问答。
 license: MIT
 metadata:
-  version: "3.0.0"
+  version: "4.0.0"
   compatibility: "Python 3.9+ stdlib core; runs candidate numerical scripts with installed scientific Python stack"
 ---
 
-# 论文数值方法运行、容差验算与差异归因引擎（Numerical Method Verifier v3.0）
+# 论文数值方法运行、容差验算与差异归因引擎（Numerical Method Verifier v4.0）
 
 > **运行预算护栏**：单案例上限 **64 请求 / 900 秒 / 16,384 tokens**。坚持 **3 条核心命令（`init` → `run` 实跑候选脚本 → `build` 审计交付）**，控制在 **8–14 步**内完成交付；stdout 仅输出精简摘要。
 
@@ -52,7 +52,7 @@ python3 "$SKILL_ROOT/scripts/repro_engine.py" run \
 
 ## 第三步：参数对齐、容差验算、差异归因与交付（1 条命令）
 
-基于 `/app/work/repro-spec.starter.json`（格式见 [assets/repro-spec-template.json](./assets/repro-spec-template.json)）与 `/app/work/corpus-digest.md` 编写 `/app/work/repro-spec.json`（若 `case.json` 含额外契约字段可写入 `contract_fields`）及直答全部任务要求的 `/app/work/answer.md`，再运行：
+基于 `/app/work/repro-spec.starter.json`（格式见 [assets/repro-spec-template.json](./assets/repro-spec-template.json)）编写 `/app/work/repro-spec.json` 与详细说明 `/app/work/answer.md`，并运行：
 
 ```bash
 python3 "$SKILL_ROOT/scripts/repro_engine.py" build \
@@ -72,7 +72,7 @@ python3 "$SKILL_ROOT/scripts/repro_engine.py" build \
 5. **超差项必须给出可核验归因**：所有 `within_tolerance = false` 指标必须在 `discrepancy_attributions[]` 归入规范类别（`environment` / `data_or_synthetic_scope` / `parameter_mismatch` / `implementation_or_formula` / `stochastic_seed` / `paper_underspecification` / `missing_original_artifact`）并给出现场证据。
 6. **诚实分级复现结论**：`reproducibility_verdict` 仅限 `reproducible` / `partially_reproducible` / `not_reproducible` / `insufficient_evidence`；存在超差指标、合成试验边界或缺失原始数据时，**不得给无限定 `reproducible`**。
 
-- **完整交付物（`/app/output/`）**：`result.json`、`reproducibility-report.md`、`metric-comparison.csv`、`parameter-alignment.csv`、`discrepancy-attribution.csv`、`env-snapshot.json`、`run-receipts.json`、`reproduce_all.py`、`validation.json`。**最终回复中直接给出清晰的环境快照、两份候选方法实跑结果与重复性、参数来源对照、事前容差偏差表、差异归因、合成试验与缺失来源边界及 `/app/output/` 交付清单。**
+- **完整交付物（`/app/output/`）**：`result.json`、`reproducibility-report.md`、`metric-comparison.csv`、`parameter-alignment.csv`、`discrepancy-attribution.csv`、`env-snapshot.json`、`run-receipts.json`、`operations-log.json`、`reproduce_all.py`（一键回放与容差复算）、`validation.json`。**最终回复中直接给出实跑回执与重复性波动、参数来源对齐表、容差验算表、超差归因、合成试验边界与 `/app/output/` 文件清单。**
 
 ---
 

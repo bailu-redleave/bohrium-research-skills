@@ -99,7 +99,6 @@ class TestNumericalMethodVerifier(unittest.TestCase):
             ):
                 self.assertTrue((out / fname).is_file(), f"Missing output {fname}")
             self.assertTrue((work / "candidate-code-diff.md").is_file())
-            self.assertTrue((work / "corpus-digest.md").is_file())
 
     def test_nonzero_script_exit_captured_honestly(self) -> None:
         with tempfile.TemporaryDirectory() as td:
