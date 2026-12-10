@@ -1,0 +1,10 @@
+{
+  "detected_task_mode": "targeted_paragraph_edit",
+  "authorized_paragraph_ids": [
+    "P01"
+  ],
+  "forbidden_paragraph_ids": [
+    "P03"
+  ],
+  "reset_prior_turn_rules": true
+}
