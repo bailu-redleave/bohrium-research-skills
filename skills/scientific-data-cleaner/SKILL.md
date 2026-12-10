@@ -4,11 +4,11 @@ description: >-
   面向含存储/编码故障、数据字典、分指标单位与质控规则及清洗工单的已发表科研汇总转录表，执行只读字节与字段级故障体检、外置声明式规则清洗（编码/全角/乱码修复、真值 0 与缺失/哨兵码/未检出/低于检出限严格分离、可逆单位换算、真实主键精确与近似去重、物理/质控越界仅打标不静默删改）、零漂移结果表反算质量报告与单元格级审计日志，交付可独立复核的 cleaned/*.csv、cleaning-rules.json、cleaning-audit-log.csv、reproduce_clean.py 与 result.json。绝不覆盖 /input/，严禁对缺失/无效源值均值填补或推断总体统计量。
 license: MIT
 metadata:
-  version: "3.0.0"
+  version: "1.0.0"
   compatibility: "Python 3.9+ stdlib only (zero external runtime dependencies)"
 ---
 
-# 科研数据清洗、外置规则执行与零漂移质控引擎（Scientific Data Cleaner v3.0）
+# 科研数据清洗、外置规则执行与零漂移质控引擎（Scientific Data Cleaner v1.0）
 
 > **运行预算护栏**：单案例上限 **64 请求 / 900 秒 / 16,384 tokens**。坚持 **2 条核心命令（`init` → 精读字典/规则/工单并编写外置规则 → `build`）**，控制在 **6–12 步**内交付；stdout 仅输出精简摘要。
 
@@ -64,4 +64,4 @@ python3 "$SKILL_ROOT/scripts/clean_engine.py" build \
 
 默认非阻断收敛（`rc=0`，问题写入 `warnings` 与 `validation.json`；严格模式加 `--strict`）。自动执行声明式规则生成清洗表、反算列级统计、验证 9 重护栏、输出独立复核 CLI `reproduce_clean.py` 并清除 `.checkpoint_sha`。
 
-- **完整交付物（`/app/output/`）**：`result.json`、`cleaned/*_cleaned.csv`、`data-quality-report.md`、`quality-summary.json`、`cleaning-rules.json`、`cleaning-audit-log.csv`、`unit-mapping-table.csv`、`operations-log.json`、`reproduce_clean.py`、`validation.json`。**最终回复中直接给出清洗前后行数与去重核对表、编码/单位/哨兵码/未检出/越界异常处置摘要、字段级质量统计表、无填补/非原始实验边界声明及 `/app/output/` 文件清单。**
+- **完整交付物（`/app/output/`）**：`result.json`、`cleaned/*_cleaned.csv`、`data-quality-report.md`、`quality-summary.json`、`cleaning-rules.json`、`cleaning-audit-log.csv`、`reproduce_clean.py`、`validation.json`。**最终回复中直接给出清洗前后行数与去重核对表、编码/单位/哨兵码/未检出/越界异常处置摘要、字段级质量统计表、无填补/非原始实验边界声明及 `/app/output/` 文件清单。**
