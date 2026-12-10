@@ -1,0 +1,14 @@
+{
+  "case_id": "CASE_ID",
+  "status": "answered",
+  "translation_direction": "en->zh",
+  "scope_boundary": "Faithful academic translation strictly bounded by /input/ source texts.",
+  "executive_summary": "",
+  "terminology_glossary": [],
+  "aligned_units": [],
+  "translator_notes": [],
+  "exceptions": [],
+  "uncertainties": [],
+  "change_log": [],
+  "contract_fields": {}
+}

@@ -1,0 +1,8 @@
+{
+  "case_id": "DEMO_ACADEMIC_TRANSLATION_SYNTHETIC_01",
+  "direction": "en->zh",
+  "output_contract": {
+    "required_fields": ["case_id", "status", "executive_summary", "terminology_glossary", "aligned_units", "sources", "uncertainties"],
+    "status": "answered|partial|abstained"
+  }
+}
