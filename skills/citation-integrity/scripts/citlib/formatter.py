@@ -190,6 +190,11 @@ def check_missing_fields(rec: Dict[str, object], style: str) -> List[str]:
 
 # ---------- Same-author same-year disambiguation (2020a, 2020b) ----------
 
+def _apa_title_sort_key(title_norm: str) -> str:
+    """APA 7 title sort key: ignore leading English articles 'a ', 'an ', 'the '."""
+    return re.sub(r"^(?:a|an|the)\s+", "", (title_norm or "").strip(), flags=re.IGNORECASE)
+
+
 def compute_year_suffixes(records: Sequence[Dict[str, object]]) -> Dict[str, str]:
     """Assign 'a', 'b', ... suffixes when multiple works share the same first author and year."""
     groups: Dict[Tuple[str, str], List[Dict[str, object]]] = {}
@@ -202,7 +207,7 @@ def compute_year_suffixes(records: Sequence[Dict[str, object]]) -> Dict[str, str
     for group in groups.values():
         if len(group) <= 1:
             continue
-        ordered = sorted(group, key=lambda r: (str(r.get("title_normalized") or ""), str(r.get("key") or "")))
+        ordered = sorted(group, key=lambda r: (_apa_title_sort_key(str(r.get("title_normalized") or "")), str(r.get("key") or "")))
         for idx, rec in enumerate(ordered):
             suffixes[str(rec["source_id"])] = chr(ord("a") + (idx % 26))
     return suffixes
