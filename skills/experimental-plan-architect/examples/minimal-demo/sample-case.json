@@ -1,0 +1,27 @@
+{
+  "case_id": "DEMO_PLAN_ARCH_001",
+  "title": "Refining a Photocatalyst Calcination & Activity Assay Plan Under Furnace and Budget Constraints",
+  "constraints": {
+    "budget_cap_usd": 1200.0,
+    "deadline_hours": 18.0,
+    "furnace_max_temp_degC": 650.0
+  },
+  "output_contract": {
+    "required_keys": [
+      "case_id",
+      "status",
+      "executive_summary",
+      "plan_version",
+      "hypotheses_and_variables",
+      "controls",
+      "protocol_steps",
+      "computed_total_cost",
+      "computed_total_hours",
+      "parameter_domains",
+      "risk_and_fallbacks",
+      "revision_deltas",
+      "artifacts"
+    ],
+    "status_enum": ["answered", "partial", "insufficient_evidence"]
+  }
+}

@@ -1,0 +1,6 @@
+resource_id,item_name,unit,unit_cost_usd,max_operating_limit,booking_cap_hours,substitutable
+EQ_TF800,Tube Furnace TF-800,hour,45.0,650 degC max soak; 5 degC/min max ramp,8,false
+EQ_UVVIS,UV-Vis Spectrophotometer UV-2600,hour,35.0,200-900 nm; 1 cm quartz cuvette,6,true
+EQ_BET,Nitrogen Physisorption BET Analyzer,sample,60.0,77 K degas 200 degC; 12 samples max/week,12,false
+MAT_PRECURSOR,TiO2-Cu Precursor Reagent Kit,batch,120.0,50 g per batch; store at 4 degC,10,false
+MAT_DYE,Methylene Blue Analytical Standard,kit,55.0,10 mg/L working solution,4,true
