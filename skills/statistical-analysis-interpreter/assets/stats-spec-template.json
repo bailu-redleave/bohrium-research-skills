@@ -1,0 +1,17 @@
+{
+  "case_id": "CASE_ID",
+  "study_design": "observational_dataset",
+  "dataset_provenance_notes": "All statistics computed directly from `/input/` tables/SQLite databases.",
+  "cleaning_rules": [
+    {
+      "rule_id": "CR01",
+      "target": "missing_and_duplicates",
+      "policy": "Report exact row counts, missingness, duplicates, and IQR outliers without silent dropping.",
+      "rationale": "Ensures full auditability and reproducibility."
+    }
+  ],
+  "analyses": [],
+  "interpretations": [],
+  "exceptions": [],
+  "contract_fields": {}
+}
