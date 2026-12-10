@@ -1,0 +1,8 @@
+{
+  "case_id": "DEMO_MINDMAP_SYNTHETIC_01",
+  "task": "Organize supplied review notes into an evidence-grounded research mind map.",
+  "output_contract": {
+    "required_fields": ["case_id", "status", "executive_summary", "nodes", "edges", "sources", "uncertainties"],
+    "status": "answered|partial|abstained"
+  }
+}
