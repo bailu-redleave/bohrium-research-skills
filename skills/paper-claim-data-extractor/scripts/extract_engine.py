@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scientific Paper Claim & Data Structured Extraction Engine (v1.0.0).
+"""Scientific Paper Claim & Data Structured Extraction Engine (v1.0.1).
 
 Zero-dependency Python 3.9+ stdlib core (optional silent PyMuPDF/python-docx) built for
 concrete schema-driven extraction from `/input/target-fields.json` and real research papers:
@@ -64,7 +64,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "1.0.1"
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md", "target-fields.json"}
 

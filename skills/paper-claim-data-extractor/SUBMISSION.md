@@ -1,4 +1,4 @@
-# 参赛提交说明 — 文献结论与数据提取（Paper Claim & Data Extractor v1.0）
+# 参赛提交说明 — 文献结论与数据提取（Paper Claim & Data Extractor v1.0.1）
 
 ## 1. 好任务
 
