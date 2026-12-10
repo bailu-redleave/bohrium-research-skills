@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end verification tests for academic-bilingual-translator (v1.0.0)."""
+"""End-to-end verification tests for academic-bilingual-translator (v1.0.1)."""
 from __future__ import annotations
 
 import sys

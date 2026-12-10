@@ -3,7 +3,7 @@ name: academic-bilingual-translator
 description: High-fidelity academic translation and bilingual manuscript writing engine enforcing locked discipline terminology across body/captions/footnotes, verbatim significant-digit and comparison-operator fidelity, chemical/biological sci-token and compound-unit denominator preservation, canonical cross-reference ID and citation integrity, cross-lingual epistemic hedge preservation, and 1-to-1 unit-aligned editable deliverables. Use when translating scientific manuscripts (EN<->ZH or multilingual) or authoring parallel bilingual drafts.
 ---
 
-# Academic Translation & Bilingual Writing Fidelity Engine (`v1.0.0`)
+# Academic Translation & Bilingual Writing Fidelity Engine (`v1.0.1`)
 
 Produce directly editable translated manuscripts and side-by-side bilingual alignments — locking discipline terminology across every section and caption while deterministically guarding significant digits, comparison operators, `sci_tokens` (`CO2`/`PM2.5`/`IL-6`), compound units (`mg/kg`), citations, cross-reference IDs, and epistemic hedging strength.
 
