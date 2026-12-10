@@ -1,0 +1,9 @@
+{
+  "case_id": "DEMO_RESEARCH_PROPOSAL_SYNTHETIC_01",
+  "horizon_months": 18,
+  "budget_cap_cny": 120000,
+  "output_contract": {
+    "required_fields": ["case_id", "status", "executive_summary", "seven_elements", "alignment_matrix", "sources", "uncertainties"],
+    "status": "answered|partial|abstained"
+  }
+}

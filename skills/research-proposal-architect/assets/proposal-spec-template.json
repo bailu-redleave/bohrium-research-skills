@@ -1,0 +1,53 @@
+{
+  "case_id": "CASE_ID",
+  "status": "answered",
+  "scope_boundary": "Prospective study plan grounded strictly in local /input/ materials.",
+  "executive_summary": "",
+  "constraints": {
+    "horizon_months": 18,
+    "budget_cap": 120000.0,
+    "currency": "CNY",
+    "reported_total_cost": 110000.0,
+    "team_and_data_bounds": "2 graduate researchers; local GPU server."
+  },
+  "seven_elements": {
+    "background_and_gap": {
+      "known": "Baseline models achieve high accuracy on clean benchmarks.",
+      "unknown": "Calibration drift under low-sample cross-center shift remains unquantified.",
+      "to_be_verified": "Whether domain-invariant regularization reduces ECE below 0.05 across unseen clinics.",
+      "prose_markdown": ""
+    },
+    "problem_definition": [
+      {"rq_id": "RQ1", "question": "Does domain-invariant regularization reduce calibration error under cross-center shift?", "falsifiable_criterion": "ECE < 0.05 on held-out external cohort without losing >1.5pct AUROC."}
+    ],
+    "research_objectives": [
+      {"obj_id": "OBJ1", "rq_id": "RQ1", "objective": "Benchmark calibration shift and validate regularization module.", "metric_and_threshold": "ECE < 0.05, AUROC >= 0.88", "sample_or_control": "3-center retrospective cohort vs ERM baseline", "timepoint_month": 12}
+    ],
+    "technical_route": [
+      {"step_id": "STEP1", "inputs": "Harmonized cohort features", "method": "Train ERM and regularized models with 5-fold cross-center split", "outputs": "Calibration curves and ECE metrics", "dependencies": [], "critical_path": true}
+    ],
+    "stage_plan": [
+      {"milestone_id": "M1", "stage_label": "Months 1-12", "start_month": 1, "end_month": 12, "deliverable": "Benchmark codebase and calibration report", "route_step_ids": ["STEP1"]}
+    ],
+    "risk_and_fallbacks": [
+      {"risk_id": "R1", "category": "data_acquisition", "risk_description": "External center DUA delay.", "trigger_signal": "DUA unsigned by Month 4", "impact_scope": "External validation split", "fallback_plan": "Execute temporal leave-one-year-out split on Centers A and B plus public synthetic stress benchmark.", "decision_point": "Month 4"}
+    ],
+    "expected_outcomes": [
+      {"outcome_id": "OUT1", "outcome_type": "peer_reviewed_manuscript_and_code", "description": "Reproducible benchmark repository and draft manuscript.", "verification_method": "Unit-tested pipeline reproducing ECE/AUROC tables."}
+    ]
+  },
+  "cost_items": [
+    {"item": "Compute storage & archiving", "qty": 1, "unit_cost": 50000.0, "amount": 50000.0},
+    {"item": "Data curation & annotation QA", "qty": 1, "unit_cost": 60000.0, "amount": 60000.0}
+  ],
+  "alignment_matrix": [
+    {"rq_id": "RQ1", "obj_id": "OBJ1", "route_step_ids": ["STEP1"], "milestone_ids": ["M1"], "outcome_id": "OUT1", "risk_ids": ["R1"]}
+  ],
+  "evidence_traceability": [],
+  "author_confirmations_required": [],
+  "proposal_draft_markdown": "",
+  "exceptions": [],
+  "uncertainties": ["Prospective study plan; IRB/DUA timelines require institutional confirmation."],
+  "change_log": ["Populated template."],
+  "contract_fields": {}
+}
