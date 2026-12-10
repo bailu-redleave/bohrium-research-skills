@@ -1,0 +1,91 @@
+{
+  "case_id": "DEMO-ARCHIVE-01",
+  "status": "answered",
+  "scope_boundary": "Non-destructive ingestion and archiving of the finite 5-file synthetic batch under /input/ into /app/output/archive/; no external PDFs or Zotero records invented.",
+  "executive_summary": "Audited and governed all 5 input files under PRJ-2025-CAT: archived 2 canonical files (admin_version_note.md and catalyst_protocol_v2.md), preserved 1 superseded version (catalyst_protocol_v1.md), deduplicated 1 byte-identical renamed copy (backup_copy_protocol.md -> catalyst_protocol_v2.md), and quarantined 1 empty 0-byte transfer (empty_instrument_dump.txt).",
+  "directory_convention": "<project_id>/<year>/<data_type>/<canonical_filename>",
+  "archive_plan": [
+    {
+      "source_rel": "admin_version_note.md",
+      "action": "archive_canonical",
+      "target_archive_rel": "PRJ-2025-CAT/2025/docs/admin_version_note.md",
+      "duplicate_of": "",
+      "version_tag": "v1",
+      "supersedes": "",
+      "version_diff_summary": "",
+      "metadata": {"project_id": "PRJ-2025-CAT", "year": 2025, "data_type": "admin_note", "retention_tier": "long_term_5y", "access_scope": "project_team_readonly"},
+      "field_provenance": "admin_note",
+      "rationale": "Authoritative administrative version note archived as canonical governance metadata."
+    },
+    {
+      "source_rel": "catalyst_protocol_v2.md",
+      "action": "archive_canonical",
+      "target_archive_rel": "PRJ-2025-CAT/2025/protocols/catalyst_protocol_v2.md",
+      "duplicate_of": "",
+      "version_tag": "v2",
+      "supersedes": "catalyst_protocol_v1.md",
+      "version_diff_summary": "Revised calcination from 450 C / 2 h (v1) to 520 C / 4 h (v2) per admin_version_note.md.",
+      "metadata": {"project_id": "PRJ-2025-CAT", "year": 2025, "data_type": "protocol", "retention_tier": "long_term_5y", "access_scope": "project_team_readonly"},
+      "field_provenance": "content",
+      "rationale": "Canonical latest protocol version retained with verified SHA-256 checksum."
+    },
+    {
+      "source_rel": "catalyst_protocol_v1.md",
+      "action": "archive_superseded_version",
+      "target_archive_rel": "PRJ-2025-CAT/2025/protocols/archive_versions/catalyst_protocol_v1.md",
+      "duplicate_of": "",
+      "version_tag": "v1",
+      "supersedes": "",
+      "version_diff_summary": "",
+      "metadata": {"project_id": "PRJ-2025-CAT", "year": 2025, "data_type": "protocol_superseded", "retention_tier": "long_term_5y", "access_scope": "project_team_readonly"},
+      "field_provenance": "content",
+      "rationale": "Preserved prior v1 protocol separately under archive_versions/ to maintain complete version lineage without overwrite."
+    },
+    {
+      "source_rel": "backup_copy_protocol.md",
+      "action": "dedup_pointer_only",
+      "target_archive_rel": "",
+      "duplicate_of": "catalyst_protocol_v2.md",
+      "version_tag": "v2_copy",
+      "supersedes": "",
+      "version_diff_summary": "",
+      "metadata": {"project_id": "PRJ-2025-CAT", "year": 2025, "data_type": "duplicate_pointer", "retention_tier": "dedup_pointer", "access_scope": "project_team_readonly"},
+      "field_provenance": "admin_note",
+      "rationale": "Exact SHA-256 content-hash match with catalyst_protocol_v2.md; stored as pointer only to prevent duplicate archiving."
+    },
+    {
+      "source_rel": "empty_instrument_dump.txt",
+      "action": "quarantine",
+      "target_archive_rel": "quarantine/empty_instrument_dump.txt",
+      "duplicate_of": "",
+      "version_tag": "incomplete",
+      "supersedes": "",
+      "version_diff_summary": "",
+      "metadata": {"project_id": "PRJ-2025-CAT", "year": null, "data_type": "quarantined_empty", "retention_tier": "quarantine_review", "access_scope": "admin_only"},
+      "field_provenance": "missing_unverified",
+      "rationale": "0-byte incomplete transfer quarantined rather than silently skipped or fabricated."
+    }
+  ],
+  "version_lineages": [
+    {
+      "lineage_id": "VER-01",
+      "ordered_files": ["catalyst_protocol_v1.md", "catalyst_protocol_v2.md"],
+      "canonical_latest": "catalyst_protocol_v2.md",
+      "diff_summary": "Calcination updated from 450 C / 2 h in v1 to 520 C / 4 h in v2."
+    }
+  ],
+  "exceptions": [
+    {
+      "source_rel": "empty_instrument_dump.txt",
+      "issue": "empty_file",
+      "impact": "Quarantined under archive/quarantine/ pending re-transfer from instrument."
+    }
+  ],
+  "uncertainties": [
+    "empty_instrument_dump.txt is 0 bytes and lacks verifiable instrument metadata; original content cannot be recovered from this snapshot."
+  ],
+  "change_log": [
+    "Materialized governed archive tree under /app/output/archive/ with 100% SHA-256 parity and generated verify_archive.py and rollback_archive.py."
+  ],
+  "contract_fields": {}
+}
