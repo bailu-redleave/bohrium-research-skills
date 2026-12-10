@@ -1,0 +1,23 @@
+{
+  "case_id": "DEMO_GRANT_001",
+  "status": "answered",
+  "scope_boundary": "Source-bound grant proposal draft aligned strictly to /input/case.json and /input/organizer-workorder.json; this is not a real funding agency official policy, supplied papers belong to their external authors, and missing real-applicant evidence is explicitly flagged rather than fabricated.",
+  "executive_summary": "",
+  "seven_elements": {
+    "rationale": "",
+    "scientific_questions": [],
+    "research_objectives": [],
+    "research_content": [],
+    "innovation_points": [],
+    "technical_route": [],
+    "research_foundation_and_feasibility": ""
+  },
+  "alignment_matrix": [],
+  "foundation_and_claims": [],
+  "paragraph_traceability": [],
+  "applicant_confirmations_required": [],
+  "exceptions": [],
+  "uncertainties": [],
+  "change_log": [],
+  "contract_fields": {}
+}

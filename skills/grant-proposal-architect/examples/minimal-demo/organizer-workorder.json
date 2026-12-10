@@ -1,0 +1,21 @@
+{
+  "workorder_id": "WO_GRANT_DEMO_01",
+  "task_scope": "Evaluation writing task constraints only; not a real funding agency official policy.",
+  "required_elements": [
+    "rationale",
+    "scientific_questions",
+    "research_objectives",
+    "research_content",
+    "innovation_points",
+    "technical_route",
+    "research_foundation_and_feasibility"
+  ],
+  "consistency_rules": [
+    "Every objective must map 1-to-1 to research content, technical route steps, and concrete KPIs.",
+    "Distinguish external authors' published findings from proposed tasks and explicitly mark missing real-applicant evidence."
+  ],
+  "prohibited_patterns": [
+    "Unverifiable superlatives such as first-ever or world-leading",
+    "Attributing supplied external papers as the applicant's own published track record"
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "case_id": "DEMO_GRANT_PROPOSAL_001",
+  "title": "Drafting an Aligned 7-Element Grant Proposal on Solid-State Electrolyte Interface Stabilization",
+  "output_contract": {
+    "required_keys": [
+      "case_id",
+      "status",
+      "executive_summary",
+      "seven_elements",
+      "alignment_matrix",
+      "foundation_and_claims",
+      "paragraph_traceability",
+      "applicant_confirmations_required",
+      "artifacts"
+    ],
+    "status_enum": ["answered", "partial", "insufficient_evidence"]
+  }
+}
