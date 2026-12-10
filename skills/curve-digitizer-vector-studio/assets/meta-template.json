@@ -1,0 +1,22 @@
+{
+  "title": "Sample Curve",
+  "x_axis": {
+    "min": 0,
+    "max": 10,
+    "scale": "linear",
+    "label": "Time (h)"
+  },
+  "y_axis": {
+    "min": 0,
+    "max": 100,
+    "scale": "linear",
+    "label": "Yield (%)"
+  },
+  "series": [
+    {
+      "name": "Catalyst A",
+      "color": "#0072B2",
+      "type": "line"
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "case_id": "DEMO_S05",
+  "title": "Demo Kinetics",
+  "x_axis": {
+    "min": 0,
+    "max": 10,
+    "scale": "linear",
+    "label": "Time (h)"
+  },
+  "y_axis": {
+    "min": 1,
+    "max": 1000,
+    "scale": "log",
+    "label": "Concentration (uM)"
+  },
+  "series": [
+    {
+      "name": "Curve_A",
+      "color": "#0072B2",
+      "type": "line",
+      "sample_points": [
+        [
+          0,
+          10
+        ],
+        [
+          5,
+          100
+        ],
+        [
+          10,
+          1000
+        ]
+      ]
+    }
+  ]
+}
