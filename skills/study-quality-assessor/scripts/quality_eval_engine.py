@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evidence-Anchored Literature Study Quality Appraisal & Bias Grading Engine (v1.0.1).
+"""Evidence-Anchored Literature Study Quality Appraisal & Bias Grading Engine (v1.0.2).
 
 Zero-dependency Python 3.9+ stdlib core (+ optional silent PyMuPDF fallback for PDFs) for:
   1. `init`: Inventories 100pct of `/input/` scientific papers, Crossref/EuropePMC/publisher
@@ -64,7 +64,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.1"
+ENGINE_VERSION = "1.0.2"
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
 TEXT_EXTS = {
