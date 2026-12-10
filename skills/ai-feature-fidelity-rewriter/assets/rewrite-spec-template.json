@@ -1,0 +1,25 @@
+{
+  "case_id": "C01",
+  "expected_target_ids": [
+    "E01"
+  ],
+  "rewrites": [
+    {
+      "target_id": "E01",
+      "action": "keep_as_is",
+      "original_text": "原句",
+      "replacement_text": "原句",
+      "locked_terms": [],
+      "edit_rationale": "原句表述已清晰，保留原句。",
+      "fidelity_checklist": {
+        "facts_and_numbers_preserved": true,
+        "citations_and_attribution_preserved": true,
+        "epistemic_strength_preserved": true,
+        "research_status_not_upgraded": true,
+        "conditions_and_scope_preserved": true
+      }
+    }
+  ],
+  "uncertainties": [],
+  "contract_fields": {}
+}
