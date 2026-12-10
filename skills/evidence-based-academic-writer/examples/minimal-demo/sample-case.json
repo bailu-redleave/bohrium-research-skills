@@ -1,0 +1,8 @@
+{
+  "case_id": "DEMO_PAPER_FROM_MATERIALS_SYNTHETIC_01",
+  "task": "Draft an editable scientific manuscript strictly from local experiment_results.csv and references_local.md.",
+  "output_contract": {
+    "required_fields": ["case_id", "status", "executive_summary", "material_index", "figure_table_text_alignment", "sources", "uncertainties"],
+    "status": "answered|partial|abstained"
+  }
+}

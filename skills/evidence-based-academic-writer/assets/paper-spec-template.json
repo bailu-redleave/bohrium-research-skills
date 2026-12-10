@@ -1,0 +1,27 @@
+{
+  "case_id": "CASE_ID",
+  "status": "answered",
+  "scope_boundary": "Manuscript drafted strictly from local /input/ materials; missing details flagged explicitly.",
+  "executive_summary": "",
+  "manuscript_title": "Synthetic Paper Draft Title",
+  "material_index": [],
+  "manuscript_sections": {
+    "abstract": "",
+    "introduction": "",
+    "methods": "",
+    "results": "",
+    "discussion": "",
+    "limitations": "",
+    "conclusions": "",
+    "references": "",
+    "data_availability": ""
+  },
+  "figure_table_text_alignment": [],
+  "citation_claim_map": [],
+  "evidence_quotes": [],
+  "author_review_checklist": [],
+  "exceptions": [],
+  "uncertainties": [],
+  "change_log": [],
+  "contract_fields": {}
+}
