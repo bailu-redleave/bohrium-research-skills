@@ -1,0 +1,7 @@
+{
+  "case_id": "DEMO_MULTI_PAPER_SYNTHETIC_01",
+  "target_documents": ["doc_alpha", "doc_beta", "doc_gamma"],
+  "common_fields": ["material", "pollutant", "removal_efficiency_pct", "irradiation_budget"],
+  "comparability_axes": ["task", "metric", "units", "material", "pollutant", "budget"],
+  "synthesis_rule": "Pool quantitative averages only across comparable Methylene Blue subset; retain unlike dye Rhodamine B unpooled."
+}

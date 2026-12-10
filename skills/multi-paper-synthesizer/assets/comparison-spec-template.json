@@ -1,0 +1,25 @@
+{
+  "case_id": "SYNTHETIC_MULTI_DOC_CASE",
+  "status": "answered",
+  "scope_boundary": "Multi-document comparison grounded strictly in provided corpus documents and comparison-workorder.json; unlike datasets/dyes are not pooled and unreported fields remain explicit.",
+  "executive_summary": "Aligned 3 documents on common fields; verified doc_alpha and doc_beta are directly comparable on Methylene Blue, while excluding doc_gamma (Rhodamine B) from pooled averages.",
+  "common_field_definitions": [
+    {"field_name": "pollutant", "definition": "Target dye/pollutant molecule"},
+    {"field_name": "removal_efficiency_pct", "definition": "Photocatalytic degradation percentage within specified time/dosage"}
+  ],
+  "comparability_assessment": {
+    "task": {"status": "directly_comparable", "rationale": "All 3 evaluate photocatalytic dye degradation.", "noncomparable_doc_ids": []},
+    "metric": {"status": "directly_comparable", "rationale": "All report percent removal efficiency.", "noncomparable_doc_ids": []},
+    "units": {"status": "directly_comparable", "rationale": "Percentage (%) across all 3.", "noncomparable_doc_ids": []},
+    "material": {"status": "comparable_within_subset", "rationale": "doc_alpha and doc_beta test doped TiO2; doc_gamma tests g-C3N4.", "noncomparable_doc_ids": []},
+    "pollutant": {"status": "noncomparable_do_not_pool", "rationale": "doc_alpha and doc_beta test Methylene Blue; doc_gamma tests Rhodamine B — do not pool unlike dyes.", "noncomparable_doc_ids": ["doc_gamma"]},
+    "budget": {"status": "comparable_within_subset", "rationale": "60 min irradiation at 0.5 g/L in doc_alpha/doc_beta; 120 min in doc_gamma.", "noncomparable_doc_ids": ["doc_gamma"]}
+  },
+  "comparison_matrix": [],
+  "quantitative_syntheses": [],
+  "cross_document_findings": [],
+  "exceptions": [],
+  "uncertainties": ["doc_gamma Rhodamine B results retained separately without pooling."],
+  "change_log": ["Built common-field matrix and applied 6-axis comparability gate."],
+  "contract_fields": {}
+}
