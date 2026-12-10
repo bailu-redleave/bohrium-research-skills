@@ -1,0 +1,20 @@
+{
+  "case_id": "DEMO_MULTI_PAPER_SYNTHETIC_01",
+  "title": "Synthetic Photocatalytic Dye Degradation Multi-Paper Comparison (Illustrative Example)",
+  "task": "Read comparison-workorder.json and corpus docs doc_alpha.md, doc_beta.md, and doc_gamma.md. Build a common-field matrix with exact source_document_id and paragraph_id, test all 6 comparability axes before pooling, keep unlike dye doc_gamma unpooled, and attribute performance conflicts to condition differences.",
+  "output_contract": {
+    "required_fields": [
+      "case_id",
+      "status",
+      "executive_summary",
+      "sources",
+      "uncertainties",
+      "artifacts"
+    ],
+    "status_enum": [
+      "answered",
+      "partial",
+      "unanswerable"
+    ]
+  }
+}
