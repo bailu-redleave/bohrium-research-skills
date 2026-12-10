@@ -53,7 +53,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "3.0.0"
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
 TABULAR_EXTS = {".csv", ".tsv"}
@@ -71,7 +71,7 @@ ND_LOD_RE = re.compile(
 )
 NUM_PURE_RE = re.compile(r"^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][+-]?\d+)?$")
 NUM_WITH_UNIT_RE = re.compile(
-    r"^\s*([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*([a-zA-Z%μµ°℃/][a-zA-Z0-9%μµ°℃/\^\-\._ ]*)\s*$"
+    r"^\s*([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*([a-zA-Z%μµ°℃][a-zA-Z0-9%μµ°℃/\^\-\._ ]*)\s*$"
 )
 FULLWIDTH_RE = re.compile(r"[\uFF01-\uFF5E\u3000]")
 MOJIBAKE_RE = re.compile(r"(?:Ã.|Â[\u0080-\u00bf]|â€[“”–—]|â‰[¤¥]|Î¼|\uFFFD)")
@@ -1102,6 +1102,23 @@ def cmd_build(args: argparse.Namespace) -> int:
         "table", "row_index", "row_key", "column", "raw_value", "cleaned_value",
         "fault_type", "rule_id", "action", "rationale",
     ], audit_rows)
+    umap_rows = []
+    seen_um = set()
+    for ar in audit_rows:
+        if str(ar.get("action") or "").startswith("unit_converted_"):
+            k = (ar["table"], ar["column"], ar["fault_type"], ar["action"], ar["rule_id"])
+            if k not in seen_um:
+                seen_um.add(k)
+                umap_rows.append({"table": ar["table"], "column": ar["column"], "conversion": ar["fault_type"], "action": ar["action"], "rule_id": ar["rule_id"]})
+    _write_csv_lf(output_dir / "unit-mapping-table.csv", ["table", "column", "conversion", "action", "rule_id"], umap_rows)
+    write_json_lf(output_dir / "operations-log.json", {
+        "engine_version": ENGINE_VERSION,
+        "case_id": cid_str,
+        "tables_cleaned": len(table_reports),
+        "audit_actions_logged": len(audit_rows),
+        "change_log": list(spec.get("change_log") or []),
+        "exceptions": exc_list,
+    })
 
     quality_summary = {
         "engine_version": ENGINE_VERSION,
@@ -1164,6 +1181,8 @@ def cmd_build(args: argparse.Namespace) -> int:
         "quality-summary.json",
         "cleaning-rules.json",
         "cleaning-audit-log.csv",
+        "unit-mapping-table.csv",
+        "operations-log.json",
         "reproduce_clean.py",
         "validation.json",
     ] + [t["cleaned_rel"] for t in table_reports]
