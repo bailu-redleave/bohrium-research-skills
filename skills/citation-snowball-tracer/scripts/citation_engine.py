@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Citation Snowballing, Identity Resolution & Verifiable BFS Path Engine (v1.0.0).
+"""Citation Snowballing, Identity Resolution & Verifiable BFS Path Engine (v1.1.0).
 
 Zero-dependency Python 3.9+ stdlib core (+ optional silent PyMuPDF fallback for PDFs) for:
   1. `init`: Inventories 100pct of `/input/` papers, Crossref/EuropePMC/publisher exports,
@@ -61,10 +61,10 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "1.1.0"
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
-TEXT_EXTS = {".md", ".txt", ".json", ".jsonl", ".csv", ".tsv", ".bib", ".ris", ".xml", ".yaml", ".yml"}
+TEXT_EXTS = {".md", ".txt", ".json", ".jsonl", ".csv", ".tsv", ".bib", ".ris", ".xml", ".yaml", ".yml", ".html", ".htm"}
 VALID_RELATIONS = {"backward_reference", "forward_citation", "co_citation", "bibliographic_coupling", "method_or_dataset_link"}
 VALID_ROLES = {"seed", "foundational_origin", "followup_improvement", "critique_or_replication", "parallel_method_work", "bridge_node", "excluded_noise"}
 
@@ -458,6 +458,10 @@ def main() -> int:
     with (od / "citation-edges.csv").open("r", encoding="utf-8", newline="") as fh:
         erows = list(csv.DictReader(fh))
     edge_pairs = {(r["source_paper_id"], r["target_paper_id"]) for r in erows}
+    rev_allowed = {"forward_citation", "co_citation", "bibliographic_coupling", "method_or_dataset_link"}
+    for r in erows:
+        if (r.get("relation_type") or "").strip().lower() in rev_allowed:
+            edge_pairs.add((r["target_paper_id"], r["source_paper_id"]))
     seed_set = set(cpaths.get("seed_paper_ids") or [])
 
     for ep in cpaths.get("evidence_paths") or []:
@@ -556,6 +560,8 @@ def cmd_build(args: argparse.Namespace) -> int:
             edge_issues += 1
             warnings.append(f"[edge#{idx}] hop_level must be >= 1")
         edge_pairs.add((u, v))
+        if rt in {"forward_citation", "co_citation", "bibliographic_coupling", "method_or_dataset_link"}:
+            edge_pairs.add((v, u))
         edge_rows.append({
             "source_paper_id": u,
             "target_paper_id": v,

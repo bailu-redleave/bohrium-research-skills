@@ -3,7 +3,7 @@ name: citation-snowball-tracer
 description: Forward and backward multi-hop citation snowballing, co-citation and bibliographic-coupling discovery, cross-version identity resolution (preprint/conference/journal/supplement), homonym disambiguation, and deterministic BFS shortest-path verification over retained reference graphs and Crossref/EuropePMC/publisher exports. Use when tracing method origins, follow-up improvements, parallel works, and verifiable citation paths from seed papers.
 ---
 
-# Citation Snowball Tracer (`v1.0.0`)
+# Citation Snowball Tracer (`v1.1.0`)
 
 Trace forward citations, backward references, and methodological parallel works from seed papers — resolving cross-version duplicates (preprint/conference/journal), distinguishing high-citation noise from real methodological lineage, and verifying every multi-hop evidence chain via deterministic BFS.
 
