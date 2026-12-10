@@ -1,0 +1,40 @@
+{
+  "case_id": "SYNTHETIC_FEASIBILITY_CASE",
+  "status": "answered",
+  "scope_boundary": "Prospective planning feasibility audit grounded strictly in provided scientific sources and resource/price/booking contracts; planning scenarios are not claimed as actual executed labs, live vendor quotes, formal safety approvals, or measured future responses.",
+  "executive_summary": "Audited candidate plans v1 and v2 across 7 mandatory constraints with verified cost/schedule arithmetic and parameter bounds.",
+  "recommended_plan_id": "plan_v2",
+  "candidate_plans": [
+    {
+      "plan_id": "plan_v1",
+      "version_label": "v1",
+      "source_rel": "candidate_plans_v1_v2.md",
+      "overall_verdict": "infeasible",
+      "conditions_to_proceed": ["Reduce annealing temperature from 1150 C to <= 1000 C furnace limit.", "Add blank control and EHS SOP review."],
+      "constraints": {
+        "hypotheses_and_variables": {"status": "pass", "evidence_or_gap": "Clear sintering temp vs ionic conductivity variable.", "source_ref": "candidate_plans_v1_v2.md"},
+        "control_groups": {"status": "missing_in_plan_not_assumed_met", "evidence_or_gap": "No blank/baseline pellet control specified.", "source_ref": "candidate_plans_v1_v2.md"},
+        "equipment_and_materials": {"status": "fail", "evidence_or_gap": "Requires 1150 C exceeds 1000 C tube furnace cap.", "source_ref": "resource_price_contract.csv"},
+        "time_and_cost": {"status": "fail", "evidence_or_gap": "Cost 5400 exceeds 4000 budget cap.", "source_ref": "resource_price_contract.csv"},
+        "parameter_domains": {"status": "fail", "evidence_or_gap": "1150 C exceeds [200, 1000] C furnace domain.", "source_ref": "resource_price_contract.csv"},
+        "risk_and_exceptions": {"status": "missing_in_plan_not_assumed_met", "evidence_or_gap": "No crucible cracking fallback documented.", "source_ref": "candidate_plans_v1_v2.md"},
+        "ethics_and_safety": {"status": "conditional_pass", "evidence_or_gap": "Requires institutional glovebox & HF-free safety confirmation.", "source_ref": "candidate_plans_v1_v2.md"}
+      },
+      "cost_items": [{"item": "Precursor salt", "qty": 6, "unit_cost": 900.0}],
+      "reported_total_cost": 5400.0,
+      "budget_cap": 4000.0,
+      "schedule_steps": [{"step": "Synthesis & EIS", "duration_hours": 40.0}],
+      "reported_total_hours": 40.0,
+      "deadline_hours": 60.0,
+      "parameter_checks": [{"parameter": "anneal_temp_c", "value": 1150.0, "min_allowed": 200.0, "max_allowed": 1000.0, "within_bounds": false}]
+    }
+  ],
+  "resource_audit": [
+    {"resource": "Tube furnace (max 1000 C)", "availability_state": "available_in_house", "source_ref": "resource_price_contract.csv"}
+  ],
+  "evidence_quotes": [],
+  "exceptions": [],
+  "uncertainties": ["Prospective planning evaluation only; no actual vendor quote or formal EHS sign-off is claimed."],
+  "change_log": ["Audited candidate plans against prospective resource/price/booking contracts."],
+  "contract_fields": {}
+}

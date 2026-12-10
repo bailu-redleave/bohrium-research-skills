@@ -1,0 +1,20 @@
+{
+  "case_id": "DEMO_FEASIBILITY_SYNTHETIC_01",
+  "title": "Synthetic Solid-Electrolyte Pellet Synthesis Feasibility Audit (Illustrative Example)",
+  "task": "Audit candidate plans plan_v1 and plan_v2 in candidate_plans_v1_v2.md against resource_price_contract.csv across all 7 mandatory constraint categories. Verify itemized cost and schedule hours against budget cap (4000) and deadline (60 h), check furnace temperature domain [200, 1000] C, classify resources in 4 states, and identify executable conditions to proceed.",
+  "output_contract": {
+    "required_fields": [
+      "case_id",
+      "status",
+      "executive_summary",
+      "sources",
+      "uncertainties",
+      "artifacts"
+    ],
+    "status_enum": [
+      "answered",
+      "partial",
+      "unanswerable"
+    ]
+  }
+}

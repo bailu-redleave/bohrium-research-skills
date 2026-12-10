@@ -1,0 +1,5 @@
+resource_name,state,unit_cost_usd,max_booking_hours,domain_note
+Tube_Furnace_TF1000,available_in_house,50,48,Operating temperature domain 200 to 1000 C strictly enforced
+EIS_Potentiostat_CH1,available_in_house,40,24,1 Hz to 1 MHz frequency sweep
+LiCl_Precursor_Batch,procurement_required,600,0,Lead time 5 business days; budget cap 4000 USD total; deadline 60 hours total
+Synchrotron_XRD_Beamtime,unavailable,3000,0,No allocation available in current quarter
