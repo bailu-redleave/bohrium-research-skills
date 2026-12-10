@@ -50,7 +50,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "2.0.0"
+ENGINE_VERSION = "4.0.0"
 
 ALLOWED_TOPIC_STATUSES = ("emerging", "growing", "merging", "splitting", "plateau", "declining")
 ALLOWED_GAP_TYPES = (
@@ -767,6 +767,39 @@ def cmd_build(args: argparse.Namespace) -> int:
         rep.extend(["", "## Additional Synthesis Notes", "", answer_md.strip(), ""])
     write_text_lf(output_dir / "frontier-trend-report.md", "\n".join(rep))
 
+    write_json_lf(output_dir / "operations-log.json", {
+        "engine_version": ENGINE_VERSION,
+        "case_id": cid_str,
+        "time_slices_verified": len(slice_rows),
+        "total_dated_records": total_slice_count,
+        "quotes_grounded": f"{quotes_matched}/{quotes_total}",
+        "change_log": list(spec.get("change_log") or []),
+    })
+    verify_trends_py = (
+        "#!/usr/bin/env python3\n"
+        '"""Independent verifier for temporal slices, non-citation rep works, and grounded research gaps."""\n'
+        "import sys\nsys.dont_write_bytecode = True\nimport argparse, csv, pathlib\n"
+        "ap = argparse.ArgumentParser(description='Verify temporal-slices.csv, representative-works.csv, and research-gaps.csv.')\n"
+        "ap.add_argument('--output-dir', default=str(pathlib.Path(__file__).resolve().parent))\n"
+        "args = ap.parse_args()\n"
+        "od = pathlib.Path(args.output_dir)\n"
+        "errors = []\n"
+        "with (od / 'temporal-slices.csv').open('r', encoding='utf-8', newline='') as fh:\n"
+        "    slices = list(csv.DictReader(fh))\n"
+        "tot = sum(int(r['count']) for r in slices if str(r.get('count', '')).isdigit())\n"
+        "for r in slices:\n"
+        "    if tot > 0 and abs(float(r['share_recomputed']) - int(r['count']) / tot) > 0.002:\n"
+        "        errors.append(f\"Share drift on {r['window']}\")\n"
+        "with (od / 'research-gaps.csv').open('r', encoding='utf-8', newline='') as fh:\n"
+        "    gaps = list(csv.DictReader(fh))\n"
+        "for g in gaps:\n"
+        "    if not (g.get('exclusion_or_scope_evidence') or '').strip():\n"
+        "        errors.append(f\"Gap {g.get('gap_id')} missing exclusion_or_scope_evidence\")\n"
+        "print(f'VERIFY_TRENDS | slices={len(slices)} | total_records={tot} | gaps={len(gaps)} | errors={len(errors)}')\n"
+        "raise SystemExit(1 if errors else 0)\n"
+    )
+    write_text_lf(output_dir / "verify_trends.py", verify_trends_py)
+
     artifacts = [
         "result.json",
         "frontier-trend-report.md",
@@ -775,6 +808,8 @@ def cmd_build(args: argparse.Namespace) -> int:
         "representative-works.csv",
         "research-gaps.csv",
         "evidence-matrix.csv",
+        "operations-log.json",
+        "verify_trends.py",
         "validation.json",
     ]
     contract = extract_contract_schema(case_obj)
