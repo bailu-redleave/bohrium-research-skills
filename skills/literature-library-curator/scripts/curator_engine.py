@@ -32,7 +32,6 @@ import json
 import pathlib
 import re
 import shutil
-import stat
 import unicodedata
 from typing import Any
 
@@ -56,7 +55,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "4.0.0"
+ENGINE_VERSION = "1.0.0"
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
 ALLOWED_ACTIONS = ("copy_primary", "archive_duplicate", "archive_superseded", "archive_alias", "quarantine_unreadable")
@@ -609,30 +608,17 @@ def cmd_build(args: argparse.Namespace) -> int:
         for tg in tags:
             all_tags[tg] += 1
 
-        src_st = src_path.stat()
-        perm_oct = oct(stat.S_IMODE(src_st.st_mode))
-        p_dir = pathlib.PurePosixPath(src_rel).parent.as_posix()
-        dir_tier = "." if p_dir in ("", ".") else p_dir
-        sha_to_dup = {g["sha256"]: f"DUP{gi:02d}" for gi, g in enumerate(exact_dup_groups, start=1)}
         operations.append({
             "source_rel": src_rel,
             "dest_rel": f"library/{dest_rel_in_lib}",
             "action": action,
-            "ext": src_path.suffix.lower(),
-            "directory_tier": dir_tier,
-            "permissions_octal": perm_oct,
-            "duplicate_group": sha_to_dup.get(src_sha, ""),
-            "bytes": src_st.st_size,
+            "bytes": src_path.stat().st_size,
             "sha256": src_sha,
             "verified_copy": dest_sha == src_sha,
         })
         manifest_rows.append({
             "source_rel": src_rel,
             "dest_rel": f"library/{dest_rel_in_lib}",
-            "ext": src_path.suffix.lower(),
-            "directory_tier": dir_tier,
-            "permissions_octal": perm_oct,
-            "duplicate_group": sha_to_dup.get(src_sha, ""),
             "action": action,
             "doc_type": doc_type,
             "version_status": it.get("version_status", "unknown"),
@@ -712,35 +698,10 @@ def cmd_build(args: argparse.Namespace) -> int:
     }
     write_json_lf(output_dir / "operations-log.json", ops_log)
     _emit_rollback_py(output_dir)
-    verify_lib_py = (
-        "#!/usr/bin/env python3\n"
-        '"""Independent SHA-256 parity verifier for materialized /app/output/library/."""\n'
-        "import sys\nsys.dont_write_bytecode = True\nimport argparse, hashlib, json, pathlib\n"
-        "def sha256_file(p):\n"
-        "    h = hashlib.sha256()\n"
-        "    with p.open('rb') as fh:\n"
-        "        for c in iter(lambda: fh.read(65536), b''):\n"
-        "            h.update(c)\n"
-        "    return h.hexdigest()\n"
-        "ap = argparse.ArgumentParser(description='Verify 100pct SHA-256 parity of materialized library/ files.')\n"
-        "ap.add_argument('--output-dir', default=str(pathlib.Path(__file__).resolve().parent))\n"
-        "args = ap.parse_args()\n"
-        "od = pathlib.Path(args.output_dir)\n"
-        "log = json.loads((od / 'operations-log.json').read_text(encoding='utf-8'))\n"
-        "errs = []\n"
-        "for op in log.get('operations', []):\n"
-        "    dp = od / op['dest_rel']\n"
-        "    if not dp.is_file() or sha256_file(dp) != op['sha256']:\n"
-        "        errs.append(op['dest_rel'])\n"
-        "print(f\"VERIFY_LIBRARY | ops={len(log.get('operations', []))} | errors={len(errs)}\")\n"
-        "raise SystemExit(1 if errs else 0)\n"
-    )
-    write_text_lf(output_dir / "verify_library.py", verify_lib_py)
-    checks["reversible_rollback_manifest"] = "PASS" if ((output_dir / "rollback.py").is_file() and (output_dir / "verify_library.py").is_file() and (output_dir / "operations-log.json").is_file()) else "WARN"
+    checks["reversible_rollback_manifest"] = "PASS" if ((output_dir / "rollback.py").is_file() and (output_dir / "operations-log.json").is_file()) else "WARN"
 
     _write_csv_lf(output_dir / "library-manifest.csv", [
-        "source_rel", "dest_rel", "ext", "directory_tier", "permissions_octal", "duplicate_group",
-        "action", "doc_type", "version_status",
+        "source_rel", "dest_rel", "action", "doc_type", "version_status",
         "title", "authors", "year", "venue", "doi", "tags", "missing_fields",
         "sha256", "classification_rationale",
     ], manifest_rows)
@@ -793,7 +754,6 @@ def cmd_build(args: argparse.Namespace) -> int:
         "version-relationships.csv",
         "tag-taxonomy.json",
         "operations-log.json",
-        "verify_library.py",
         "rollback.py",
         "validation.json",
     ] + [op["dest_rel"] for op in operations]

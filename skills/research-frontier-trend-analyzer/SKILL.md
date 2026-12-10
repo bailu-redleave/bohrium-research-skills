@@ -4,11 +4,11 @@ description: >-
   针对固定多源科研文献集合执行可独立复核的研究前沿与趋势分析：从真实输入文献抽取年份、发表口径（published/online_first/preprint）与主题证据，确定性复算时间切片占比与增速、追踪主题出现/合并/分裂/衰退及术语漂移、按非纯被引口径跨阶段遴选代表作（覆盖方法首创与长尾工作）、给出带检索范围与排除依据的研究空白及冲突证据双锚回链，严格拦截“全球穷尽/全球首次/已完成实验”越界声明并交付结构化表格与 result.json。不适用于单篇翻译、论文润色或无文献依据的开放预测。
 license: MIT
 metadata:
-  version: "4.0.0"
+  version: "2.0.0"
   compatibility: "Python 3.9+ stdlib core; optional silent PyMuPDF/python-docx with safe fallback"
 ---
 
-# 研究前沿与趋势分析引擎（Research Frontier & Trend Analyzer v4.0）
+# 研究前沿与趋势分析引擎（Research Frontier & Trend Analyzer v2.0）
 
 > **运行预算护栏**：单案例上限 **64 请求 / 900 秒 / 16,384 tokens**。坚持 **2 条核心命令（`init` → 精读材料与前沿建模 → `build`）**，控制在 **6–12 步**内交付；stdout 仅输出精简摘要。
 
@@ -63,7 +63,7 @@ python3 "$SKILL_ROOT/scripts/frontier_engine.py" build \
 
 默认非阻断收敛（`rc=0`，问题写入 `warnings` 与 `validation.json`；严格模式加 `--strict`）。自动复算时间片占比与增速、拦截仅按被引选代表作、拦截缺排除证据的空泛研究空白、拦截全球穷尽越界声明、校验 5 级原话对齐与 `output_contract` 并清除 `.checkpoint_sha`。
 
-- **完整交付物（`/app/output/`）**：`result.json`、`frontier-trend-report.md`、`temporal-slices.csv`、`topic-evolution.csv`、`representative-works.csv`、`research-gaps.csv`、`evidence-matrix.csv`、`operations-log.json`、`verify_trends.py`、`validation.json`。**最终回复中直接给出清晰的时间趋势表、主题演化与术语归一、各阶段代表作、带排除依据的研究空白、前瞻协议约束边界及 `/app/output/` 清单。**
+- **完整交付物（`/app/output/`）**：`result.json`、`frontier-trend-report.md`、`temporal-slices.csv`、`topic-evolution.csv`、`representative-works.csv`、`research-gaps.csv`、`evidence-matrix.csv`、`validation.json`。**最终回复中直接给出清晰的时间趋势表、主题演化与术语归一、各阶段代表作、带排除依据的研究空白、前瞻协议约束边界及 `/app/output/` 清单。**
 
 ---
 
