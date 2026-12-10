@@ -1,0 +1,6 @@
+row_id,source_paper_id,condition_context,metric_name,raw_value,raw_unit
+ROW01,P01,25C_dry_Ar,ionic_conductivity,0.00125,S/cm
+ROW02,P01,25C_dry_Ar,ionic_conductivity,1.25,mS/cm
+ROW03,P01,60C_dry_Ar,ionic_conductivity,3.40,mS/cm
+ROW04,P01,25C_dry_Ar,ionic_conductivity,,
+ROW05,P02,25C_dry_Ar,ionic_conductivity,4.2,arb_unit_X

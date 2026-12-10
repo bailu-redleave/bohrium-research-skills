@@ -1,0 +1,21 @@
+{
+  "case_id": "SYNTHETIC_PAPER_CLEAN_CASE",
+  "status": "answered",
+  "scope_boundary": "Literature-extracted records standardized under numbered rules; organizer format/duplicate/missing/unknown-unit fixtures are not original author raw lab data, differing conditions are never merged, and literal unit conversion does not resolve scientific conflicts.",
+  "executive_summary": "Standardized 5 extracted rows using rules R01-R04, merged 1 duplicate extraction, kept 25 C vs 60 C conditions separate, and escalated 1 unknown unit to human_review_queue.",
+  "cleaning_rules": [
+    {"rule_id": "R01", "priority": 1, "category": "unit_conversion", "formula_or_action": "S/cm * 1000 = mS/cm", "failure_condition": "Escalate unknown units"},
+    {"rule_id": "R02", "priority": 2, "category": "missing_policy", "formula_or_action": "Keep NA/empty as null without fabrication", "failure_condition": "None"},
+    {"rule_id": "R03", "priority": 3, "category": "deduplication", "formula_or_action": "Merge duplicate_extraction only when source_paper_id and condition_context match identically", "failure_condition": "Keep differing contexts separate"},
+    {"rule_id": "R04", "priority": 4, "category": "escalation", "formula_or_action": "Route unknown units and scientific conflicts to human_review_queue", "failure_condition": "Never coerce"}
+  ],
+  "field_mappings": [{"raw_column": "sigma_raw", "canonical_field": "ionic_conductivity", "rationale": "Standard metric alias"}],
+  "cleaned_records": [],
+  "merge_decisions": [],
+  "human_review_queue": [],
+  "evidence_quotes": [],
+  "exceptions": [],
+  "uncertainties": ["Unknown units and conflicting values require human adjudication."],
+  "change_log": ["Standardized extracted records with numbered rules."],
+  "contract_fields": {}
+}

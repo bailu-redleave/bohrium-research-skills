@@ -1,0 +1,20 @@
+{
+  "case_id": "DEMO_PAPER_CLEAN_SYNTHETIC_01",
+  "title": "Synthetic Literature-Extracted Conductivity Standardization (Illustrative Example)",
+  "task": "Standardize extracted_records.csv into mS/cm using numbered rules while preserving raw values and units, merging exact duplicate extraction under identical paper+condition, keeping 25 C and 60 C conditions separate, leaving missing/unknown-unit rows null, and queueing unknown units for human review.",
+  "output_contract": {
+    "required_fields": [
+      "case_id",
+      "status",
+      "executive_summary",
+      "sources",
+      "uncertainties",
+      "artifacts"
+    ],
+    "status_enum": [
+      "answered",
+      "partial",
+      "unanswerable"
+    ]
+  }
+}
