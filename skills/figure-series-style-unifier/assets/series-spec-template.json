@@ -1,0 +1,13 @@
+{
+  "case_id": "01-01",
+  "style_tokens": {
+    "font_family": "DejaVu Sans",
+    "primary_color": "#0072B2"
+  },
+  "color_remapping": {},
+  "term_replacements": {},
+  "assets_map": {},
+  "target_svgs": [],
+  "delivered_figures": [],
+  "preserved_scientific_items": []
+}
