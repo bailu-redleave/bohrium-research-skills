@@ -1,0 +1,20 @@
+{
+  "case_id": "DEMO_QUALITY_REVIEW_SYNTHETIC_01",
+  "title": "Synthetic Manuscript Structural & 6-Facet Quality Review (Illustrative Example)",
+  "task": "Review manuscript_full_demo.md across all 6 mandatory facets and structural alignment. Distinguish substantive flaws from reporting gaps and publishability norms, anchor cross-section discrepancies with dual verbatim quotes, mark clean facets honestly as pass_no_defect_found, and propose actionable revisions.",
+  "output_contract": {
+    "required_fields": [
+      "case_id",
+      "status",
+      "executive_summary",
+      "sources",
+      "uncertainties",
+      "artifacts"
+    ],
+    "status_enum": [
+      "answered",
+      "partial",
+      "unanswerable"
+    ]
+  }
+}

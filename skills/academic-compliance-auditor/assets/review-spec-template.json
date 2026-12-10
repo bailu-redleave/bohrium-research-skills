@@ -1,0 +1,24 @@
+{
+  "case_id": "SYNTHETIC_QUALITY_REVIEW_CASE",
+  "status": "answered",
+  "scope_boundary": "Source-bound manuscript quality review strictly over provided files; no forced defect verdicts and substantive flaws separated from reporting/normative items.",
+  "executive_summary": "Reviewed manuscript_full_demo.md across all 6 facets and structural alignment: caught 1 abstract-vs-results discrepancy, 1 statistical reporting gap (missing CI/n), and 1 publishability-normative omission (data availability).",
+  "structural_alignment": {
+    "abstract_vs_body": "Mismatch: Abstract claims 35% gain across all benchmarks, whereas Results show 35% only on Dataset A and 4% on Dataset B.",
+    "intro_questions_vs_conclusions": "Conclusion over-generalizes Intro RQ1 without noting Dataset B modest gain.",
+    "methods_vs_results": "Methods omit sample size and dispersion metric used in Results Table 1."
+  },
+  "facet_reviews": {
+    "factual_verification": {"status": "issues_found", "summary": "Abstract overstates Dataset B performance."},
+    "citation_support": {"status": "pass_no_defect_found", "summary": "Background citation usage is balanced and clearly attributed."},
+    "method_design": {"status": "pass_no_defect_found", "summary": "Baseline comparisons are reasonable in principle."},
+    "statistical_reporting": {"status": "issues_found", "summary": "Reporting gap: p-value stated without n or 95% CI."},
+    "argument_chain": {"status": "issues_found", "summary": "Conclusion generalizes single-dataset gain universally."},
+    "academic_integrity": {"status": "issues_found", "summary": "Normative omission: Data and code availability statement absent."}
+  },
+  "findings": [],
+  "exceptions": [],
+  "uncertainties": ["External references not provided in snapshot."],
+  "change_log": ["Audited structure and all 6 review facets."],
+  "contract_fields": {}
+}
