@@ -1,0 +1,8 @@
+{
+  "case_id": "DEMO_THESIS_CHAPTER_SYNTHETIC_01",
+  "task_summary": "Execute organizer-edit-workorder.json across working chapters 2 and 3 while maintaining terminology/symbol/numbering consistency and minimal diffs.",
+  "output_contract": {
+    "required_fields": ["case_id", "status", "executive_summary", "edit_workorder_items", "emitted_chapters", "sources", "uncertainties"],
+    "status": "answered|partial|abstained"
+  }
+}

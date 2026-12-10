@@ -1,0 +1,91 @@
+{
+  "case_id": "CASE_ID",
+  "status": "answered",
+  "scope_boundary": "Offline local workflow over sectioned editable working chapters scoped by organizer-edit-workorder.json (not a completed thesis).",
+  "executive_summary": "",
+  "edit_workorder_items": [
+    {
+      "item_id": "WO-01",
+      "target_chapter": "ch02_methods.md",
+      "action_type": "consistency_sync",
+      "status": "completed",
+      "affected_sections": ["2.1", "3.2"],
+      "resolution_summary": "Unified canonical term and synchronized equation symbol across Chapters 2 and 3."
+    }
+  ],
+  "input_chapters": [
+    {
+      "source_rel": "ch02_methods.md",
+      "role": "working_chapter",
+      "edit_status": "revised",
+      "summary": "Methods working chapter."
+    }
+  ],
+  "consistency_registry": {
+    "terminology_terms": [
+      {
+        "canonical_term": "solid-state electrolyte",
+        "forbidden_legacy_variants": ["solid-phase ion medium"],
+        "affected_chapters": ["ch02_methods.md", "ch03_results.md"]
+      }
+    ],
+    "symbol_table": [
+      {
+        "symbol": "sigma_i",
+        "definition": "bulk ionic conductivity",
+        "unit": "mS cm^-1",
+        "affected_chapters": ["ch02_methods.md", "ch03_results.md"]
+      }
+    ],
+    "numbering_and_crossrefs": [
+      {
+        "ref_id": "Fig. 3.1",
+        "chapter_rel": "ch03_results.md",
+        "status": "broken_ref_fixed",
+        "note": "Updated stale reference Fig. 2.9 -> Fig. 3.1."
+      }
+    ]
+  },
+  "chapter_deliverables": [
+    {
+      "output_filename": "ch02_methods_revised.md",
+      "source_rel": "ch02_methods.md",
+      "content_markdown": "# Chapter 2 Methods (Revised)\n..."
+    }
+  ],
+  "diff_records": [
+    {
+      "diff_id": "D01",
+      "chapter_rel": "ch02_methods.md",
+      "section_locator": "Section 2.1",
+      "workorder_ref": "WO-01",
+      "author_intent_preserved": true,
+      "original_excerpt": "",
+      "revised_excerpt": "",
+      "reason": "Unified terminology across working chapters."
+    }
+  ],
+  "claim_source_map": [
+    {
+      "claim_id": "C01",
+      "chapter_rel": "ch03_results.md",
+      "claim_summary": "Measured bulk ionic conductivity reaches 1.42 mS cm^-1 at 25 C.",
+      "source_rel": "ch03_results.md",
+      "citation_key": "[LocalTable3.1]",
+      "verification_status": "verified_in_input",
+      "verbatim_quote": ""
+    }
+  ],
+  "author_confirmation_items": [
+    {
+      "confirm_id": "AC01",
+      "chapter_rel": "ch03_results.md",
+      "issue": "Missing DOI/year for cited precursor benchmark.",
+      "recommended_action": "Author to verify reference metadata before defense."
+    }
+  ],
+  "exceptions": [],
+  "uncertainties": ["Sectioned working chapters only (not a completed thesis); flagged citation metadata requires author verification."],
+  "change_log": ["Applied organizer workorder edits and verified cross-chapter terminology and numbering."],
+  "contract_fields": {}
+}

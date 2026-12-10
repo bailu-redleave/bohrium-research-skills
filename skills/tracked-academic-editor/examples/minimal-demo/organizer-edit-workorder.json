@@ -1,0 +1,16 @@
+{
+  "workorder_version": "synthetic-v1",
+  "scope_note": "Offline local edit targets over sectioned working chapters only (not a completed thesis).",
+  "edit_targets": [
+    {
+      "item_id": "WO-01",
+      "target_chapter": "ch02_methods.md",
+      "instruction": "Replace legacy term 'solid-phase ion medium' with canonical 'solid-state electrolyte' across Chapters 2 and 3 and unify bulk ionic conductivity symbol to sigma_i."
+    },
+    {
+      "item_id": "WO-02",
+      "target_chapter": "ch03_results.md",
+      "instruction": "Fix stale cross-reference 'Fig. 2.9' to 'Fig. 3.1' and flag missing bibliographic metadata for [Unknown2021] for author confirmation."
+    }
+  ]
+}
