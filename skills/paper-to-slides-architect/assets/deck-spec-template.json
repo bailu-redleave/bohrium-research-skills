@@ -1,0 +1,13 @@
+{
+  "case_id": "CASE_ID",
+  "mode": "from_template",
+  "template_rel": "",
+  "starting_deck_rel": "",
+  "deck_title": "Academic Presentation",
+  "audience": "Domain researchers",
+  "time_budget_minutes": 10,
+  "slide_count_target": 5,
+  "slides": [],
+  "exceptions": [],
+  "contract_fields": {}
+}
