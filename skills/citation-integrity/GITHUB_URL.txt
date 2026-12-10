@@ -1,1 +1,2 @@
 https://github.com/bailu-redleave/bohrium-research-skills/tree/main/skills/citation-integrity
+SKILL.md

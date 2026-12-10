@@ -1,37 +1,35 @@
-# 阅读01｜文献文档解析（`literature-document-parser` v2.2.0）
+# 阅读01｜文献文档解析（`literature-document-parser` v2.1.0）
 
-面向真实科研 PDF 的高保真、全证据链解析 Skill。采用模块化纯 Python 架构，重点突破科研论文解析中的五大高频难题：**多栏与通栏阅读顺序**、**三线表（Booktabs）/底纹表/多层表头/跨页续表重建**、**公式上下标与特殊符号保真**、**论文元数据与多级章节/参考文献结构化**、以及**扫描版与乱码 PDF 的预处理 OCR 与双层审计**，并直接导出可读的 `structured_paper.json` 与 `clean_paper.md`。
+面向真实科研 PDF 的高保真、全证据链解析 Skill。采用模块化纯 Python 架构，重点突破科研论文解析中的五大高频难题：**多栏与通栏阅读顺序**、**三线表（Booktabs）/多层表头/跨页续表重建**、**公式上下标与特殊符号保真**、**论文元数据与多级章节/参考文献结构化**、以及**扫描版与乱码 PDF 的预处理 OCR 与双层审计**。
 
 ## 目录结构
 
 ```text
 literature-document-parser/
-├── SKILL.md                              # Agent 调用入口与完整科研 PDF 证据链协议
+├── SKILL.md                              # Agent 调用入口与 5 步标准执行协议
 ├── README.md                             # 本说明文档
 ├── GITHUB_URL.txt                        # 公开仓库链接
 ├── scripts/
-│   ├── parse_pdf.py                      # 主解析入口与产物编排器（PyMuPDF -> pdfplumber -> Poppler 三级后端）
+│   ├── parse_pdf.py                      # 主解析入口与产物编排器
 │   ├── pdf_utils.py                      # 几何、哈希、stdout 隔离等公共工具
 │   ├── layout_engine.py                  # 栏沟投影、跨栏块切分、通栏分带排序、水印/页眉页脚过滤、跨栏/跨页续接
-│   ├── table_engine.py                   # PyMuPDF + Booktabs 矢量规则/底纹表 + pdfplumber + 无边框后备 + 跨页合并 + HTML/MD
+│   ├── table_engine.py                   # PyMuPDF + Booktabs 矢量规则三线表 + pdfplumber + 无边框后备 + 跨页合并 + HTML/MD
 │   ├── formula_engine.py                 # 同行上下标微行归并、基线几何 ^{}/_{} 重建、Symbol 解码、堆叠分式、公式编号配对
 │   ├── structure_engine.py               # 首页元数据（标题/作者/单位/摘要/DOI）、多级章节聚类、矢量图区域、脚注、参考文献切分
-│   ├── export_engine.py                  # 统一出版级 structured_paper.json 与 clean_paper.md 导出（含跨栏/跨页合段与覆盖统计）
-│   ├── ocr_engine.py                     # 扫描/乱码页分类、图像预处理（灰度/对比度/纠偏/Otsu）、OSD 中文脚本探测与双层比对
+│   ├── ocr_engine.py                     # 扫描/乱码页分类、图像预处理（灰度/对比度/投影纠偏/Otsu）、自适应多 PSM OCR 与双层比对
 │   ├── find_evidence.py                  # 多 PDF / 多层 / 连字与断词 / 表格与公式联合证据回查
-│   ├── render_inspect.py                 # 面向表格、公式、图表或 QC 告警目标的高 DPI 精准裁图
-│   └── validate_result.py                # 早期检查点初始化与交付合同/路径/页码/锚点/引文-页码落盘核验
+│   ├── render_inspect.py                 # 面向表格、公式、区块或 QC 告警目标的高 DPI 精准裁图
+│   └── validate_result.py                # 早期检查点初始化与交付合同/路径/页码/锚点/SHA-256 校验
 ├── references/
 │   ├── output-contract.md                # 结果合同、证据粒度、状态语义与写回前检查
 │   ├── task-playbooks.md                 # 五类科研解析任务速查卡
-│   └── methodology-and-benchmarks.md     # 核心解析方法、适用边界与 5 类版式同输入对照基准说明
+│   └── methodology-and-benchmarks.md     # 核心解析方法、适用边界与同输入对照基准说明
 ├── examples/
-│   ├── generate_samples.py               # 一键生成 3 份可复现合成科研样例 PDF（非正式测试案例）
 │   ├── minimal_case.json                 # 合成最小输入样例（非正式测试案例）
 │   └── minimal_output_example.json       # 合成最小输出示意（非正式案例答案）
 └── tests/
-    ├── test_suite.py                     # 覆盖全部五大方向与真实期刊对抗版式的 32 项自动化测试套件
-    └── benchmark_compare.py              # 与基础 PyMuPDF get_text() 及历史版本的 5 维同输入定量对照基准
+    ├── test_suite.py                     # 覆盖全部五大方向的端到端自动化测试套件
+    └── benchmark_compare.py              # 与基础 PyMuPDF get_text() 及历史版本的同输入定量对照基准
 ```
 
 ## 快速调用

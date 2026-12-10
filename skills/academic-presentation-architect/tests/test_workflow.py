@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline regression suite for academic-presentation-architect v4.0.0."""
+"""Offline regression suite for academic-presentation-architect v2.0.0."""
 
 from __future__ import annotations
 
@@ -125,11 +125,8 @@ class TestAcademicPresentationArchitect(unittest.TestCase):
             pptx_mod = cg.try_import_optional("pptx")
             start_pptx = None
             if pptx_mod is not None:
-                try:
-                    from pptx import Presentation  # type: ignore
-                    from pptx.util import Inches  # type: ignore
-                except ImportError:
-                    Presentation = Inches = None  # type: ignore
+                from pptx import Presentation  # type: ignore
+                from pptx.util import Inches  # type: ignore
                 prs = Presentation()
                 prs.slide_width = Inches(10.0)
                 prs.slide_height = Inches(7.5)
@@ -201,173 +198,10 @@ class TestAcademicPresentationArchitect(unittest.TestCase):
             self.assertTrue((out / "slide-evidence-map.csv").is_file())
             self.assertTrue((out / "presentation-preview.html").is_file())
 
-    def test_v4_blocks_dsl_idempotent_override_and_structured_notes(self):
-        with tempfile.TemporaryDirectory() as td:
-            b = pathlib.Path(td)
-            inp, wrk, out = b / "in", b / "wk", b / "out"
-            inp.mkdir()
-            cg.write_json_lf(inp / "case.json", {"case_id": "BLK-01"})
-            cg.write_json_lf(inp / "p.json", {"paragraphs": [
-                {"paragraph_id": "P1", "text": "Model accuracy reached 91.2% on test benchmark."},
-                {"paragraph_id": "P2", "text": "Performance drops on noisy out-of-domain inputs."},
-            ]})
-            self.assertEqual(_run("init", "--input", str(inp), "--work", str(wrk), "--output", str(out)).returncode, 0)
-            self.assertTrue((wrk / "deck-blocks.starter.txt").is_file())
-            f1 = wrk / "part1.txt"
-            f2 = wrk / "part2.txt"
-            cg.write_text_lf(f1, (
-                "=== brief\n"
-                "case_id: BLK-01\n"
-                "title: Demo Talk\n"
-                "goal: Audience grasps main 91.2% gain and noise boundary.\n"
-                "audience_type: cross_disciplinary\n"
-                "duration_min: 4.0\n"
-                "qa_buffer_sec: 60\n"
-                "target_slide_count: 2\n\n"
-                "=== slide s1\n"
-                "slide_no: 1\n"
-                "role: result\n"
-                "seconds: 90\n"
-                "action_title: Placeholder title\n"
-                "evidence_strength: direct\n"
-                "bullet: Old bullet\n\n"
-                "=== slide s2\n"
-                "slide_no: 2\n"
-                "role: conclusion\n"
-                "seconds: 90\n"
-                "action_title: Gains hold on clean data but degrade under heavy noise\n"
-                "key_claim: Bounded 91.2% benchmark improvement.\n"
-                "evidence_strength: direct\n"
-                "bullet: Clean benchmark: 91.2% accuracy\n"
-                "source: PAPER | P2 | Performance drops on noisy out-of-domain inputs.\n"
-                "emphasis: Reiterate the noise boundary clearly.\n"
-                "transition: Ready for Q&A.\n\n"
-                "=== omit\n"
-                "- Ablation table S2 :: moved_to_backup :: 3 :: Too dense for 90s slide\n"
-            ))
-            cg.write_text_lf(f2, (
-                "=== slide s1\n"
-                "slide_no: 1\n"
-                "role: result\n"
-                "seconds: 90\n"
-                "action_title: Proposed model reaches 91.2% accuracy (Fig. 2: main benchmark)\n"
-                "key_claim: 91.2% accuracy on test benchmark.\n"
-                "evidence_strength: direct\n"
-                "bullet: Note: 91.2% accuracy across held-out split\n"
-                "gloss: OOD = out-of-domain inputs outside training distribution\n"
-                "source: PAPER | P1 | Model accuracy reached 91.2% on test benchmark.\n"
-                "emphasis: Guide listeners across axes before comparing baselines.\n"
-                "backup_note: Cite seed variance if challenged.\n"
-                "transition: Next we cover boundary conditions.\n\n"
-                "=== qa q1\n"
-                "category: mechanism\n"
-                "q: What drives the gain?\n"
-                "a: Feature fusion.\n"
-                "ref_slide_no: 1\n"
-                "location: P1\n\n"
-                "=== qa q2\n"
-                "category: data\n"
-                "q: What is the sample size?\n"
-                "a: Held-out benchmark split.\n"
-                "ref_slide_no: 1\n"
-                "location: P1\n\n"
-                "=== qa q3\n"
-                "category: control\n"
-                "q: How did baselines score?\n"
-                "a: Below 91.2%.\n"
-                "ref_slide_no: 1\n"
-                "location: P1\n\n"
-                "=== qa q4\n"
-                "category: limitation\n"
-                "q: What happens under domain shift?\n"
-                "a: Drops on noisy OOD inputs.\n"
-                "ref_slide_no: 2\n"
-                "location: P2\n"
-            ))
-            pb = _run("build", "--blocks", str(f1), str(f2), "--case", str(inp / "case.json"), "--input", str(inp), "--work", str(wrk), "--output", str(out), "--no-render")
-            self.assertEqual(pb.returncode, 0, pb.stderr + pb.stdout)
-            val = cg.read_json_strict(out / "validation.json")
-            res = cg.read_json_strict(out / "result.json")
-            self.assertTrue(val["valid"])
-            self.assertEqual(val["scorecard"]["qa_buckets_missing"], [])
-            self.assertEqual(val["scorecard"]["qa_jump_errors"], 0)
-            self.assertEqual(val["scorecard"]["conclusion_overreach_flags"], 0)
-            self.assertIn("Fig. 2: main benchmark", res["result"]["slides"][0]["action_title"])
-            self.assertIn("Glossary: OOD", res["result"]["slides"][0]["speaker_notes"])
-            self.assertTrue((out / "time-plan.md").is_file())
-
-    def test_v4_conclusion_strength_lock_and_qa_jump_audit(self):
-        with tempfile.TemporaryDirectory() as td:
-            b = pathlib.Path(td)
-            inp, wrk, out = b / "in", b / "wk", b / "out"
-            inp.mkdir()
-            cg.write_json_lf(inp / "case.json", {"case_id": "LOCK-01"})
-            cg.write_json_lf(inp / "p.json", {"paragraphs": [{"paragraph_id": "P1", "text": "Preliminary trend of 12.0% gain."}]})
-            self.assertEqual(_run("init", "--input", str(inp), "--work", str(wrk), "--output", str(out)).returncode, 0)
-            cg.write_json_lf(wrk / "spec.json", {
-                "case_id": "LOCK-01", "output_stem": "lock",
-                "presentation_meta": {"title": "Lock Test", "goal_statement": "Test lock", "audience_type": "conference_talk", "target_duration_min": 4.0, "qa_buffer_sec": 60, "target_slide_count": 2},
-                "slides": [
-                    {"slide_no": 1, "section": "Results", "role": "result", "seconds": 90, "action_title": "Preliminary 12.0% trend observed", "key_claim": "Tentative trend", "evidence_strength": "tentative", "bullets": ["12.0% trend"], "speaker_notes": "Explain pilot nature.", "sources": [{"source_id": "P", "location": "P1", "evidence": "Preliminary trend of 12.0% gain."}]},
-                    {"slide_no": 2, "section": "Conclusion", "role": "conclusion", "seconds": 90, "action_title": "Intervention delivers solid 12.0% effect", "key_claim": "Direct effect", "evidence_strength": "direct", "bullets": ["12.0% effect"], "speaker_notes": "Close the talk.", "sources": [{"source_id": "P", "location": "P1", "evidence": "Preliminary trend of 12.0% gain."}]},
-                ],
-                "qa_prep": [
-                    {"q_id": "Q1", "category": "control", "question": "Baseline?", "answer_points": ["A"], "ref_slide_no": 55, "location": "P1"},
-                ],
-            })
-            self.assertEqual(_run("build", "--spec", str(wrk / "spec.json"), "--case", str(inp / "case.json"), "--input", str(inp), "--work", str(wrk), "--output", str(out), "--no-render").returncode, 0)
-            val = cg.read_json_strict(out / "validation.json")
-            wtxt = "\n".join(val["warnings"])
-            self.assertIn("A14 CONCLUSION_ABOVE_EVIDENCE", wtxt)
-            self.assertIn("broken ref_slide_no=55", wtxt)
-
-    def test_v4_pdf_renderback_fixfit_detects_and_shrinks_overflow(self):
-        pptx_mod = cg.try_import_optional("pptx")
-        fitz_mod = cg.try_import_pymupdf()
-        if pptx_mod is None or fitz_mod is None:
-            self.skipTest("python-pptx or PyMuPDF unavailable")
-        try:
-            from pptx import Presentation  # type: ignore
-            from pptx.util import Inches, Pt  # type: ignore
-        except ImportError:
-            self.skipTest("python-pptx unavailable")
-        with tempfile.TemporaryDirectory() as td:
-            b = pathlib.Path(td)
-            prs = Presentation()
-            prs.slide_width = Inches(10.0)
-            prs.slide_height = Inches(7.5)
-            sl = prs.slides.add_slide(prs.slide_layouts[6])
-            tb = sl.shapes.add_textbox(Inches(1.0), Inches(1.0), Inches(4.5), Inches(0.8))
-            tb.name = "BodyBox"
-            run = tb.text_frame.paragraphs[0].add_run()
-            run.text = "Dense experimental finding line that spills below box"
-            run.font.size = Pt(18)
-            pptx_p = b / "deck.pptx"
-            prs.save(str(pptx_p))
-
-            pdf_p = b / "deck.pdf"
-            doc = fitz_mod.open()
-            pg = doc.new_page(width=720, height=540)
-            pg.insert_text((76, 92), "Dense experimental finding line", fontsize=18)
-            pg.insert_text((76, 175), "that spills below box", fontsize=18)
-            doc.save(pdf_p.as_posix())
-            doc.close()
-
-            issues = de._check_rendered_pdf_overflow(pptx_p, pdf_p)
-            self.assertEqual(len(issues), 1)
-            self.assertEqual(issues[0]["code"], "OVERFLOW")
-            fixes = de._repair_pptx_overflow(pptx_p, pdf_p, issues, round_no=2)
-            self.assertEqual(len(fixes), 1)
-            self.assertTrue(fixes[0]["spacing_tightened"])
-            prs_after = Presentation(str(pptx_p))
-            shrunk_pt = prs_after.slides[0].shapes[0].text_frame.paragraphs[0].runs[0].font.size.pt
-            self.assertLess(shrunk_pt, 18.0)
-            self.assertGreaterEqual(shrunk_pt, 10.5)
-
     def test_ablation_passes(self):
         p = subprocess.run([sys.executable, "-B", str(ROOT / "benchmarks" / "run_ablation.py")], capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
-        self.assertIn("11/11 PASS", p.stdout)
+        self.assertIn("7/7 PASS", p.stdout)
 
 
 if __name__ == "__main__":

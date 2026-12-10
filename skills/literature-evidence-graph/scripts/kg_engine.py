@@ -619,10 +619,7 @@ def cmd_init(args):
     task_questions = extract_task_questions(Path(args.input) / "task.md")
     starter_path = work_dir / "kg-spec.starter.json"
     case_title = case.get("title") if isinstance(case, dict) else None
-    starter_spec = _build_starter_spec(case_id, case_title, index, seeds, task_questions, hints=hints)
-    write_json_atomic(starter_path, starter_spec)
-    starter_blocks_path = work_dir / "kg-blocks.starter.txt"
-    starter_blocks_path.write_text(_render_kg_starter_blocks(starter_spec), encoding="utf-8", newline="\n")
+    write_json_atomic(starter_path, _build_starter_spec(case_id, case_title, index, seeds, task_questions, hints=hints))
 
     brief_path = work_dir / "case-brief.md"
     brief_path.write_text(
@@ -658,7 +655,6 @@ def cmd_init(args):
         "case_mode": case_mode,
         "brief_path": str(brief_path),
         "starter_spec_path": str(starter_path),
-        "starter_blocks_path": str(starter_blocks_path),
         "seeds_path": str(seeds_path),
         "index_path": str(index_path),
         "source_sheets": source_sheets,
@@ -753,17 +749,11 @@ def _expand_source_fragment(sid, src_block, case_id, topic):
     edges = []
     for raw_e in src_block.get("edges") or []:
         eid = raw_e.get("edge_id") or raw_e.get("id")
-        origin_val = str(raw_e.get("origin") or "").strip().lower()
-        modality_val = str(raw_e.get("modality") or "").strip().lower()
-        claim = _normalize_claim_type(
-            "cited_report" if origin_val == "cited" else (
-                "author_hypothesis" if modality_val == "hypothesis" else (raw_e.get("claim_type") or raw_e.get("claim") or "author_result")
-            )
-        )
+        claim = _normalize_claim_type(raw_e.get("claim_type") or raw_e.get("claim") or "author_result")
         strength = raw_e.get("evidence_strength") or raw_e.get("strength")
         if claim == "cited_report":
             strength = "secondary"
-        elif claim == "author_hypothesis" or modality_val in ("hedged", "speculative"):
+        elif claim == "author_hypothesis":
             strength = "tentative"
         elif strength not in validate_graph.VALID_STRENGTHS:
             strength = "direct"
@@ -772,19 +762,6 @@ def _expand_source_fragment(sid, src_block, case_id, topic):
             raw_e.get("predicate") or raw_e.get("p"),
             raw_e.get("predicate_label"),
         )
-        # Computed-never-declared strength guard (EXIST-D pattern): inspect verbatim quotes for citation / hedge / causal-from-association overclaims
-        if raw_e.get("auto_compute_strength", True) and claim == "author_result" and strength == "direct":
-            q_joined = " ".join(str(x.get("quote") or "") for x in ev)
-            if q_joined:
-                if audit_graph.CITATION_RE.search(q_joined):
-                    claim = "cited_report"
-                    strength = "secondary"
-                elif audit_graph.SPECULATION_RE.search(q_joined):
-                    strength = "tentative"
-                elif norm_pred in audit_graph.CAUSAL_PREDICATES and audit_graph.ASSOC_ONLY_RE.search(q_joined) and not audit_graph.CAUSAL_WORDING_RE.search(q_joined):
-                    strength = "tentative"
-                for item in ev:
-                    item["strength"] = strength
         edge_obj = {
             "edge_id": eid,
             "subject": raw_e.get("subject") or raw_e.get("s"),
@@ -1072,373 +1049,15 @@ def _write_progressive_partial(case, output_dir, graph, reason_msg, index):
         write_json_atomic(output_dir / "result.json", assembled)
 
 
-_KG_BLOCK_HDR_RE = re.compile(r"^(?:===|@@)\s+([A-Za-z][A-Za-z0-9_-]*)(?:\s+(.+?))?\s*$")
-_KG_BLOCK_KV_RE = re.compile(r"^([A-Za-z][A-Za-z0-9_-]*)\s*:\s*(.*)$")
-_KG_ALLOWED_FIELDS = {
-    "meta": {"case_id", "topic", "status", "answer"},
-    "entity": {"node_id", "id", "source", "source_id", "name", "canonical_name", "type", "scope", "aliases", "surface_forms", "ev", "paragraph_id", "quote", "attrs", "attributes"},
-    "edge": {"edge_id", "id", "source", "source_id", "s", "subject", "p", "predicate", "predicate_label", "o", "object", "cond", "conditions", "claim", "claim_type", "strength", "evidence_strength", "origin", "modality", "ev", "paragraph_id", "quote"},
-    "align": {"alignment_id", "id", "primary", "primary_node_id", "secondary", "secondary_node_id", "decision", "rationale", "allow_instance_merge", "homonym_risk"},
-    "conflict": {"conflict_id", "id", "kind", "nodes", "related_node_ids", "edges", "related_edge_ids", "sources", "source_ids", "description", "resolution", "ev", "quote"},
-    "uncertainty": {"uncertainty_id", "id", "kind", "nodes", "related_node_ids", "edges", "related_edge_ids", "sources", "source_ids", "description", "ev", "quote"},
-    "query": {"query_id", "id", "type", "question", "node", "nodes", "name", "subject", "source", "object", "target", "from", "to", "predicate", "predicates", "relation", "source_id", "claim_type", "evidence_strength", "min_strength", "max_depth", "directed", "type_filter", "scope", "kind"},
-}
-
-
-def _parse_kg_blocks(text):
-    blocks = []
-    cur = None
-    cur_key = None
-    cur_buf = []
-
-    def _flush_field():
-        nonlocal cur_key, cur_buf
-        if cur is not None and cur_key is not None:
-            val = "\n".join(cur_buf).strip("\n")
-            if cur_key in cur["fields"]:
-                prev = cur["fields"][cur_key]
-                cur["fields"][cur_key] = prev + [val] if isinstance(prev, list) else [prev, val]
-            else:
-                cur["fields"][cur_key] = val
-        cur_key = None
-        cur_buf = []
-
-    def _flush_block():
-        nonlocal cur
-        _flush_field()
-        if cur is not None:
-            blocks.append(cur)
-        cur = None
-
-    for raw in text.replace("\r\n", "\n").replace("\r", "\n").splitlines():
-        hm = _KG_BLOCK_HDR_RE.match(raw)
-        if hm:
-            _flush_block()
-            cur = {"kind": hm.group(1).lower(), "id": (hm.group(2) or "").strip(), "fields": {}}
-            continue
-        if cur is None:
-            continue
-        kv = _KG_BLOCK_KV_RE.match(raw)
-        if kv:
-            ck = kv.group(1).lower()
-            wf = _KG_ALLOWED_FIELDS.get(cur["kind"])
-            if wf is None or ck in wf:
-                _flush_field()
-                cur_key = ck
-                v0 = kv.group(2)
-                if v0 != "":
-                    cur_buf.append(v0)
-                continue
-        if cur_key is not None:
-            cur_buf.append(raw)
-    _flush_block()
-    return blocks
-
-
-def _render_kg_starter_blocks(starter_spec):
-    """Render zero-escape `===` block DSL starter for multi-file per-paper authoring."""
-    lines = [
-        "# Zero-Escape KG Blocks (split across p1.txt, p2.txt, align_queries.txt; later same-ID blocks override earlier ones!)",
-        "# Evidence strength is computed automatically from claim/origin/modality & verbatim quote cues.",
-        "",
-        "=== meta",
-        f"case_id: {starter_spec.get('case_id', '')}",
-        f"topic: {starter_spec.get('topic', '')}",
-        "",
-    ]
-    for sid, blk in (starter_spec.get("sources") or {}).items():
-        lines.append(f"# --- Source: {sid} ---")
-        for n in (blk.get("nodes") or []):
-            ev0 = (n.get("ev") or [{}])[0] if isinstance(n.get("ev"), list) else {}
-            lines.extend([
-                f"=== entity {n.get('id', '')}",
-                f"source: {sid}",
-                f"name: {n.get('name', '')}",
-                f"type: {n.get('type', 'Concept')}",
-                f"scope: {n.get('scope', 'concept')}",
-                f"ev: {ev0.get('p', '')}",
-                f"quote: {ev0.get('q', '')}",
-                "",
-            ])
-        for e in (blk.get("edges") or []):
-            ev0 = (e.get("ev") or [{}])[0] if isinstance(e.get("ev"), list) else {}
-            lines.extend([
-                f"=== edge {e.get('id', '')}",
-                f"source: {sid}",
-                f"s: {e.get('s', '')}",
-                f"p: {e.get('p', '')}",
-                f"o: {e.get('o', '')}",
-                f"cond: {e.get('cond', '')}",
-                f"claim: {e.get('claim', 'author_result')}",
-                f"ev: {ev0.get('p', '')}",
-                f"quote: {ev0.get('q', '')}",
-                "",
-            ])
-    lines.extend([
-        "# === align a-001",
-        "# primary: s1-n1",
-        "# secondary: s2-n1",
-        "# decision: merged | kept_distinct | candidate_unresolved",
-        "# rationale: Cite explicit shared definition or homonym expansion evidence",
-        "",
-        "# === query q-001",
-        "# type: compare | relation | path | subgraph | attribute | conflicts_and_uncertainties | unsupported | find_entity",
-        "# question: How do the supplied papers compare on ...?",
-        "# node: s1-n1",
-        "",
-    ])
-    return "\n".join(lines)
-
-
-def _split_csv_tokens(raw):
-    if isinstance(raw, list):
-        out = []
-        for x in raw:
-            out.extend(_split_csv_tokens(x))
-        return out
-    return [t.strip() for t in re.split(r"[,;\n]+", str(raw or "")) if t.strip()]
-
-
-def _parse_block_ev(fields, default_sid=None):
-    ev_raw = fields.get("ev") or fields.get("paragraph_id")
-    q_raw = fields.get("quote")
-    if not ev_raw and not q_raw:
-        return []
-    ev_list = ev_raw if isinstance(ev_raw, list) else [ev_raw or ""]
-    q_list = q_raw if isinstance(q_raw, list) else [q_raw or ""]
-    out = []
-    for idx in range(max(len(ev_list), len(q_list))):
-        er = str(ev_list[idx] if idx < len(ev_list) else ev_list[-1]).strip()
-        qr = str(q_list[idx] if idx < len(q_list) else q_list[-1]).strip()
-        if not er and not qr:
-            continue
-        if "|" in er and not qr:
-            p_part, qr = er.split("|", 1)
-            er, qr = p_part.strip(), qr.strip()
-        sid = default_sid
-        pid = er
-        if "/" in er:
-            s_part, p_part = er.split("/", 1)
-            sid, pid = s_part.strip(), p_part.strip()
-        item = {"p": pid, "q": qr}
-        if sid:
-            item["s"] = sid
-        out.append(item)
-    return out
-
-
-def load_spec_from_blocks(block_paths, base_spec=None, index=None):
-    """Load/merge zero-escape `===` KG block files with idempotent ID override."""
-    spec = copy.deepcopy(base_spec) if isinstance(base_spec, dict) else {
-        "case_id": "", "topic": "", "sources": {}, "alignments": [],
-        "conflicts": [], "uncertainties": [], "queries": [], "answer": "", "extra_contract_fields": {},
-    }
-    default_sids = [s["source_id"] for s in (index or {}).get("sources", []) if isinstance(s, dict) and s.get("source_id")]
-    sources_map = {}
-    for sid, blk in (spec.get("sources") or {}).items():
-        sources_map[sid] = {
-            "nodes": {str(n.get("node_id") or n.get("id")): dict(n) for n in (blk.get("nodes") or []) if isinstance(n, dict)},
-            "edges": {str(e.get("edge_id") or e.get("id")): dict(e) for e in (blk.get("edges") or []) if isinstance(e, dict)},
-        }
-    align_map = {str(a.get("alignment_id") or f"a-{i}"): dict(a) for i, a in enumerate(spec.get("alignments") or [], 1) if isinstance(a, dict)}
-    conf_map = {str(c.get("conflict_id") or c.get("id") or f"x-{i}"): dict(c) for i, c in enumerate(spec.get("conflicts") or [], 1) if isinstance(c, dict)}
-    unc_map = {str(u.get("uncertainty_id") or u.get("id") or f"u-{i}"): dict(u) for i, u in enumerate(spec.get("uncertainties") or [], 1) if isinstance(u, dict)}
-    q_map = {str(q.get("query_id") or q.get("id") or f"q-{i}"): dict(q) for i, q in enumerate(spec.get("queries") or [], 1) if isinstance(q, dict)}
-
-    def _fstr(f, k):
-        v = f.get(k)
-        if v is None:
-            return ""
-        return "\n".join(str(x) for x in v) if isinstance(v, list) else str(v)
-
-    def _infer_sid(f, bid):
-        sid = (_fstr(f, "source") or _fstr(f, "source_id")).strip()
-        if sid:
-            return sid
-        ev0 = _fstr(f, "ev").strip()
-        if "/" in ev0:
-            return ev0.split("/", 1)[0].strip()
-        for dsid in default_sids:
-            if bid and bid.lower().startswith(dsid.lower() + "-"):
-                return dsid
-        return default_sids[0] if default_sids else "S1"
-
-    for bp in block_paths:
-        raw = Path(bp).read_text(encoding="utf-8-sig")
-        for blk in _parse_kg_blocks(raw):
-            kind, bid, f = blk["kind"], blk["id"], blk["fields"]
-            if kind == "meta":
-                for mk in ("case_id", "topic", "status", "answer"):
-                    if mk in f and _fstr(f, mk).strip():
-                        spec[mk] = _fstr(f, mk).strip()
-            elif kind == "entity":
-                nid = bid or _fstr(f, "node_id").strip() or _fstr(f, "id").strip()
-                sid = _infer_sid(f, nid)
-                sblk = sources_map.setdefault(sid, {"nodes": {}, "edges": {}})
-                rec = dict(sblk["nodes"].get(nid, {"id": nid}))
-                rec["id"] = nid
-                if "name" in f or "canonical_name" in f:
-                    rec["name"] = (_fstr(f, "name") or _fstr(f, "canonical_name")).strip()
-                if "type" in f:
-                    rec["type"] = _fstr(f, "type").strip()
-                if "scope" in f:
-                    rec["scope"] = _fstr(f, "scope").strip()
-                if "aliases" in f:
-                    rec["aliases"] = _split_csv_tokens(f["aliases"])
-                if "surface_forms" in f:
-                    rec["surface_forms"] = _split_csv_tokens(f["surface_forms"])
-                ev_parsed = _parse_block_ev(f, default_sid=sid)
-                if ev_parsed:
-                    rec["ev"] = ev_parsed
-                if "attrs" in f or "attributes" in f:
-                    araw = (_fstr(f, "attrs") or _fstr(f, "attributes")).strip()
-                    if araw.startswith("["):
-                        rec["attrs"] = json.loads(araw)
-                    else:
-                        attrs_out = []
-                        for ln in araw.splitlines():
-                            s_ln = ln.strip().lstrip("-* ").strip()
-                            if "=" not in s_ln:
-                                continue
-                            parts = [p.strip() for p in s_ln.split("|")]
-                            k_part, v_part = parts[0].split("=", 1)
-                            aobj = {"name": k_part.strip(), "value": v_part.strip()}
-                            if len(parts) > 1 and parts[1]:
-                                aobj["unit"] = parts[1]
-                            if len(parts) > 2 and parts[2]:
-                                aobj["cond"] = parts[2]
-                            if len(parts) > 3 and parts[3]:
-                                aobj["ev"] = [{"s": sid, "p": parts[3], "q": parts[4] if len(parts) > 4 else ""}]
-                            attrs_out.append(aobj)
-                        if attrs_out:
-                            rec["attrs"] = attrs_out
-                sblk["nodes"][nid] = rec
-            elif kind == "edge":
-                eid = bid or _fstr(f, "edge_id").strip() or _fstr(f, "id").strip()
-                sid = _infer_sid(f, eid)
-                sblk = sources_map.setdefault(sid, {"nodes": {}, "edges": {}})
-                rec = dict(sblk["edges"].get(eid, {"id": eid}))
-                rec["id"] = eid
-                for dst_k, srcs in (("s", ("s", "subject")), ("p", ("p", "predicate")), ("o", ("o", "object")), ("cond", ("cond", "conditions")), ("claim", ("claim", "claim_type")), ("strength", ("strength", "evidence_strength")), ("predicate_label", ("predicate_label",)), ("origin", ("origin",)), ("modality", ("modality",))):
-                    for sk in srcs:
-                        if sk in f and _fstr(f, sk).strip() != "":
-                            rec[dst_k] = _fstr(f, sk).strip()
-                ev_parsed = _parse_block_ev(f, default_sid=sid)
-                if ev_parsed:
-                    rec["ev"] = ev_parsed
-                sblk["edges"][eid] = rec
-            elif kind == "align":
-                aid = bid or _fstr(f, "alignment_id").strip() or f"a-{len(align_map) + 1:03d}"
-                rec = dict(align_map.get(aid, {"alignment_id": aid}))
-                rec["alignment_id"] = aid
-                for dst_k, srcs in (("primary_node_id", ("primary", "primary_node_id")), ("secondary_node_id", ("secondary", "secondary_node_id")), ("decision", ("decision",)), ("rationale", ("rationale",))):
-                    for sk in srcs:
-                        if sk in f and _fstr(f, sk).strip() != "":
-                            rec[dst_k] = _fstr(f, sk).strip()
-                if "allow_instance_merge" in f:
-                    rec["allow_instance_merge"] = _fstr(f, "allow_instance_merge").strip().lower() in ("true", "yes", "1")
-                if "homonym_risk" in f:
-                    rec["homonym_risk"] = _fstr(f, "homonym_risk").strip().lower() in ("true", "yes", "1")
-                align_map[aid] = rec
-            elif kind == "conflict":
-                cid = bid or _fstr(f, "conflict_id").strip() or f"x-{len(conf_map) + 1:03d}"
-                rec = dict(conf_map.get(cid, {"id": cid}))
-                rec["id"] = cid
-                for sk in ("kind", "description", "resolution"):
-                    if sk in f and _fstr(f, sk).strip():
-                        rec[sk] = _fstr(f, sk).strip()
-                if "nodes" in f or "related_node_ids" in f:
-                    rec["nodes"] = _split_csv_tokens(f.get("nodes") or f.get("related_node_ids"))
-                if "edges" in f or "related_edge_ids" in f:
-                    rec["edges"] = _split_csv_tokens(f.get("edges") or f.get("related_edge_ids"))
-                if "sources" in f or "source_ids" in f:
-                    rec["sources"] = _split_csv_tokens(f.get("sources") or f.get("source_ids"))
-                ev_p = _parse_block_ev(f)
-                if ev_p:
-                    rec["ev"] = ev_p
-                conf_map[cid] = rec
-            elif kind == "uncertainty":
-                uid = bid or _fstr(f, "uncertainty_id").strip() or f"u-{len(unc_map) + 1:03d}"
-                rec = dict(unc_map.get(uid, {"id": uid}))
-                rec["id"] = uid
-                for sk in ("kind", "description"):
-                    if sk in f and _fstr(f, sk).strip():
-                        rec[sk] = _fstr(f, sk).strip()
-                if "nodes" in f or "related_node_ids" in f:
-                    rec["nodes"] = _split_csv_tokens(f.get("nodes") or f.get("related_node_ids"))
-                if "edges" in f or "related_edge_ids" in f:
-                    rec["edges"] = _split_csv_tokens(f.get("edges") or f.get("related_edge_ids"))
-                if "sources" in f or "source_ids" in f:
-                    rec["sources"] = _split_csv_tokens(f.get("sources") or f.get("source_ids"))
-                ev_p = _parse_block_ev(f)
-                if ev_p:
-                    rec["ev"] = ev_p
-                unc_map[uid] = rec
-            elif kind == "query":
-                qid = bid or _fstr(f, "query_id").strip() or f"q-{len(q_map) + 1:03d}"
-                rec = dict(q_map.get(qid, {"query_id": qid}))
-                rec["query_id"] = qid
-                for sk in ("type", "question", "node", "name", "subject", "source", "object", "target", "from", "to", "predicate", "relation", "source_id", "claim_type", "evidence_strength", "min_strength", "type_filter", "scope", "kind"):
-                    if sk in f and _fstr(f, sk).strip() != "":
-                        rec[sk] = _fstr(f, sk).strip()
-                if "nodes" in f:
-                    rec["nodes"] = _split_csv_tokens(f["nodes"])
-                if "predicates" in f:
-                    rec["predicates"] = _split_csv_tokens(f["predicates"])
-                if "max_depth" in f and _fstr(f, "max_depth").strip().isdigit():
-                    rec["max_depth"] = int(_fstr(f, "max_depth").strip())
-                if "directed" in f:
-                    rec["directed"] = _fstr(f, "directed").strip().lower() in ("true", "yes", "1")
-                q_map[qid] = rec
-
-    spec["sources"] = {sid: {"nodes": list(v["nodes"].values()), "edges": list(v["edges"].values())} for sid, v in sources_map.items()}
-    spec["alignments"] = list(align_map.values())
-    spec["conflicts"] = list(conf_map.values())
-    spec["uncertainties"] = list(unc_map.values())
-    spec["queries"] = list(q_map.values())
-    return spec
-
-
-def _load_answers_file(answers_path):
-    if not answers_path or not Path(answers_path).is_file():
-        return {}
-    raw = Path(answers_path).read_text(encoding="utf-8-sig").strip()
-    if not raw:
-        return {}
-    if raw.startswith("{"):
-        parsed = json.loads(raw)
-        return parsed if isinstance(parsed, dict) else {}
-    out = {}
-    for line in raw.splitlines():
-        m = _KG_BLOCK_KV_RE.match(line.strip())
-        if m:
-            out[m.group(1)] = m.group(2).strip()
-    return out
-
-
 def cmd_build(args):
     work_dir = args.work.expanduser().resolve()
     output_dir = args.output.expanduser().resolve()
     work_dir.mkdir(parents=True, exist_ok=True)
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    spec = load_json(args.spec)
     case = load_json(args.case) if args.case.is_file() else {}
     index = load_json(args.index)
-
-    block_files = []
-    for grp in (getattr(args, "blocks", None) or []):
-        if isinstance(grp, list):
-            block_files.extend(Path(x) for x in grp)
-        else:
-            block_files.append(Path(grp))
-
-    if not getattr(args, "spec", None) and not block_files:
-        print(json.dumps({"status": "failed", "error": "Provide --blocks <file.txt ...> and/or --spec <kg-spec.json>"}, ensure_ascii=False), file=sys.stderr)
-        return 2
-
-    spec = load_json(args.spec) if getattr(args, "spec", None) else {}
-    if block_files:
-        spec = load_spec_from_blocks(block_files, base_spec=spec or None, index=index)
     hints = load_json(args.hints) if args.hints and Path(args.hints).is_file() else (
         load_json(work_dir / "extraction-hints.json") if (work_dir / "extraction-hints.json").is_file() else None
     )
@@ -1945,10 +1564,6 @@ def cmd_build(args):
 
     # 8. Assemble result.json strictly honoring output_contract & run validate_result
     draft_for_result = dict(spec.get("extra_contract_fields") or {})
-    if getattr(args, "answers", None):
-        for ak, av in _load_answers_file(args.answers).items():
-            if ak not in draft_for_result or draft_for_result[ak] in ("", "UNFILLED", None, [], {}):
-                draft_for_result[ak] = av
     if final_answer:
         draft_for_result["answer"] = final_answer
         draft_for_result.setdefault("summary", final_answer)
@@ -2073,10 +1688,8 @@ def main(argv=None):
     p_init.add_argument("--output", default="/app/output", type=Path)
     p_init.add_argument("--material", action="append", type=Path, default=[])
 
-    p_build = sub.add_parser("build", help="Compile --blocks and/or --spec -> merge, audit, query, export, validate & assemble result.json")
-    p_build.add_argument("--spec", default=None, type=Path, help="Optional path to kg-spec.json")
-    p_build.add_argument("--blocks", action="append", nargs="+", default=[], help="Zero-escape === block DSL file(s); repeatable and multi-file with idempotent ID override")
-    p_build.add_argument("--answers", default=None, type=Path, help="Optional JSON or KV answers file to populate UNFILLED dynamic output_contract fields")
+    p_build = sub.add_parser("build", help="Compile kg-spec.json -> merge, audit, query, export, validate & assemble result.json")
+    p_build.add_argument("--spec", required=True, type=Path)
     p_build.add_argument("--case", default="/input/case.json", type=Path)
     p_build.add_argument("--index", default="/app/work/material-index.json", type=Path)
     p_build.add_argument("--hints", type=Path)

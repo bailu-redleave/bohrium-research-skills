@@ -26,7 +26,6 @@ _SCRIPT_DIR = Path(__file__).resolve().parent
 if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
 
-from export_engine import build_structured_paper, render_clean_paper_markdown
 from formula_engine import (
     enrich_lines_with_rich_text,
     extract_formulas,
@@ -47,7 +46,6 @@ from pdf_utils import (
     ParseError,
     as_float,
     bbox_round,
-    bbox_union,
     box_center,
     import_pymupdf,
     join_positioned_words,
@@ -408,212 +406,6 @@ def extract_with_pdftotext(
     return pages, source, warnings
 
 
-def import_pdfplumber() -> Any | None:
-    try:
-        import pdfplumber  # type: ignore
-        return pdfplumber
-    except ImportError:
-        return None
-
-
-def extract_with_pdfplumber_document(
-    pdf_path: Path,
-    pdfplumber_mod: Any,
-    first_page: int,
-    last_page: int | None,
-    extract_tables: bool,
-) -> tuple[
-    list[dict[str, Any]],
-    dict[str, Any],
-    list[dict[str, Any]],
-    dict[int, list[dict[str, Any]]],
-    list[dict[str, Any]],
-]:
-    """Tier-2 text+font+rules extraction via pdfplumber when PyMuPDF is absent."""
-    try:
-        doc = pdfplumber_mod.open(str(pdf_path))
-    except Exception as exc:
-        msg = str(exc)
-        if "password" in msg.lower() or "encrypt" in msg.lower():
-            raise ParseError(f"The PDF is encrypted or password protected: {msg}", 4) from exc
-        raise ParseError(f"pdfplumber could not open the PDF: {msg}", 2) from exc
-
-    pages: list[dict[str, Any]] = []
-    tables: list[dict[str, Any]] = []
-    page_rules: dict[int, list[dict[str, Any]]] = {}
-    warnings: list[dict[str, Any]] = []
-
-    try:
-        total_pages = len(doc.pages)
-        final_page = min(last_page or total_pages, total_pages)
-        if first_page > final_page:
-            raise ParseError("The requested page range is empty.", 2)
-
-        for page_number in range(first_page, final_page + 1):
-            page = doc.pages[page_number - 1]
-            pw = round(float(page.width), 3)
-            ph = round(float(page.height), 3)
-            page_record: dict[str, Any] = {
-                "page": page_number,
-                "width": pw,
-                "height": ph,
-                "rotation": int(getattr(page, "rotation", 0) or 0),
-                "coordinate_space": "displayed_page_top_left",
-                "extraction": "text",
-                "blocks": [],
-                "images": [],
-                "reading_order": [],
-            }
-
-            words = page.extract_words(extra_attrs=["fontname", "size"]) or []
-            # Cluster words into visual lines by y-overlap / midpoint, then group adjacent lines into blocks
-            words.sort(key=lambda w: ((float(w["top"]) + float(w["bottom"])) / 2.0, float(w["x0"])))
-            line_groups: list[list[dict[str, Any]]] = []
-            for w in words:
-                wt, wb = float(w["top"]), float(w["bottom"])
-                wcy = (wt + wb) / 2.0
-                placed = False
-                for grp in reversed(line_groups[-4:]):
-                    gt = min(float(x["top"]) for x in grp)
-                    gb = max(float(x["bottom"]) for x in grp)
-                    gcy = (gt + gb) / 2.0
-                    if min(wb, gb) - max(wt, gt) >= 0.3 * min(max(1.0, wb - wt), max(1.0, gb - gt)) or abs(wcy - gcy) <= 3.5:
-                        grp.append(w)
-                        placed = True
-                        break
-                if not placed:
-                    line_groups.append([w])
-
-            raw_lines: list[dict[str, Any]] = []
-            for grp in line_groups:
-                grp.sort(key=lambda x: float(x["x0"]))
-                spans = [
-                    {
-                        "text": str(w.get("text", "")),
-                        "bbox": bbox_round([float(w["x0"]), float(w["top"]), float(w["x1"]), float(w["bottom"])]),
-                        "font": w.get("fontname"),
-                        "size": round(float(w["size"]), 3) if as_float(w.get("size")) is not None else None,
-                        "flags": 0,
-                        "bold": "bold" in str(w.get("fontname") or "").lower(),
-                        "italic": "italic" in str(w.get("fontname") or "").lower() or "oblique" in str(w.get("fontname") or "").lower(),
-                        "superscript_flag": False,
-                        "origin": [round(float(w["x0"]), 3), round(float(w["bottom"]), 3)],
-                    }
-                    for w in grp
-                ]
-                raw_lines.append({
-                    "bbox": bbox_union([s["bbox"] for s in spans]),
-                    "text": join_positioned_words(spans),
-                    "spans": spans,
-                    "dir": None,
-                    "wmode": None,
-                })
-
-            # Group consecutive lines into blocks when vertically close and horizontally overlapping
-            block_groups: list[list[dict[str, Any]]] = []
-            for ln in raw_lines:
-                lx0, ly0, lx1, ly1 = ln["bbox"]
-                lh = max(4.0, ly1 - ly0)
-                if block_groups:
-                    prev_ln = block_groups[-1][-1]
-                    px0, py0, px1, py1 = prev_ln["bbox"]
-                    x_ov = min(lx1, px1) - max(lx0, px0)
-                    if -2.0 <= ly0 - py1 <= max(8.0, lh * 0.95) and x_ov > 0:
-                        block_groups[-1].append(ln)
-                        continue
-                block_groups.append([ln])
-
-            for b_idx, b_lines in enumerate(block_groups, 1):
-                bid = f"p{page_number:04d}_b{b_idx:03d}"
-                for l_idx, ln in enumerate(b_lines, 1):
-                    ln["id"] = f"{bid}_l{l_idx:02d}"
-                blk_text = "\n".join(ln["text"] for ln in b_lines)
-                page_record["blocks"].append({
-                    "id": bid,
-                    "type": "text",
-                    "bbox": bbox_union([ln["bbox"] for ln in b_lines]),
-                    "source": "pdfplumber_words",
-                    "role": "body",
-                    "lines": b_lines,
-                    "text": blk_text,
-                    "character_count": nonempty_count(blk_text),
-                })
-
-            for img_idx, im in enumerate(getattr(page, "images", []) or [], 1):
-                ibox = bbox_round([float(im.get("x0", 0)), float(im.get("top", 0)), float(im.get("x1", 0)), float(im.get("bottom", 0))])
-                img_rec = {"id": f"p{page_number:04d}_i{img_idx:03d}", "page": page_number, "bbox": ibox, "width_px": im.get("width"), "height_px": im.get("height")}
-                page_record["images"].append(img_rec)
-                page_record["blocks"].append({"id": img_rec["id"], "type": "image", "bbox": ibox, "source": "pdf_image", "role": "image", "lines": [], "text": "", "character_count": 0})
-
-            page_record["character_count"] = sum(b["character_count"] for b in page_record["blocks"])
-
-            # Extract horizontal/vertical rules from pdfplumber lines & rects for Booktabs tables
-            rules: list[dict[str, Any]] = []
-            for ln in getattr(page, "lines", []) or []:
-                rx0, ry0, rx1, ry1 = float(ln["x0"]), float(ln["top"]), float(ln["x1"]), float(ln["bottom"])
-                rw, rh = abs(rx1 - rx0), abs(ry1 - ry0)
-                if rw >= 6.0 and rh <= 4.0:
-                    rules.append({"orientation": "horizontal", "bbox": bbox_round([rx0, ry0, rx1, ry1]), "width": round(rw, 3), "y": round((ry0 + ry1) / 2.0, 3)})
-                elif rh >= 6.0 and rw <= 4.0:
-                    rules.append({"orientation": "vertical", "bbox": bbox_round([rx0, ry0, rx1, ry1]), "height": round(rh, 3), "x": round((rx0 + rx1) / 2.0, 3)})
-            for rc in getattr(page, "rects", []) or []:
-                rx0, ry0, rx1, ry1 = float(rc["x0"]), float(rc["top"]), float(rc["x1"]), float(rc["bottom"])
-                rw, rh = abs(rx1 - rx0), abs(ry1 - ry0)
-                if rw >= 6.0 and rh <= 4.0:
-                    rules.append({"orientation": "horizontal", "bbox": bbox_round([rx0, ry0, rx1, ry1]), "width": round(rw, 3), "y": round((ry0 + ry1) / 2.0, 3)})
-                elif rw >= 120.0 and 8.0 <= rh <= 38.0:
-                    fill = rc.get("non_stroking_color")
-                    if isinstance(fill, (tuple, list)) and fill and any(float(c) < 0.98 for c in fill):
-                        rules.append({"orientation": "horizontal", "bbox": bbox_round([rx0, ry0, rx1, ry0 + 0.5]), "width": round(rw, 3), "y": round(ry0, 3), "from_shading": True})
-                        rules.append({"orientation": "horizontal", "bbox": bbox_round([rx0, ry1 - 0.5, rx1, ry1]), "width": round(rw, 3), "y": round(ry1, 3), "from_shading": True})
-            page_rules[page_number] = rules
-
-            if extract_tables:
-                try:
-                    for t_idx, tbl in enumerate(page.find_tables(), 1):
-                        rows = tbl.extract()
-                        row_cnt = len(rows)
-                        col_cnt = max((len(r) for r in rows), default=0)
-                        if row_cnt <= 1 and col_cnt <= 1:
-                            continue
-                        tables.append({
-                            "id": f"p{page_number:04d}_pl{t_idx:02d}",
-                            "page": page_number,
-                            "bbox": bbox_round(tbl.bbox),
-                            "coordinate_space": "displayed_page_top_left",
-                            "engine": "pdfplumber.find_tables",
-                            "row_count": row_cnt,
-                            "column_count": col_cnt,
-                            "header_row_count": 1 if row_cnt >= 2 else 0,
-                            "rows": rows,
-                            "cells": [bbox_round(cell) if cell else None for row in tbl.rows for cell in row.cells],
-                            "header": None,
-                            "source_line_ids": [],
-                            "verification": "engine_extracted_requires_visual_check",
-                        })
-                except Exception as exc:
-                    warnings.append({"code": "table_extraction_error", "page": page_number, "message": str(exc)})
-            pages.append(page_record)
-
-        if extract_tables:
-            bt_all: list[dict[str, Any]] = []
-            for pg_rec in pages:
-                bt_all.extend(extract_booktabs_tables(pg_rec, page_rules.get(int(pg_rec["page"]), [])))
-            tables = reconcile_tables(tables, bt_all)
-
-        metadata = {str(k): v for k, v in (doc.metadata or {}).items() if v not in (None, "")}
-        source = {
-            "backend": "pdfplumber",
-            "backend_version": getattr(pdfplumber_mod, "__version__", "unknown"),
-            "metadata": metadata,
-            "pdf_page_count": total_pages,
-            "coordinate_space": "displayed_page_top_left",
-        }
-        return pages, source, tables, page_rules, warnings
-    finally:
-        doc.close()
-
-
 def table_caption_pages(pages: Sequence[dict[str, Any]]) -> list[int]:
     return [
         int(page["page"])
@@ -831,8 +623,6 @@ def make_manifest(output_directory: Path, source_sha256: str) -> dict[str, Any]:
     files: dict[str, Any] = {}
     for name in (
         "overview.md",
-        "structured_paper.json",
-        "clean_paper.md",
         "document.json",
         "document.md",
         "tables.json",
@@ -872,16 +662,10 @@ def parse_pdf(arguments: argparse.Namespace) -> dict[str, Any]:
     if arguments.backend == "pymupdf" and fitz is None:
         raise ParseError("PyMuPDF backend was requested but neither pymupdf nor fitz is installed.", 3)
     pdftotext = shutil.which("pdftotext")
-    plumber_mod = import_pdfplumber() if (fitz is None and arguments.backend == "auto") else None
 
     if fitz is not None:
         pages, source, tables, page_rules, vector_figures_by_page, backend_warnings = extract_with_pymupdf(
             pdf_path, fitz, arguments.first_page, arguments.last_page, not arguments.no_tables
-        )
-        warnings.extend(backend_warnings)
-    elif plumber_mod is not None:
-        pages, source, tables, page_rules, backend_warnings = extract_with_pdfplumber_document(
-            pdf_path, plumber_mod, arguments.first_page, arguments.last_page, not arguments.no_tables
         )
         warnings.extend(backend_warnings)
     elif arguments.backend in ("auto", "pdftotext") and pdftotext:
@@ -892,7 +676,7 @@ def parse_pdf(arguments: argparse.Namespace) -> dict[str, Any]:
     elif arguments.backend == "pdftotext":
         raise ParseError("pdftotext backend was requested but the executable was not found on PATH.", 3)
     else:
-        raise ParseError("No PDF text backend is available. Install PyMuPDF, pdfplumber, or provide Poppler pdftotext on PATH.", 3)
+        raise ParseError("No PDF text backend is available. Install PyMuPDF or provide Poppler pdftotext on PATH.", 3)
 
     source.update({"file_name": pdf_path.name, "sha256": source_sha256, "parser_version": VERSION})
     if arguments.last_page is not None and (not pages or pages[-1]["page"] < arguments.last_page):
@@ -1024,71 +808,6 @@ def parse_pdf(arguments: argparse.Namespace) -> dict[str, Any]:
             "message": "Table captions were found on these pages but fewer structured tables were extracted. Use render_inspect.py to visually inspect and transcribe if required.",
         })
 
-    # Step 8b: Independent self-check (heading number gaps, table slot conservation, PyMuPDF word recall)
-    recommended_actions: list[str] = []
-    top_sec_nums: list[int] = []
-    for sec in sections:
-        m_sn = re.match(r"^(\d+)(?:\.|\s|$)", str(sec.get("title") or "").strip())
-        if m_sn and int(sec.get("level") or 1) == 1:
-            num_v = int(m_sn.group(1))
-            if 1 <= num_v <= 30 and num_v not in top_sec_nums:
-                top_sec_nums.append(num_v)
-    heading_gaps: list[int] = []
-    if len(top_sec_nums) >= 2:
-        for exp_n in range(min(top_sec_nums), max(top_sec_nums)):
-            if exp_n not in top_sec_nums:
-                heading_gaps.append(exp_n)
-    if heading_gaps:
-        warnings.append({
-            "code": "heading_sequence_gap",
-            "missing_numbers": heading_gaps,
-            "message": f"Top-level numbered heading gap(s) detected: missing section(s) {heading_gaps}. Check document.md/overview.md for missed headings.",
-        })
-        recommended_actions.append(f"Inspect missing top-level section number(s) {heading_gaps} in document.md.")
-
-    slot_mismatch_tables = [t["id"] for t in tables if not (t.get("grid_audit") or {}).get("slot_conservation_ok", True)]
-    if slot_mismatch_tables:
-        recommended_actions.append(f"Visually inspect table(s) with grid slot mismatch via render_inspect.py: {slot_mismatch_tables[:5]}")
-
-    low_recall_pages: list[dict[str, Any]] = []
-    if fitz is not None and source["backend"] == "pymupdf":
-        try:
-            with fitz.open(str(pdf_path)) as raw_doc:
-                for page in pages:
-                    if page.get("extraction") == "ocr":
-                        continue
-                    pno = int(page["page"])
-                    if not (1 <= pno <= raw_doc.page_count):
-                        continue
-                    raw_toks = set(re.findall(r"[A-Za-z0-9]{3,}|[\u4e00-\u9fff]{2}", raw_doc[pno - 1].get_text("text") or ""))
-                    if len(raw_toks) < 20:
-                        continue
-                    parsed_txt = " ".join(
-                        str(ln.get("text") or "")
-                        for blk in page.get("blocks", [])
-                        if blk.get("type") == "text"
-                        for ln in blk.get("lines", [])
-                    )
-                    parsed_toks = set(re.findall(r"[A-Za-z0-9]{3,}|[\u4e00-\u9fff]{2}", parsed_txt))
-                    recall = round(len(raw_toks & parsed_toks) / max(1, len(raw_toks)), 4)
-                    if recall < 0.90:
-                        low_recall_pages.append({"page": pno, "word_recall": recall})
-        except Exception:
-            pass
-    if low_recall_pages:
-        warnings.append({
-            "code": "low_word_recall",
-            "pages": low_recall_pages,
-            "message": f"Parsed text word recall < 90% on page(s) {[x['page'] for x in low_recall_pages]}; verify missing sidebars/footnotes via render_inspect.py.",
-        })
-        recommended_actions.append(f"Render and check low-recall page(s): {[x['page'] for x in low_recall_pages]}")
-    if garbled_pages:
-        recommended_actions.append(f"Garbled encoding on page(s) {garbled_pages}; verify OCR layer or run --ocr always.")
-    if caption_deficit and not arguments.no_tables:
-        recommended_actions.append(f"Table caption without extracted structure on page(s) {caption_deficit}; render crops and transcribe if needed.")
-
-    self_check_verdict = "fail" if (not any(p.get("character_count", 0) for p in pages)) else ("warn" if (recommended_actions or warnings) else "pass")
-
     # Compute QC status
     partial_codes = {
         "ocr_unavailable", "ocr_language_unavailable", "ocr_failed", "ocr_disabled", "ocr_empty", "ocr_aborted_after_failures",
@@ -1151,29 +870,16 @@ def parse_pdf(arguments: argparse.Namespace) -> dict[str, Any]:
         "reference_count": len(references),
         "continuation_link_count": len(continuations),
         "warnings": warnings,
-        "self_check": {
-            "verdict": self_check_verdict,
-            "heading_sequence_gaps": heading_gaps,
-            "table_slot_mismatch_ids": slot_mismatch_tables,
-            "low_word_recall_pages": low_recall_pages,
-            "recommended_actions": recommended_actions,
-        },
         "targeted_visual_review_targets": [
-            *[f"table:{t['id']}" for t in tables if t.get("has_merged_cells") or "fallback_review_candidate" in t or t.get("engine") == "borderless_spatial_fallback" or t["id"] in slot_mismatch_tables],
+            *[f"table:{t['id']}" for t in tables if t.get("has_merged_cells") or "fallback_review_candidate" in t or t.get("engine") == "borderless_spatial_fallback"],
             *[f"formula:{f['id']}" for f in formulas if f.get("glyph_risk") not in ("clean", None)],
             *[f"page:{p['page']}" for p in pages if p.get("extraction") == "ocr" or (p.get("page_quality") or {}).get("page_type") in ("scanned_no_text", "garbled_font_encoding")],
         ],
     }
 
     # Write all outputs
-    structured_paper = build_structured_paper(
-        document, sections, tables, logical_tables, formulas, figures, references, qc
-    )
-    qc["paragraphs_count"] = structured_paper["structure_coverage"]["paragraphs_count"]
     write_json(output_directory / "document.json", document)
     (output_directory / "document.md").write_text(document_markdown(document, tables), encoding="utf-8")
-    write_json(output_directory / "structured_paper.json", structured_paper)
-    (output_directory / "clean_paper.md").write_text(render_clean_paper_markdown(structured_paper), encoding="utf-8")
     (output_directory / "overview.md").write_text(
         overview_markdown(document, sections, tables, logical_tables, formulas, figures, references, qc),
         encoding="utf-8",
@@ -1196,14 +902,11 @@ def parse_pdf(arguments: argparse.Namespace) -> dict[str, Any]:
         "backend": source["backend"],
         "pages": len(pages),
         "sections": len(sections),
-        "paragraphs": structured_paper["structure_coverage"]["paragraphs_count"],
         "tables": len(tables),
         "logical_tables": len(logical_tables),
         "formulas": len(formulas),
         "references": len(references),
         "warnings": len(warnings),
-        "self_check_verdict": self_check_verdict,
-        "recommended_actions": recommended_actions,
         "targeted_review_count": len(qc["targeted_visual_review_targets"]),
     }
 
