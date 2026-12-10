@@ -50,7 +50,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "3.0.0"
+ENGINE_VERSION = "2.0.0"
 
 ALLOWED_TOPIC_STATUSES = ("emerging", "growing", "merging", "splitting", "plateau", "declining")
 ALLOWED_GAP_TYPES = (
@@ -454,18 +454,6 @@ def cmd_init(args: argparse.Namespace) -> int:
     }
     write_json_lf(work_dir / "frontier-spec.starter.json", starter_spec)
 
-    # Pre-compute recurring domain term trajectories by year to aid topic-evolution tracking
-    term_years: dict[str, set[str]] = collections.defaultdict(set)
-    stop_t = {"the", "and", "for", "with", "from", "that", "this", "using", "based", "study", "analysis", "results", "paper", "method", "model", "data", "system"}
-    for r in records:
-        yr_s = str(r["year"] or "NoYear")
-        blob = f"{r['title']} {r['venue']}"
-        for tok in set(re.findall(r"[A-Za-z][A-Za-z0-9_-]{3,}|[\u4e00-\u9fff]{2,4}", blob)):
-            tl = tok.lower()
-            if tl not in stop_t and not tl.isdigit():
-                term_years[tl].add(yr_s)
-    multi_rec_terms = sorted(((len(yrs), sorted(yrs), t) for t, yrs in term_years.items() if len(yrs) >= 2), key=lambda x: (-x[0], x[2]))[:20]
-
     brief = [
         f"# Frontier & Trend Analysis Brief — `{case_id}`",
         "",
@@ -480,22 +468,18 @@ def cmd_init(args: argparse.Namespace) -> int:
     ]
     for sl in slices:
         brief.append(f"| `{sl['window']}` | {sl['count']} | {sl['share']:.4f} | {sl['growth_rate'] if sl['growth_rate'] is not None else '-'} | `{', '.join(sl['record_ids'][:8])}` |")
-    if multi_rec_terms:
-        brief.extend(["", "## Cross-Year Recurring Terms (Topic Evolution Leads)", ""])
-        for _, yrs, term in multi_rec_terms:
-            brief.append(f"- `{term}`: years `{', '.join(yrs)}`")
     brief.extend(["", "## Extracted Records Overview", ""])
     for r in records[:40]:
-        brief.append(f"- **`{r['record_id']}`** ({r['year'] or 'NO_YEAR'}, `{r['date_type']}`, venue=`{r['venue'] or '-'}`, doi=`{r['doi'] or '-'}`, src=`{r['source_id']}`): {r['title']}")
+        brief.append(f"- **`{r['record_id']}`** ({r['year'] or 'NO_YEAR'}, `{r['date_type']}`, src=`{r['source_id']}`): {r['title']}")
     write_text_lf(work_dir / "case-brief.md", "\n".join(brief))
 
-    # Dump full un-truncated case contract + all 9-10 actual sources/records into corpus-digest.md (up to 56 KB)
+    # Dump full un-truncated case contract + all 9-10 actual sources/records into corpus-digest.md (up to 36 KB)
     dig = [
         f"# Full Case Contract & Multi-Source Corpus Digest — `{case_id}`",
         "",
         "## Exact `/input/case.json` Contract & Research Questions",
         "```json",
-        json.dumps(case_obj, ensure_ascii=False, indent=2)[:12000],
+        json.dumps(case_obj, ensure_ascii=False, indent=2)[:8000],
         "```",
         "",
         "## Complete Source Records & Paragraphs",
@@ -505,8 +489,8 @@ def cmd_init(args: argparse.Namespace) -> int:
     for para in paragraphs:
         pg = f" | p.{para['page']}" if para.get("page") else ""
         ch = f"### `{para['paragraph_id']}` ({para['section']}{pg})\n{para['text']}\n\n"
-        if used_c + len(ch) > 52000:
-            dig.append("*(Digest capped at 52 KB; inspect remaining files directly under /input/.)*")
+        if used_c + len(ch) > 32000:
+            dig.append("*(Digest capped at 32 KB; inspect remaining files directly under /input/.)*")
             break
         dig.append(ch)
         used_c += len(ch)
@@ -783,42 +767,14 @@ def cmd_build(args: argparse.Namespace) -> int:
         rep.extend(["", "## Additional Synthesis Notes", "", answer_md.strip(), ""])
     write_text_lf(output_dir / "frontier-trend-report.md", "\n".join(rep))
 
-    # Emit 1-page independent audit checklist + standalone recompute_trends.py for independent reviewer verification
-    chk_lines = [
-        f"# Frontier Audit Verification Checklist — `{cid_str}`",
-        "",
-        f"- **Date Basis**: `{date_basis}` | **Total Slices**: `{len(slice_rows)}` (`{total_slice_count}` records) | **Grounded Quotes**: `{quotes_matched}/{quotes_total}`",
-        "",
-        "| Pillar | ID | Summary | Source & Location | Verified |",
-        "|---|---|---|---|---|",
-    ]
-    for er in ev_rows:
-        chk_lines.append(f"| `{er['pillar']}` | `{er['item_id']}` | {str(er['claim_or_finding'])[:85].replace('|', '/')} | `{er['source_id']}` {er['location']} | `{er['quote_verified']}` |")
-    write_text_lf(output_dir / "frontier-audit-checklist.md", "\n".join(chk_lines))
-
-    recomp_code = (
-        "#!/usr/bin/env python3\n"
-        '"""Independent temporal-slice share/growth & grounding verifier."""\n'
-        "import sys\nsys.dont_write_bytecode = True\nimport csv, pathlib\n"
-        "root = pathlib.Path(__file__).resolve().parent\n"
-        "slices = list(csv.DictReader((root / 'temporal-slices.csv').open('r', encoding='utf-8')))\n"
-        "ev = list(csv.DictReader((root / 'evidence-matrix.csv').open('r', encoding='utf-8')))\n"
-        "tot = sum(int(r['count']) for r in slices)\n"
-        "ver = sum(1 for r in ev if r.get('quote_verified') == 'True')\n"
-        "print(f'Recomputed temporal slices={len(slices)}, total_records={tot}, evidence_verified={ver}/{len(ev)}')\n"
-    )
-    write_text_lf(output_dir / "recompute_trends.py", recomp_code)
-
     artifacts = [
         "result.json",
         "frontier-trend-report.md",
-        "frontier-audit-checklist.md",
         "temporal-slices.csv",
         "topic-evolution.csv",
         "representative-works.csv",
         "research-gaps.csv",
         "evidence-matrix.csv",
-        "recompute_trends.py",
         "validation.json",
     ]
     contract = extract_contract_schema(case_obj)

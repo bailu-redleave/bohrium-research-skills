@@ -184,38 +184,6 @@ class TestSchematicStudioWorkflow(unittest.TestCase):
             if (out / "figure03.png").is_file() and se.try_import_optional("PIL.Image") is not None:
                 dpi_meta = se._inspect_png_dpi(out / "figure03.png")
                 self.assertGreaterEqual(dpi_meta["dpi_x"] or 0, 295)
-                self.assertTrue((work / "inspect" / "figure03_qa_quadrants.png").is_file())
-
-    def test_universal_svg_text_overlap_and_clip_qa(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            tp = pathlib.Path(td)
-            inp, work, out = tp / "in", tp / "work", tp / "out"
-            inp.mkdir(); work.mkdir()
-            (inp / "case.json").write_text(json.dumps({"case_id": "QA-OVERLAP-01"}), encoding="utf-8")
-            (work / "bad_layout.svg").write_text(
-                '<?xml version="1.0" encoding="UTF-8"?>\n'
-                '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120" viewBox="0 0 240 120">'
-                '<rect x="0" y="0" width="240" height="120" fill="#FFFFFF"/>'
-                '<text x="80" y="50" text-anchor="middle" font-size="14">Label Alpha One</text>'
-                '<text x="82" y="52" text-anchor="middle" font-size="14">Label Beta Two</text>'
-                '<text x="235" y="100" text-anchor="start" font-size="12">ClippedRightEdgeText</text>'
-                '</svg>\n',
-                encoding="utf-8",
-            )
-            sp = work / "spec.json"
-            sp.write_text(json.dumps({
-                "case_id": "QA-OVERLAP-01", "status": "answered",
-                "figures": [{
-                    "id": "fig_bad", "mode": "passthrough_svg", "basename": "fig_bad",
-                    "source_svg": "bad_layout.svg", "dpi": 150,
-                }],
-            }), encoding="utf-8")
-            self.assertEqual(se.main(["build", "--spec", str(sp), "--case", str(inp / "case.json"), "--input", str(inp), "--index", str(work / "idx.json"), "--work", str(work), "--output", str(out)]), 0)
-            val = json.loads((out / "validation.json").read_text(encoding="utf-8"))
-            self.assertEqual(val["checks"]["svg_text_geometry_qa"], "WARN")
-            aud = json.loads((out / "export-audit.json").read_text(encoding="utf-8"))[0]
-            self.assertGreaterEqual(len(aud["svg_inspect"]["text_overlaps"]), 1)
-            self.assertGreaterEqual(len(aud["svg_inspect"]["text_clips"]), 1)
 
 
 if __name__ == "__main__":

@@ -4,11 +4,11 @@ description: >-
   面向真实多文件科研资料库执行可复核、幂等、可回滚的文献分类、受控标签生成、规范自动命名、哈希+DOI+标题去重、版本关系维护与批量整理：真实物化目录树至 /app/output/library/（不修改只读 /input/），对重复下载/预印本/别名副本做非破坏性归档（_archive/），对损坏/加密/无文本层扫描件诚实隔离（_quarantine/），禁止凭空补造作者/年份/DOI，并生成可运行回滚脚本 rollback.py 与全量 SHA-256 操作日志。不适用于单篇精读翻译、论文润色或在线文献检索发现。
 license: MIT
 metadata:
-  version: "3.0.0"
+  version: "1.0.0"
   compatibility: "Python 3.9+ stdlib core; optional silent PyMuPDF/python-docx with safe fallback"
 ---
 
-# 文献分类、命名、去重与可回滚整理引擎（Literature Library Curator v3.0）
+# 文献分类、命名、去重与可回滚整理引擎（Literature Library Curator v1.0）
 
 > **运行预算护栏**：单案例上限 **64 请求 / 900 秒 / 16,384 tokens**。坚持 **2 条核心命令（`init` → 核对元数据与整理方案 → `build` 真实落盘与校验）**，控制在 **6–12 步**内交付；stdout 仅输出精简摘要。
 

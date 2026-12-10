@@ -1,4 +1,4 @@
-# SUBMISSION — 科研示意图生成、无损编辑与溯源引擎（`scientific-schematic-studio` v4.0.0）
+# SUBMISSION — 科研示意图生成、无损编辑与溯源引擎（`scientific-schematic-studio` v2.0.0）
 
 ## 1. 好任务
 

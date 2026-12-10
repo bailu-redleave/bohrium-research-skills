@@ -29,11 +29,9 @@ import datetime
 import difflib
 import io
 import json
-import os
 import pathlib
 import re
 import shutil
-import stat
 import unicodedata
 from typing import Any
 
@@ -57,7 +55,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "3.0.0"
+ENGINE_VERSION = "1.0.0"
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
 ALLOWED_ACTIONS = ("copy_primary", "archive_duplicate", "archive_superseded", "archive_alias", "quarantine_unreadable")
@@ -137,20 +135,15 @@ def _norm_title_key(title: str) -> str:
 
 
 def _inspect_file(path: pathlib.Path, rel: str) -> dict[str, Any]:
-    st = path.stat()
-    size = st.st_size
+    size = path.stat().st_size
     ext = path.suffix.lower()
     digest = sha256_file(path)
-    parent_dir = pathlib.Path(rel).parent.as_posix()
     rec: dict[str, Any] = {
         "source_rel": rel,
         "filename": path.name,
         "ext": ext,
         "bytes": size,
         "sha256": digest,
-        "permissions_octal": oct(stat.S_IMODE(st.st_mode)),
-        "directory_tier": "." if parent_dir in ("", ".") else parent_dir,
-        "directory_depth": max(0, len(pathlib.Path(rel).parts) - 1),
         "readable": True,
         "quarantine_reason": "",
         "title": "",
@@ -530,14 +523,6 @@ def cmd_build(args: argparse.Namespace) -> int:
         errors.append("plan['items'] is empty; must cover all real input files.")
 
     seen_sources: set[str] = set()
-    sha_to_grp = {g["sha256"]: f"DUP{gi:02d}" for gi, g in enumerate(exact_dup_groups, start=1)}
-    rel_to_vdiff: dict[str, list[str]] = collections.defaultdict(list)
-    for vr in list(plan.get("version_relationships") or []):
-        rt = str(vr.get("relation_type") or "")
-        p_r, r_r = str(vr.get("primary_source_rel") or ""), str(vr.get("related_source_rel") or "")
-        if p_r and r_r:
-            rel_to_vdiff[p_r].append(f"primary_of:{r_r}({rt})")
-            rel_to_vdiff[r_r].append(f"{rt}_of:{p_r}")
     used_dests: set[str] = set()
     operations: list[dict[str, Any]] = []
     manifest_rows: list[dict[str, Any]] = []
@@ -631,17 +616,12 @@ def cmd_build(args: argparse.Namespace) -> int:
             "sha256": src_sha,
             "verified_copy": dest_sha == src_sha,
         })
-        inv_meta = inv_by_rel.get(src_rel) or {}
         manifest_rows.append({
             "source_rel": src_rel,
             "dest_rel": f"library/{dest_rel_in_lib}",
             "action": action,
             "doc_type": doc_type,
-            "directory_tier": inv_meta.get("directory_tier", "."),
-            "permissions_octal": inv_meta.get("permissions_octal", oct(stat.S_IMODE(src_path.stat().st_mode))),
-            "duplicate_group_id": sha_to_grp.get(src_sha, ""),
             "version_status": it.get("version_status", "unknown"),
-            "version_diff_summary": "; ".join(rel_to_vdiff.get(src_rel) or []) or "unique_standalone",
             "title": it.get("title", "UNKNOWN"),
             "authors": it.get("authors", "UNKNOWN"),
             "year": it.get("year") if it.get("year") is not None else "",
@@ -721,8 +701,7 @@ def cmd_build(args: argparse.Namespace) -> int:
     checks["reversible_rollback_manifest"] = "PASS" if ((output_dir / "rollback.py").is_file() and (output_dir / "operations-log.json").is_file()) else "WARN"
 
     _write_csv_lf(output_dir / "library-manifest.csv", [
-        "source_rel", "dest_rel", "action", "doc_type", "directory_tier", "permissions_octal",
-        "duplicate_group_id", "version_status", "version_diff_summary",
+        "source_rel", "dest_rel", "action", "doc_type", "version_status",
         "title", "authors", "year", "venue", "doi", "tags", "missing_fields",
         "sha256", "classification_rationale",
     ], manifest_rows)
@@ -809,10 +788,6 @@ def cmd_build(args: argparse.Namespace) -> int:
             "change_log": list(plan.get("change_log") or []),
         },
     }
-    if isinstance(plan.get("contract_fields"), dict):
-        for ck, cv in plan["contract_fields"].items():
-            if ck not in ("case_id", "status"):
-                raw_result[ck] = cv
     adapted = adapt_result_to_contract(raw_result, case_obj)
     clear_checkpoint_marker(work_dir)
     result_path = output_dir / "result.json"

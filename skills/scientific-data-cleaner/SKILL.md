@@ -4,11 +4,11 @@ description: >-
   面向含存储/编码故障、数据字典、分指标单位与质控规则及清洗工单的已发表科研汇总转录表，执行只读字节与字段级故障体检、外置声明式规则清洗（编码/全角/乱码修复、真值 0 与缺失/哨兵码/未检出/低于检出限严格分离、可逆单位换算、真实主键精确与近似去重、物理/质控越界仅打标不静默删改）、零漂移结果表反算质量报告与单元格级审计日志，交付可独立复核的 cleaned/*.csv、cleaning-rules.json、cleaning-audit-log.csv、reproduce_clean.py 与 result.json。绝不覆盖 /input/，严禁对缺失/无效源值均值填补或推断总体统计量。
 license: MIT
 metadata:
-  version: "2.0.0"
+  version: "1.0.0"
   compatibility: "Python 3.9+ stdlib only (zero external runtime dependencies)"
 ---
 
-# 科研数据清洗、外置规则执行与零漂移质控引擎（Scientific Data Cleaner v2.0）
+# 科研数据清洗、外置规则执行与零漂移质控引擎（Scientific Data Cleaner v1.0）
 
 > **运行预算护栏**：单案例上限 **64 请求 / 900 秒 / 16,384 tokens**。坚持 **2 条核心命令（`init` → 精读字典/规则/工单并编写外置规则 → `build`）**，控制在 **6–12 步**内交付；stdout 仅输出精简摘要。
 
@@ -44,7 +44,7 @@ python3 "$SKILL_ROOT/scripts/clean_engine.py" init \
 1. **绝不修改 `/input/` 原文件**：全部清洗产物仅写至 `/app/output/cleaned/`；`build` 自动复核 `/input/` SHA-256 零篡改。
 2. **严禁均值/中位数/0 静默填补，严禁推断原始总体统计量**：输入为已发表汇总转录表（非原始实验观测），缺失、无效哨兵码（如 `-999`/`NA`）、`not_detected` 与 `below_LOD`（`<LOD`）必须置空数值格并在伴生 `*_status` 列打显式语义标签（`missing_entry` / `invalid_sentinel` / `not_detected` / `below_LOD`），**绝不填补均值/0 或冒充原始实验推断总体分布**。
 3. **真值 `0` 与缺失/未检出严格分离**：真实测得/公布的 `0` 必须完整保留为数值 `0`；`ND`/`<LOD`/哨兵码绝不可压成 `0`。
-4. **按数据字典声明精确单位换算与日期标准**：宽表行内单位写入 `column_rules[].unit_conversions`，长表分离的指标/数值/单位列写入 `table_rules[].per_metric_rules[]`（含 `metric_column`、`value_column`、`unit_column`、`metric_match` 与精确换算因子），日期列标 `role: "date"` 规范化为 ISO-8601（歧义日期仅打标不猜月/日顺序），全部换算自动归入可逆 `unit-mapping-table.csv`；未声明换算因子的异常单位保留原值并在 `*_qc_flag` 打标。
+4. **按数据字典声明精确单位换算与有效位**：在 `column_rules[].unit_conversions` 显式写入源单位到 `target_unit` 的精确换算因子（如 `{"ug/mL": 1.0, "µg/mL": 1.0, "mg/L": 1.0, "µg/L": 0.001}`）；未声明换算因子的异常单位保留原值并在 `*_qc_flag` 打标，绝不静默丢弃单位或胡乱换算。
 5. **按真实主键去重并记录取舍依据**：在 `primary_key_columns` 与 `dedup_policy` 指定真实复合主键、`normalize_key: true` 与保留策略（`most_complete` / `first` / `last`），确保 `rows_raw - dedup_removed == rows_cleaned` 且每条删并均有单元格/行级审计记录。
 6. **物理/质控越界异常仅打标保留，不静默删行**：对超出 `physical_min` / `physical_max` 或数值列混入非数字字符的条目写入 `*_qc_flag` 与 `cleaning-audit-log.csv` 并保留原值，留给下游复核。
 7. **报告数字 100% 由落盘清洗表反算，杜绝表文不一**：严禁手工臆填清洗后行数或缺失率，`build` 直接重读 `/app/output/cleaned/*.csv` 反算每张表与每列统计。
@@ -64,4 +64,4 @@ python3 "$SKILL_ROOT/scripts/clean_engine.py" build \
 
 默认非阻断收敛（`rc=0`，问题写入 `warnings` 与 `validation.json`；严格模式加 `--strict`）。自动执行声明式规则生成清洗表、反算列级统计、验证 9 重护栏、输出独立复核 CLI `reproduce_clean.py` 并清除 `.checkpoint_sha`。
 
-- **完整交付物（`/app/output/`）**：`result.json`、`cleaned/*_cleaned.csv`、`data-quality-report.md`、`quality-summary.json`、`cleaning-rules.json`、`cleaning-audit-log.csv`、`unit-mapping-table.csv`、`reproduce_clean.py`、`validation.json`。**最终回复中直接给出清洗前后行数与去重核对表、编码/单位/日期/哨兵码/未检出/越界异常处置摘要、字段级质量统计表、无填补/非原始实验边界声明及 `/app/output/` 文件清单。**
+- **完整交付物（`/app/output/`）**：`result.json`、`cleaned/*_cleaned.csv`、`data-quality-report.md`、`quality-summary.json`、`cleaning-rules.json`、`cleaning-audit-log.csv`、`reproduce_clean.py`、`validation.json`。**最终回复中直接给出清洗前后行数与去重核对表、编码/单位/哨兵码/未检出/越界异常处置摘要、字段级质量统计表、无填补/非原始实验边界声明及 `/app/output/` 文件清单。**
