@@ -1,0 +1,20 @@
+{
+  "case_id": "SYNTHETIC_FACT_AUDIT_CASE",
+  "status": "answered",
+  "scope_boundary": "Source-bound citation and factual audit grounded strictly in provided manuscript and reference excerpts; no forced defect verdicts and no unverified live external database lookups.",
+  "executive_summary": "Audited manuscript_draft.md across all 6 facets: caught 1 unsupported citation overclaim (Ref [1] Smith 2023) and 1 abstract-vs-table sample-size mismatch (n=48 vs n=42); clean facets honestly marked pass_no_defect_found.",
+  "facet_reviews": {
+    "factual_verification": {"status": "issues_found", "summary": "Abstract states n=48 while Table 1 sums to n=42."},
+    "citation_support": {"status": "issues_found", "summary": "Ref [1] only supports room-temperature testing, not 80 C durability claimed in Section 2."},
+    "method_design": {"status": "pass_no_defect_found", "summary": "Controls and protocol steps are internally coherent in the provided excerpt."},
+    "statistical_reporting": {"status": "pass_no_defect_found", "summary": "Mean and SD reporting is consistent with Table 1."},
+    "argument_chain": {"status": "issues_found", "summary": "Section 2 extrapolates 25 C cited evidence to 80 C durability."},
+    "academic_integrity": {"status": "needs_human_verification", "summary": "COI and code repository link require external verification outside the local snapshot."}
+  },
+  "citation_checks": [],
+  "findings": [],
+  "exceptions": [],
+  "uncertainties": ["Unprovided external references marked indeterminate."],
+  "change_log": ["Audited all 6 facets and grounded quotes verbatim."],
+  "contract_fields": {}
+}
