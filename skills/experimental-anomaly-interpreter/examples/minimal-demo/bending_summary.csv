@@ -1,0 +1,9 @@
+sample_id,batch,channel,thickness_mm,peak_load_n
+S01,A,CH1,2.0,30.8
+S02,A,CH1,2.0,31.2
+S03,A,CH1,2.0,31.5
+S04,A,CH1,2.0,30.9
+S05,B,CH1,2.0,31.4
+S06,B,CH1,2.0,31.1
+S07,B,CH1,2.0,31.6
+S08,B,CH2,2.0,62.4

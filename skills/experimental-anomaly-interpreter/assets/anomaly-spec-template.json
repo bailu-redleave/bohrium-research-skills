@@ -1,0 +1,28 @@
+{
+  "case_id": "SYNTHETIC_ANOMALY_CASE",
+  "status": "answered",
+  "scope_boundary": "Grounded strictly in provided experimental data, workbooks, and logs; no fabricated wet measurements, unmeasured replicates, or unproven causal claims; source unit/method/threshold ambiguities retained.",
+  "executive_summary": "Identified linear load-deflection trend across batches A/B and 1 localized Batch B Channel 2 outlier (62.4 vs median 31.2, >1.5x IQR) with 2 ranked causes and concrete verification steps.",
+  "trends": [
+    {"trend_id": "TR01", "metric": "peak_load_n", "direction_and_magnitude": "Median 31.2 N (IQR 1.4 N) across normal specimens S01-S07.", "interval_and_control": "Batch A baseline vs Batch B", "source_ref": "bending_summary.csv"}
+  ],
+  "anomalies": [
+    {"anomaly_id": "AN01", "source_rel": "bending_summary.csv", "location_dimension": "Batch B / Channel CH2 / Sample S08", "observed_value": "62.4 N", "threshold_or_baseline": "Upper IQR fence 34.0 N (median 31.2 N)", "deviation_description": "Exactly 2.0x median peak load, isolated to CH2."}
+  ],
+  "candidate_causes": [
+    {"rank": 1, "hypothesis": "CH2 load-cell 2x gain calibration offset", "supporting_evidence": ["Exact 2.0x ratio localized to CH2"], "excluding_or_weakening_evidence": ["No raw calibration file attached yet"], "correlation_vs_causation_note": "Channel co-occurrence is correlational until CH2 calibration log is inspected."},
+    {"rank": 2, "hypothesis": "Double-thickness specimen loading error on S08", "supporting_evidence": ["Could double bending stiffness"], "excluding_or_weakening_evidence": ["Nominal thickness recorded as 2.0 mm"], "correlation_vs_causation_note": "Requires physical micrometer re-check of S08."}
+  ],
+  "verification_steps": [
+    {"step_id": "VS01", "target_file_or_log": "equipment_log.md (CH2 calibration table)", "actionable_check": "Compare CH2 gain factor against CH1 on 2025-02-10 run date.", "expected_outcome": "Confirm or rule out 2.0x gain misconfiguration."}
+  ],
+  "followup_experiments": [
+    {"exp_id": "FE01", "target_cause_or_gap": "CH2 gain vs specimen thickness", "proposed_change": "Re-test standard reference bar on CH1 and CH2 with 3 replicates.", "readout_criterion": "CH2/CH1 ratio within 1.00 +- 0.02."}
+  ],
+  "source_ambiguities": ["Unit label in equipment_log.md omits load-cell excitation voltage specification."],
+  "evidence_quotes": [],
+  "exceptions": [],
+  "uncertainties": ["Cannot establish physical cause definitively without CH2 calibration re-run."],
+  "change_log": ["Profiled experimental CSV and structured 5-section anomaly audit."],
+  "contract_fields": {}
+}

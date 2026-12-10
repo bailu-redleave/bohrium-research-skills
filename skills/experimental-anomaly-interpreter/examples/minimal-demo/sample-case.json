@@ -1,0 +1,20 @@
+{
+  "case_id": "DEMO_ANOMALY_INTERP_SYNTHETIC_01",
+  "title": "Synthetic Bending Trace Batch & Channel Anomaly Analysis (Illustrative Example)",
+  "task": "Interpret bending_summary.csv and equipment_log.md into trends, localized anomalies with explicit IQR thresholds, evidence-ranked candidate causes, concrete second-person verification steps, and follow-up experiments while retaining source ambiguities.",
+  "output_contract": {
+    "required_fields": [
+      "case_id",
+      "status",
+      "executive_summary",
+      "sources",
+      "uncertainties",
+      "artifacts"
+    ],
+    "status_enum": [
+      "answered",
+      "partial",
+      "unanswerable"
+    ]
+  }
+}
