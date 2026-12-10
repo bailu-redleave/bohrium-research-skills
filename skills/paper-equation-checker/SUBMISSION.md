@@ -1,4 +1,4 @@
-# SUBMISSION — 论文公式解析与数学推理核验引擎（`paper-equation-checker` v2.0.0）
+# SUBMISSION — 论文公式解析与数学推理核验引擎（`paper-equation-checker` v3.0.0）
 
 ## 1. 好任务
 
@@ -18,13 +18,17 @@
   - **AST 白名单安全数值复算器**（零 `eval()`，指数有界 `|b| <= 200` 防 DoS）：拒绝把 `null`/缺失变量静默填 `0`（返回 `not_computable_missing_input`），安全拦截含 `±` 非纯标量字符串，自动诊断 `consistent` / `mismatch_sign_flip` / `mismatch_magnitude_10x` / `mismatch_constant_factor`（$2\pi, 1/2, \sqrt{2}, \ln 10$）/ `mismatch_numeric`；
   - **7 基本量纲 SI 校验器（85+ 单位）**：支持 Unicode 上标（`m·s⁻¹`、`kg·m²·s⁻²`）、化学浓度（`M/mM/uM/nM`）、压力（`Pa/bar/atm/Torr`）、能量（`J/cal/eV/GeV`）等；
   - **真实缺失分支识别 + 显式指标预扫**：无公式快照标 `formula_source_mode = "no_formula_source"`，预扫正文显式报告指标供核验，并防止夸大标 `answered`；
-  - **独立可复跑产物**：除 `result.json`、`equation-report.md`、`formulas-catalog.csv`、`variables-table.csv`、`numeric-checks.csv`、`dimension-checks.csv`、`claims-evidence.csv`、`validation.json` 外，自动导出零依赖可执行的 **`reproduce_checks.py`**。
+  - **零转义多文件 `===` 块协议（`--blocks`）与 JSON 控制符自愈守卫**：支持原生单反斜杠编写 `\frac/\theta/\beta/\rho/\nabla/\times/\right`（彻底消除 JSON 单反斜杠被 `json.loads` 静默吞成 `\x0c`/`\t`/`\x08`/`\r`/`\n` 的灾难），同名 ID 幂等覆写、`formula_id` 省略 `latex:` 自动继承；即使传 `--spec` JSON 亦自动检测并修复控制符损毁；
+  - **全篇变量定义挖掘 + 确定性信号预扫（`equation-signals.md`）**：跨全部段落与 `<table-wrap>` 挖掘候选变量定义与可代入参数簇；
+  - **8 点域内 + 可选 SymPy 代数推导等价核验（`identity_checks`）**：按域约束（如 `E > 0, T > 0`）验证关键推导步骤 `lhs_expr == rhs_expr`，自动识别推导正负号错与常数因子漏乘，并同步导出 `identity-checks.csv` 与独立复跑 `reproduce_checks.py`；
+  - **修复 `extract_latex_symbols` 分子/根式符号漏提缺陷**：不再误删 `\frac`/`\sqrt`/`\mathbf`/`\hat` 参数内的变量符号；
+  - **独立可复跑产物**：除 `result.json`、`equation-report.md`、`formulas-catalog.csv`、`variables-table.csv`、`numeric-checks.csv`、`identity-checks.csv`、`dimension-checks.csv`、`claims-evidence.csv`、`validation.json` 外，自动导出零依赖可执行的 **`reproduce_checks.py`**。
 - **2+1 紧凑工作流**：`init` →（按需 `verify`）→ `build`（默认非阻断 `rc=0`，严格门禁加 `--strict`），8–14 步内完成交付。
 - **适用边界**：不适用于全文翻译、从零绘制数据图、联网文献检索或替代纯手工符号定理证明。
 
 ## 3. 好效果
 
-离线同输入消融基准 [benchmarks/run_ablation.py](benchmarks/run_ablation.py)（全部为合成 XML 与合成算例，非正式评测案例）实跑 **7/7 PASS**：
+离线同输入消融基准 [benchmarks/run_ablation.py](benchmarks/run_ablation.py)（全部为合成 XML 与合成算例，非正式评测案例）实跑 **10/10 PASS**（新增 `A8` 分子/根式符号保留、`A9` JSON 控制符 LaTeX 自愈、`A10` 8 点推导等价核验）：
 
 | 消融项 | 模拟基础 Agent 典型缺陷 | 加载本 Skill 引擎实测结果 |
 |---|---|---|

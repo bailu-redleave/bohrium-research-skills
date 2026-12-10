@@ -164,6 +164,32 @@ def run_all() -> dict:
             "pass": res["result"]["formula_source_mode"] == "no_formula_source" and res["status"] == "partial" and any("0.84" in m for m in metrics_found),
         })
 
+    # A8: Fix v2 numerator/sqrt/mathbf symbol deletion bug in extract_latex_symbols
+    syms_a8 = ee.extract_latex_symbols(r"\hat{\beta} = \frac{E}{\sqrt{m} \cdot \mathbf{v}^2}")
+    cases.append({
+        "id": "A8_latex_symbol_numerator_preservation",
+        "symbols": syms_a8,
+        "pass": all(s in syms_a8 for s in (r"\beta", "E", "m", "v")),
+    })
+
+    # A9: JSON single-backslash LaTeX control-char corruption guard (\frac/\theta/\beta/\rho/\nabla)
+    rep_a9, hits_a9 = ee.detect_and_repair_json_latex_escapes("\x0crac{\theta + \x08eta}{\rho} + \nabla")
+    cases.append({
+        "id": "A9_json_latex_control_char_repair",
+        "repaired": rep_a9, "hits": len(hits_a9),
+        "pass": (r"\frac" in rep_a9 and r"\theta" in rep_a9 and r"\beta" in rep_a9 and r"\rho" in rep_a9 and r"\nabla" in rep_a9),
+    })
+
+    # A10: 8-point algebraic derivation identity check (verified, sign flip, constant factor)
+    id_ok = ee._evaluate_identity_check({"check_id": "I1", "lhs_expr": "ln(sqrt(E)/T^2)", "rhs_expr": "0.5*ln(E)-2*ln(T)", "domain": "E > 0, T > 0"})
+    id_sgn = ee._evaluate_identity_check({"check_id": "I2", "lhs_expr": "x - y", "rhs_expr": "y - x"})
+    id_fac = ee._evaluate_identity_check({"check_id": "I3", "lhs_expr": "2*pi*f", "rhs_expr": "f", "domain": "f > 0"})
+    cases.append({
+        "id": "A10_derivation_identity_8point_verifier",
+        "ok": id_ok["status"], "sign": id_sgn["status"], "factor": id_fac["status"],
+        "pass": (id_ok["status"] == "identity_verified" and id_sgn["status"] == "mismatch_sign_flip" and id_fac["status"] == "mismatch_constant_factor"),
+    })
+
     passed = sum(1 for c in cases if c["pass"])
     print(f"=== OFFLINE ABLATION (SYNTHETIC, NON-OFFICIAL): {passed}/{len(cases)} PASS ===")
     for c in cases:

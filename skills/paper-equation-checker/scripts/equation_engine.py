@@ -43,16 +43,52 @@ from core_guardrails import (
     clear_checkpoint_marker,
     extract_contract_schema,
     map_status_to_enum,
+    merge_unfilled_answers,
+    parse_block_dsl,
     parse_status_enum,
     read_json_strict,
     sha256_file,
     snap_quote_5level,
+    try_import_optional,
     try_import_pymupdf,
     validate_harness_contract,
     write_early_checkpoint,
     write_json_lf,
     write_text_lf,
 )
+
+ENGINE_VERSION = "3.0.0"
+
+EQ_BLOCK_ALLOWED_FIELDS: dict[str, set[str]] = {
+    "meta": {"case_id", "status", "missing_formula_branch", "source_gap", "human_confirmation_needed", "runtime_blocked"},
+    "formula": {"formula_id", "source_file", "label", "section", "latex", "meaning_summary", "assumptions_and_domain", "depends_on", "derivation_steps"},
+    "var": {"formula_id", "symbol", "definition", "definition_origin", "unit", "unit_status", "domain_range", "location", "evidence"},
+    "numcheck": {"check_id", "formula_id", "expr", "variables", "reported_value", "rel_tol", "abs_tol", "note"},
+    "dimcheck": {"check_id", "formula_id", "lhs_unit", "rhs_unit", "note"},
+    "identity": {"check_id", "formula_id", "lhs_expr", "rhs_expr", "variables", "domain", "rel_tol", "abs_tol", "note"},
+    "claim": {"claim_id", "kind", "source_id", "location", "statement", "evidence"},
+}
+
+_JSON_LATEX_CORRUPT_PATTERNS: list[tuple[re.Pattern[str], str, str]] = [
+    (re.compile(r"\x0c(rac|orall)\b"), r"\\f\1", r"\frac/\forall"),
+    (re.compile(r"\x08(eta|egin|ar|inom|oxed|ullet|ig[lr]?)\b"), r"\\b\1", r"\beta/\begin/\bar/\binom/\boxed"),
+    (re.compile(r"\t(heta|au|imes|ext|ilde|an|anh|o|op|riangle)\b"), r"\\t\1", r"\theta/\tau/\times/\text/\to"),
+    (re.compile(r"\r(ho|ight|angle|m|arr|ef|e)\b"), r"\\r\1", r"\rho/\right/\rangle"),
+    (re.compile(r"\n(abla|u|eq|e|ot|in|leq|geq)\b"), r"\\n\1", r"\nabla/\nu/\neq/\ne"),
+]
+
+
+def detect_and_repair_json_latex_escapes(tex: str) -> tuple[str, list[str]]:
+    """Detect and repair single-backslash JSON escape corruption in LaTeX (e.g. \\x0crac -> \\frac, \\theta)."""
+    if not tex:
+        return tex, []
+    repaired = tex
+    hits: list[str] = []
+    for pat, repl, label in _JSON_LATEX_CORRUPT_PATTERNS:
+        if pat.search(repaired):
+            hits.append(label)
+            repaired = pat.sub(repl, repaired)
+    return repaired, hits
 
 UNICODE_TO_TEX: dict[str, str] = {
     "\u03b1": r"\alpha", "\u03b2": r"\beta", "\u03b3": r"\gamma", "\u03b4": r"\delta",
@@ -366,11 +402,14 @@ def extract_mathml_symbols(elem: ET.Element) -> list[str]:
 
 
 def extract_latex_symbols(tex: str) -> list[str]:
-    """Extract candidate variable tokens from a LaTeX expression."""
+    """Extract candidate variable tokens from a LaTeX expression without stripping \\frac/\\sqrt/\\mathbf arguments."""
+    # Only drop the brace arguments of text/environment commands (NEVER drop numerator of \frac or arg of \sqrt/\mathbf!)
+    cleaned = re.sub(r"\\(?:text|mathrm|operatorname|begin|end)\s*\{[^}]*\}", " ", tex)
+    # Strip formatting/structural command names while preserving their brace contents intact
     cleaned = re.sub(
-        r"\\(?:text|mathrm|operatorname|mathbf|mathit|mathbb|mathcal|left|right|frac|binom|sqrt|begin|end|overset|underset|hat|bar|tilde|vec|dot|ddot|overline|underline|overbrace|underbrace|boxed)\b(?:\{[^}]*\})?",
+        r"\\(?:mathbf|mathit|mathbb|mathcal|left|right|frac|dfrac|tfrac|binom|sqrt|overset|underset|hat|bar|tilde|vec|dot|ddot|overline|underline|overbrace|underbrace|boxed|cdot|times|div|pm|mp|le|ge|leq|geq|ne|neq|approx|simeq|cong|sim|equiv|propto|infty|partial|nabla|forall|exists|sum|prod|int|iint|oint|in|notin|subset|subseteq|to|rightarrow|leftarrow|Rightarrow|Leftrightarrow|mapsto|langle|rangle|dots|cdots|vdots)\b",
         " ",
-        tex,
+        cleaned,
     )
     toks = re.findall(
         r"\\(?:alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|iota|kappa|lambda|mu|nu|xi|pi|rho|varrho|sigma|varsigma|tau|upsilon|phi|varphi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Upsilon|Phi|Psi|Omega|hbar)\b|\b[A-Za-z](?:_[A-Za-z0-9]+)?\b",
@@ -793,6 +832,468 @@ def _extract_latex_from_text(text: str, pid: str, rel: str) -> list[dict[str, An
     return out
 
 
+GLOBAL_DEF_PATTERNS = [
+    re.compile(r"\b(?:where|here|let)\s+([A-Za-zα-ωΑ-Ω\\][A-Za-z0-9_{}\\'^]{0,18})\s+(?:is|are|be|denotes?|represents?|stands\s+for|indicates?|gives?|refers\s+to)\s+([^.;:\n]{3,100})", re.I),
+    re.compile(r"(?:其中|式中|这里)\s*([A-Za-zα-ωΑ-Ω\\][A-Za-z0-9_{}\\'^]{0,18})\s*(?:表示|为|代表|指|是)\s*([^。；;\n]{2,60})"),
+]
+ASSIGN_NUM_RE = re.compile(r"\b([A-Za-z][A-Za-z0-9_]{0,12})\s*=\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)")
+
+
+def _mine_global_var_hints(units: list[dict[str, Any]], all_formulas: list[dict[str, Any]]) -> dict[str, list[dict[str, str]]]:
+    """Scan ALL indexed paragraphs & tables for candidate variable definitions so definitions outside adjacent <p> are found."""
+    target_syms: set[str] = set()
+    for fm in all_formulas:
+        for s in (fm.get("symbols_detected") or []):
+            target_syms.add(s)
+            target_syms.add(s.lstrip("\\"))
+            if "_" in s:
+                target_syms.add(s.split("_")[0])
+    hints: dict[str, list[dict[str, str]]] = {}
+    for u in units:
+        txt = u.get("text", "")
+        pid = u.get("paragraph_id", "")
+        for pat in GLOBAL_DEF_PATTERNS:
+            for m in pat.finditer(txt):
+                sym = _map_uni(m.group(1).strip())
+                defn = _norm_ws(m.group(2).strip().rstrip(",."))
+                if not sym or not defn:
+                    continue
+                if target_syms and sym not in target_syms and sym.lstrip("\\") not in target_syms:
+                    continue
+                arr = hints.setdefault(sym, [])
+                if not any(x["paragraph_id"] == pid and x["definition"] == defn for x in arr) and len(arr) < 4:
+                    arr.append({"paragraph_id": pid, "definition": defn, "evidence": _norm_ws(m.group(0))[:140]})
+    return hints
+
+
+def _render_equation_signals(
+    case_id: Any,
+    f_mode: str,
+    all_formulas: list[dict[str, Any]],
+    xref_graph: dict[str, list[str]],
+    global_var_hints: dict[str, list[dict[str, str]]],
+    units: list[dict[str, Any]],
+    explicit_metrics: list[dict[str, str]],
+) -> str:
+    """Generate deterministic equation-signals.md pre-scan for fast Pass-1 grounding & checking."""
+    lines = [
+        f"# Deterministic Equation Signals — `{case_id}` (`mode={f_mode}`)",
+        "",
+        f"## 1. Formula Inventory & Cross-Formula DAG ({len(all_formulas)} formulas, {len(xref_graph)} xref roots)",
+    ]
+    if not all_formulas:
+        lines.append("_NO formulas found in input snapshot -> GENUINE MISSING-FORMULA BRANCH. Verify all explicit scalar metrics below and report `partial` or `insufficient_evidence`._")
+    for fm in all_formulas:
+        deps = ", ".join(fm.get("xref_depends_on") or []) or "none"
+        lines.append(f"- **`{fm['formula_id']}`** ({fm['kind']} · `{fm.get('label', '')}` · balanced=`{fm['latex_balanced']}` · depends_on=`{deps}`): syms=`{', '.join(fm['symbols_detected'][:14])}`")
+    lines.append("")
+
+    lines.append(f"## 2. Whole-Document Candidate Variable Definitions ({len(global_var_hints)} symbols matched)")
+    if not global_var_hints:
+        lines.append("_No explicit 'where x denotes ...' patterns matched automatically; inspect full text units._")
+    for sym, entries in sorted(global_var_hints.items()):
+        for e in entries[:2]:
+            lines.append(f"- `{sym}` -> **{e['definition']}** (`{e['paragraph_id']}` | quote: `\"{e['evidence']}\"`)")
+    lines.append("")
+
+    # Pluggable reported parameter assignments per paragraph/table (e.g., m = 3, a = 4, F = 12)
+    num_clusters: list[str] = []
+    for u in units:
+        hits = ASSIGN_NUM_RE.findall(u.get("text", ""))
+        if len(hits) >= 2:
+            pairs = ", ".join(f"{k}={v}" for k, v in hits[:10])
+            num_clusters.append(f"- `{u['paragraph_id']}` ({u['source_file']}): {pairs}")
+    lines.append(f"## 3. Pluggable Parameter Clusters for Numeric Substitution ({len(num_clusters)} units)")
+    lines.extend(num_clusters[:25] or ["_No multi-parameter assignment clusters auto-detected._"])
+    lines.append("")
+
+    lines.append(f"## 4. Explicitly Reported Scalar Metrics ({len(explicit_metrics)} total)")
+    for em in explicit_metrics[:50]:
+        lines.append(f"- `{em['paragraph_id']}` ({em['source_file']}): `{em['metric']}`")
+    if not explicit_metrics:
+        lines.append("_None matched._")
+    return "\n".join(lines)
+
+
+def _render_equation_starter_blocks(starter: dict[str, Any], global_var_hints: dict[str, list[dict[str, str]]]) -> str:
+    """Emit zero-escape plain-text `===` block DSL starter (no double-backslashes needed for LaTeX!)."""
+    out = [
+        "# Zero-Escape Equation Verification Blocks (write literal LaTeX \\frac, \\theta, \\beta, \\rho, \\nabla with single backslashes!)",
+        "# Split across eq_01.txt, eq_02.txt if long; later same-ID blocks override earlier ones cleanly.",
+        "# If `latex:` is omitted in `=== formula <id>`, it is auto-inherited from material-index.json.",
+        "",
+        "=== meta",
+        f"case_id: {starter.get('case_id', '')}",
+        f"status: {starter.get('status', 'answered')}",
+        f"missing_formula_branch: {'true' if starter.get('missing_formula_branch') else 'false'}",
+        "",
+    ]
+    for fm in (starter.get("formulas") or []):
+        fid = fm["formula_id"]
+        out.extend([
+            f"=== formula {fid}",
+            f"label: {fm.get('label', '')}",
+            f"section: {fm.get('section', '')}",
+            f"depends_on: {', '.join(fm.get('depends_on') or [])}",
+            f"latex: {fm.get('latex', '')}",
+            "meaning_summary: [FILL concise physical/mathematical meaning]",
+            "assumptions_and_domain:",
+            "- [FILL key assumption or domain restriction]",
+            "derivation_steps:",
+            "1. [FILL step-by-step derivation with explicit approximations]",
+            "",
+        ])
+        for vb in (fm.get("variables") or [])[:12]:
+            sym = vb["symbol"]
+            gh = (global_var_hints.get(sym) or [{}])[0]
+            defn = vb.get("definition") or gh.get("definition", "")
+            orig = "author_defined" if defn else "unreported"
+            loc = vb.get("location") or gh.get("paragraph_id", "")
+            ev = vb.get("evidence") or gh.get("evidence", "")
+            out.extend([
+                f"=== var {fid}:{sym}",
+                f"definition: {defn}",
+                f"definition_origin: {orig}",
+                "unit: ",
+                "unit_status: unlabeled_not_dimensionless",
+                f"location: {loc}",
+                f"evidence: {ev}",
+                "",
+            ])
+    out.extend([
+        "# === numcheck C1",
+        "# formula_id: eq1",
+        "# expr: m * a",
+        "# variables: m=3.0, a=4.0",
+        "# reported_value: 12.0",
+        "",
+        "# === dimcheck D1",
+        "# formula_id: eq1",
+        "# lhs_unit: N",
+        "# rhs_unit: kg*m/s^2",
+        "",
+        "# === identity ID1",
+        "# formula_id: eq1",
+        "# lhs_expr: (a + b)^2 - (a - b)^2",
+        "# rhs_expr: 4 * a * b",
+        "# domain: a > 0, b > 0",
+        "# note: Verify algebraic derivation step",
+        "",
+        "# === claim CL1",
+        "# kind: verified",
+        "# source_id: PAPER",
+        "# location: P1",
+        "# statement: Key verified quantitative or mathematical finding",
+        "# evidence: Verbatim quote from P1",
+        "",
+    ])
+    return "\n".join(out)
+
+
+def _parse_kv_assignments(raw: str) -> dict[str, Any]:
+    """Parse 'm=3.0, a=4.0, y=null' or JSON object into variable dict."""
+    s = (raw or "").strip()
+    if not s:
+        return {}
+    if s.startswith("{"):
+        obj = read_json_strict(s)
+        return obj if isinstance(obj, dict) else {}
+    out: dict[str, Any] = {}
+    for seg in re.split(r"[,;\n]+", s):
+        part = seg.strip()
+        if "=" not in part:
+            continue
+        k, v = part.split("=", 1)
+        k, v = k.strip(), v.strip()
+        if not k:
+            continue
+        if v.lower() in ("null", "none", "na", "n/a", "missing", "unreported", ""):
+            out[k] = None
+        else:
+            try:
+                out[k] = float(v)
+            except ValueError:
+                out[k] = v
+    return out
+
+
+def load_spec_from_blocks(
+    block_paths: list[pathlib.Path],
+    base_spec: dict[str, Any] | None = None,
+    idx_formulas: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Load/merge zero-escape `===` block files for paper-equation-checker with idempotent ID override."""
+    spec: dict[str, Any] = dict(base_spec) if isinstance(base_spec, dict) else {
+        "case_id": "", "status": "", "missing_formula_branch": False,
+        "formulas": [], "numeric_checks": [], "dimension_checks": [],
+        "identity_checks": [], "claims": [],
+        "uncertainties": {"source_gap": [], "human_confirmation_needed": [], "runtime_blocked": []},
+    }
+    spec.setdefault("uncertainties", {"source_gap": [], "human_confirmation_needed": [], "runtime_blocked": []})
+    idx_fmap = {str(f.get("formula_id")): f for f in (idx_formulas or []) if f.get("formula_id")}
+
+    f_map: dict[str, dict[str, Any]] = {str(f["formula_id"]): dict(f) for f in (spec.get("formulas") or []) if isinstance(f, dict) and f.get("formula_id")}
+    n_map: dict[str, dict[str, Any]] = {str(c.get("check_id") or f"NC{i}"): dict(c) for i, c in enumerate(spec.get("numeric_checks") or [], 1) if isinstance(c, dict)}
+    d_map: dict[str, dict[str, Any]] = {str(c.get("check_id") or f"DC{i}"): dict(c) for i, c in enumerate(spec.get("dimension_checks") or [], 1) if isinstance(c, dict)}
+    i_map: dict[str, dict[str, Any]] = {str(c.get("check_id") or f"ID{i}"): dict(c) for i, c in enumerate(spec.get("identity_checks") or [], 1) if isinstance(c, dict)}
+    cl_map: dict[str, dict[str, Any]] = {str(c.get("claim_id") or f"EQCL-{i:03d}"): dict(c) for i, c in enumerate(spec.get("claims") or [], 1) if isinstance(c, dict)}
+
+    def _fstr(fields: dict[str, Any], k: str) -> str:
+        v = fields.get(k)
+        if v is None:
+            return ""
+        return "\n".join(str(x) for x in v) if isinstance(v, list) else str(v)
+
+    def _lines_list(raw_s: str) -> list[str]:
+        out_l: list[str] = []
+        for ln in raw_s.splitlines():
+            s = re.sub(r"^(?:[-*]|\d+[.)])\s+", "", ln.strip()).strip()
+            if s:
+                out_l.append(s)
+        return out_l
+
+    for bp in block_paths:
+        raw = bp.read_text(encoding="utf-8-sig")
+        for blk in parse_block_dsl(raw, allowed_fields=EQ_BLOCK_ALLOWED_FIELDS):
+            kind, bid, f = blk["kind"], blk["id"], blk["fields"]
+            if kind == "meta":
+                if "case_id" in f and _fstr(f, "case_id").strip():
+                    spec["case_id"] = _fstr(f, "case_id").strip()
+                if "status" in f and _fstr(f, "status").strip():
+                    spec["status"] = _fstr(f, "status").strip()
+                if "missing_formula_branch" in f:
+                    spec["missing_formula_branch"] = _fstr(f, "missing_formula_branch").strip().lower() in ("true", "yes", "1")
+                unc = spec.setdefault("uncertainties", {"source_gap": [], "human_confirmation_needed": [], "runtime_blocked": []})
+                for uk in ("source_gap", "human_confirmation_needed", "runtime_blocked"):
+                    if uk in f:
+                        for item in _lines_list(_fstr(f, uk)):
+                            unc.setdefault(uk, []).append({"item": uk, "detail": item})
+            elif kind == "formula":
+                fid = bid or _fstr(f, "formula_id").strip() or f"EQ{len(f_map) + 1}"
+                base_idx = idx_fmap.get(fid, {})
+                rec = dict(f_map.get(fid, {
+                    "formula_id": fid,
+                    "source_file": base_idx.get("source_file", ""),
+                    "label": base_idx.get("label", ""),
+                    "section": base_idx.get("section", ""),
+                    "latex": base_idx.get("latex_reconstructed", ""),
+                    "meaning_summary": "",
+                    "assumptions_and_domain": [],
+                    "depends_on": list(base_idx.get("xref_depends_on") or []),
+                    "variables": [],
+                    "derivation_steps": [],
+                }))
+                rec["formula_id"] = fid
+                for sk in ("source_file", "label", "section", "latex", "meaning_summary"):
+                    if sk in f and _fstr(f, sk).strip() != "":
+                        rec[sk] = _fstr(f, sk).strip()
+                if not rec.get("latex") and base_idx.get("latex_reconstructed"):
+                    rec["latex"] = base_idx["latex_reconstructed"]
+                if "depends_on" in f:
+                    rec["depends_on"] = [t.strip() for t in re.split(r"[,;\s]+", _fstr(f, "depends_on")) if t.strip() and t.strip().lower() not in ("none", "-", "—")]
+                if "assumptions_and_domain" in f:
+                    rec["assumptions_and_domain"] = _lines_list(_fstr(f, "assumptions_and_domain"))
+                if "derivation_steps" in f:
+                    rec["derivation_steps"] = _lines_list(_fstr(f, "derivation_steps"))
+                f_map[fid] = rec
+            elif kind == "var":
+                fid_v = _fstr(f, "formula_id").strip()
+                sym_v = _fstr(f, "symbol").strip()
+                if bid and ":" in bid:
+                    p_fid, p_sym = bid.split(":", 1)
+                    fid_v = fid_v or p_fid.strip()
+                    sym_v = sym_v or p_sym.strip()
+                elif bid and not sym_v:
+                    sym_v = bid.strip()
+                if not fid_v:
+                    fid_v = next(iter(f_map.keys()), "EQ1")
+                if fid_v not in f_map:
+                    base_idx = idx_fmap.get(fid_v, {})
+                    f_map[fid_v] = {
+                        "formula_id": fid_v, "source_file": base_idx.get("source_file", ""),
+                        "label": base_idx.get("label", ""), "section": base_idx.get("section", ""),
+                        "latex": base_idx.get("latex_reconstructed", ""), "meaning_summary": "",
+                        "assumptions_and_domain": [], "depends_on": list(base_idx.get("xref_depends_on") or []),
+                        "variables": [], "derivation_steps": [],
+                    }
+                vlist = list(f_map[fid_v].get("variables") or [])
+                existing = next((v for v in vlist if str(v.get("symbol", "")).strip() == sym_v), None)
+                vrec = dict(existing) if existing else {"symbol": sym_v}
+                vrec["symbol"] = sym_v
+                for sk in ("definition", "definition_origin", "unit", "unit_status", "domain_range", "location", "evidence"):
+                    if sk in f:
+                        val = _fstr(f, sk).strip()
+                        if sk == "unit" and val.lower() in ("", "null", "none"):
+                            vrec[sk] = None
+                        else:
+                            vrec[sk] = val
+                if existing is not None:
+                    vlist[vlist.index(existing)] = vrec
+                else:
+                    vlist.append(vrec)
+                f_map[fid_v]["variables"] = vlist
+            elif kind == "numcheck":
+                cid = bid or _fstr(f, "check_id").strip() or f"NC{len(n_map) + 1}"
+                rec = dict(n_map.get(cid, {"check_id": cid}))
+                rec["check_id"] = cid
+                for sk in ("formula_id", "expr", "note"):
+                    if sk in f:
+                        rec[sk] = _fstr(f, sk).strip()
+                if "variables" in f:
+                    rec["variables"] = _parse_kv_assignments(_fstr(f, "variables"))
+                for fk in ("reported_value", "rel_tol", "abs_tol"):
+                    if fk in f and _fstr(f, fk).strip() != "":
+                        rv = _fstr(f, fk).strip()
+                        if rv.lower() in ("null", "none"):
+                            rec[fk] = None
+                        else:
+                            try:
+                                rec[fk] = float(rv)
+                            except ValueError:
+                                rec[fk] = rv
+                n_map[cid] = rec
+            elif kind == "dimcheck":
+                cid = bid or _fstr(f, "check_id").strip() or f"DC{len(d_map) + 1}"
+                rec = dict(d_map.get(cid, {"check_id": cid}))
+                rec["check_id"] = cid
+                for sk in ("formula_id", "lhs_unit", "rhs_unit", "note"):
+                    if sk in f:
+                        rec[sk] = _fstr(f, sk).strip()
+                d_map[cid] = rec
+            elif kind == "identity":
+                cid = bid or _fstr(f, "check_id").strip() or f"ID{len(i_map) + 1}"
+                rec = dict(i_map.get(cid, {"check_id": cid}))
+                rec["check_id"] = cid
+                for sk in ("formula_id", "lhs_expr", "rhs_expr", "domain", "variables", "note"):
+                    if sk in f:
+                        rec[sk] = _fstr(f, sk).strip()
+                for fk in ("rel_tol", "abs_tol"):
+                    if fk in f and _fstr(f, fk).strip() != "":
+                        try:
+                            rec[fk] = float(_fstr(f, fk).strip())
+                        except ValueError:
+                            pass
+                i_map[cid] = rec
+            elif kind == "claim":
+                cid = bid or _fstr(f, "claim_id").strip() or f"EQCL-{len(cl_map) + 1:03d}"
+                rec = dict(cl_map.get(cid, {"claim_id": cid}))
+                rec["claim_id"] = cid
+                for sk in ("kind", "source_id", "location", "statement", "evidence"):
+                    if sk in f:
+                        rec[sk] = _fstr(f, sk).strip()
+                cl_map[cid] = rec
+
+    spec["formulas"] = list(f_map.values())
+    spec["numeric_checks"] = list(n_map.values())
+    spec["dimension_checks"] = list(d_map.values())
+    spec["identity_checks"] = list(i_map.values())
+    spec["claims"] = list(cl_map.values())
+    return spec
+
+
+def _extract_free_vars(expr: str) -> list[str]:
+    norm = expr.strip().replace("^", "**").replace("\u2212", "-").replace("\u00d7", "*").replace("\u00b7", "*").replace("\u22c5", "*")
+    tree = ast.parse(norm, mode="eval")
+    known = set(FALLBACK_CONSTS.keys()) | {
+        "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "sinh", "cosh", "tanh",
+        "exp", "expm1", "log", "ln", "log10", "log2", "log1p", "sqrt", "hypot", "abs",
+        "fabs", "erf", "erfc", "gamma", "lgamma", "floor", "ceil", "round", "min", "max",
+    }
+    found: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id not in known and node.id not in found:
+            found.append(node.id)
+    return found
+
+
+def _domain_probe_values(var_name: str, domain_str: str) -> list[float]:
+    """Return 8 deterministic probe values respecting simple domain constraints (e.g. 'x > 0, p in (0,1)')."""
+    ds = domain_str or ""
+    # Check interval constraint: "p in (a, b)" or "p in [a, b]"
+    m_int = re.search(rf"\b{re.escape(var_name)}\s+in\s*[\(\[]\s*([-+]?\d*\.?\d+)\s*,\s*([-+]?\d*\.?\d+)\s*[\)\]]", ds, re.I)
+    if m_int:
+        lo, hi = float(m_int.group(1)), float(m_int.group(2))
+        if hi > lo:
+            return [lo + (hi - lo) * t for t in (0.11, 0.23, 0.37, 0.49, 0.61, 0.73, 0.83, 0.91)]
+    if re.search(rf"\b{re.escape(var_name)}\s*(?:>=|>)\s*1\b", ds):
+        return [1.13, 1.47, 2.09, 2.81, 3.63, 4.77, 6.19, 8.41]
+    if re.search(rf"\b{re.escape(var_name)}\s*(?:>=|>)\s*0\b", ds):
+        return [0.17, 0.43, 0.89, 1.37, 2.13, 3.41, 5.27, 7.63]
+    if re.search(rf"\b{re.escape(var_name)}\s*<\s*0\b", ds):
+        return [-0.17, -0.43, -0.89, -1.37, -2.13, -3.41, -5.27, -7.63]
+    # Default positive-leaning diverse probe values (safe for log/sqrt/div)
+    return [0.27, 0.61, 1.19, 1.73, 2.41, 3.17, 4.53, 6.29]
+
+
+def _evaluate_identity_check(ic: dict[str, Any]) -> dict[str, Any]:
+    """Verify algebraic/derivation identity lhs_expr == rhs_expr via 8-point deterministic probes + optional SymPy."""
+    out = dict(ic)
+    cid = str(ic.get("check_id") or "ID")
+    lhs = str(ic.get("lhs_expr") or "").strip()
+    rhs = str(ic.get("rhs_expr") or "").strip()
+    domain_s = str(ic.get("domain") or ic.get("variables") or "").strip()
+    tol_rel = float(ic.get("rel_tol", 1e-6))
+    tol_abs = float(ic.get("abs_tol", 1e-9))
+    if not lhs or not rhs:
+        out.update({"check_id": cid, "status": "eval_error", "points_tested": 0, "symbolic_verified": None, "diagnosis": "Missing lhs_expr or rhs_expr."})
+        return out
+    try:
+        fvars = sorted(set(_extract_free_vars(lhs)) | set(_extract_free_vars(rhs)))
+    except Exception as exc:
+        out.update({"check_id": cid, "status": "eval_error", "points_tested": 0, "symbolic_verified": None, "diagnosis": f"Parse error: {exc}"})
+        return out
+
+    # 8 deterministic rotated probe points per free variable so variables aren't trivially equal
+    grid = {v: _domain_probe_values(v, domain_s) for v in fvars}
+    tested, passed, sign_flips = 0, 0, 0
+    max_rel_err = 0.0
+    ratios: list[float] = []
+    first_err = ""
+    for p_idx in range(8):
+        env = {v: grid[v][(p_idx + vi * 3) % 8] for vi, v in enumerate(fvars)}
+        try:
+            lv = safe_eval_math(lhs, env)
+            rv = safe_eval_math(rhs, env)
+        except Exception as exc:
+            if not first_err:
+                first_err = str(exc)
+            continue
+        tested += 1
+        ae = abs(lv - rv)
+        re_val = ae / max(abs(lv), abs(rv), 1e-12)
+        max_rel_err = max(max_rel_err, re_val)
+        if ae <= tol_abs or re_val <= tol_rel:
+            passed += 1
+        elif abs(lv + rv) / max(abs(lv), abs(rv), 1e-12) <= max(tol_rel, 1e-5):
+            sign_flips += 1
+        elif rv != 0:
+            ratios.append(lv / rv)
+
+    sym_ok: bool | None = None
+    sp = try_import_optional("sympy")
+    if sp is not None:
+        try:
+            loc_sp = {v: sp.Symbol(v, real=True, positive=("> 0" in domain_s or ">0" in domain_s)) for v in fvars}
+            loc_sp.update({"pi": sp.pi, "e": sp.E, "ln": sp.log, "log": sp.log, "sqrt": sp.sqrt, "exp": sp.exp, "sin": sp.sin, "cos": sp.cos, "tan": sp.tan})
+            el = sp.sympify(lhs.replace("^", "**"), locals=loc_sp)
+            er = sp.sympify(rhs.replace("^", "**"), locals=loc_sp)
+            sym_ok = bool(sp.simplify(el - er) == 0)
+        except Exception:
+            sym_ok = None
+
+    if tested == 0:
+        out.update({"check_id": cid, "status": "eval_error", "points_tested": 0, "points_passed": 0, "symbolic_verified": sym_ok, "diagnosis": f"No valid domain probe point evaluated ({first_err})."})
+    elif passed == tested:
+        out.update({"check_id": cid, "status": "identity_verified", "points_tested": tested, "points_passed": passed, "max_rel_err": max_rel_err, "symbolic_verified": sym_ok, "diagnosis": f"Verified across {passed}/{tested} probe points (max_rel_err={max_rel_err:.2e}, sympy={sym_ok})."})
+    elif sign_flips == tested:
+        out.update({"check_id": cid, "status": "mismatch_sign_flip", "points_tested": tested, "points_passed": passed, "max_rel_err": max_rel_err, "symbolic_verified": sym_ok, "diagnosis": f"Derivation sign flip across all {tested} points (lhs == -rhs)."})
+    elif ratios and len(ratios) >= 4 and max(abs(r - ratios[0]) / max(abs(ratios[0]), 1e-12) for r in ratios) < 1e-5:
+        out.update({"check_id": cid, "status": "mismatch_constant_factor", "points_tested": tested, "points_passed": passed, "max_rel_err": max_rel_err, "symbolic_verified": sym_ok, "diagnosis": f"Constant factor discrepancy across all points: lhs/rhs ~= {ratios[0]:.6g}."})
+    else:
+        out.update({"check_id": cid, "status": "identity_mismatch", "points_tested": tested, "points_passed": passed, "max_rel_err": max_rel_err, "symbolic_verified": sym_ok, "diagnosis": f"Identity failed ({passed}/{tested} matched, max_rel_err={max_rel_err:.3g})."})
+    return out
+
+
 def cmd_init(args: argparse.Namespace) -> int:
     input_dir = pathlib.Path(args.input).resolve()
     case_path = pathlib.Path(args.case).resolve() if args.case else (input_dir / "case.json")
@@ -928,15 +1429,25 @@ def cmd_init(args: argparse.Namespace) -> int:
     else:
         f_mode = "no_formula_source"
 
+    # Whole-document candidate variable definition mining & deterministic equation-signals.md
+    global_var_hints = _mine_global_var_hints(units, all_formulas)
+    for fm in all_formulas:
+        vh = fm.setdefault("variable_hints", {})
+        for s in (fm.get("symbols_detected") or []):
+            if s not in vh and s in global_var_hints and global_var_hints[s]:
+                vh[s] = global_var_hints[s][0]["definition"]
+
     contract = extract_contract_schema(case_obj)
     status_enum = parse_status_enum(contract)
     idx_obj = {
+        "engine_version": ENGINE_VERSION,
         "case_id": case_obj.get("case_id", "UNKNOWN"),
         "formula_source_mode": f_mode,
         "xml_formula_count": len(xml_formulas),
         "text_formula_count": len(text_formulas),
         "formulas": all_formulas,
         "xref_graph": xref_graph,
+        "global_var_hints": global_var_hints,
         "explicit_metrics": explicit_metrics,
         "images": images,
         "file_hashes": file_hashes,
@@ -946,6 +1457,10 @@ def cmd_init(args: argparse.Namespace) -> int:
         "status_enum": status_enum,
     }
     write_json_lf(work_dir / "material-index.json", idx_obj)
+    write_text_lf(
+        work_dir / "equation-signals.md",
+        _render_equation_signals(idx_obj["case_id"], f_mode, all_formulas, xref_graph, global_var_hints, units, explicit_metrics),
+    )
 
     fmd = [f"# Extracted Formulas Catalog — `{idx_obj['case_id']}` (`mode={f_mode}`)\n"]
     if not all_formulas:
@@ -1019,6 +1534,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         ],
         "numeric_checks": [],
         "dimension_checks": [],
+        "identity_checks": [],
         "claims": [],
         "uncertainties": {
             "source_gap": ([{"item": "formula_source", "detail": "No MathML/LaTeX formula representation or raw recomputable predictions found in supplied snapshot."}] if f_mode == "no_formula_source" else []),
@@ -1027,6 +1543,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         },
     }
     write_json_lf(work_dir / "equation-spec.starter.json", starter)
+    write_text_lf(work_dir / "equation-blocks.starter.txt", _render_equation_starter_blocks(starter, global_var_hints))
 
     ckpt = adapt_result_to_contract({
         "case_id": idx_obj["case_id"],
@@ -1037,10 +1554,10 @@ def cmd_init(args: argparse.Namespace) -> int:
     }, case_obj)
     wrote = write_early_checkpoint(output_dir / "result.json", work_dir, ckpt)
 
-    print(f"=== EQ-CHECK INIT OK | case_id={idx_obj['case_id']} | mode={f_mode} ===")
-    print(f"Formulas: XML={len(xml_formulas)}, LaTeX={len(text_formulas)}, Images={len(images)} | Units={len(units)} | Xrefs={len(xref_graph)} | Metrics={len(explicit_metrics)} | Failures={len(parse_failures)}")
+    print(f"=== EQ-CHECK INIT OK (v{ENGINE_VERSION}) | case_id={idx_obj['case_id']} | mode={f_mode} ===")
+    print(f"Formulas: XML={len(xml_formulas)}, LaTeX={len(text_formulas)}, Images={len(images)} | Units={len(units)} | Xrefs={len(xref_graph)} | VarHints={len(global_var_hints)} | Metrics={len(explicit_metrics)} | Failures={len(parse_failures)}")
     print(f"Early checkpoint written: {wrote} -> {output_dir / 'result.json'}")
-    print(f"Next: inspect {work_dir / 'formulas-extracted.md'} & case-brief.md, draft equation-spec.json & answer.md, then run `build`.")
+    print(f"Next: inspect {work_dir / 'formulas-extracted.md'} & equation-signals.md, write zero-escape blocks (eq_01.txt) or equation-spec.json + answer.md, then run `build`.")
     return 0
 
 
@@ -1185,12 +1702,22 @@ def detect_symbol_conflicts(var_rows: list[dict[str, Any]]) -> list[dict[str, An
     return conflicts
 
 
-def _write_reproduce_checks_py(out_path: pathlib.Path, case_id: Any, num_checks: list[dict[str, Any]], dim_checks: list[dict[str, Any]]) -> None:
-    """Emit a self-contained runnable Python 3.9+ reproduction script for all numeric & SI checks."""
-    payload_json = json.dumps({"case_id": case_id, "numeric_checks": num_checks, "dimension_checks": dim_checks}, ensure_ascii=False, indent=2)
+def _write_reproduce_checks_py(
+    out_path: pathlib.Path,
+    case_id: Any,
+    num_checks: list[dict[str, Any]],
+    dim_checks: list[dict[str, Any]],
+    id_checks: list[dict[str, Any]] | None = None,
+) -> None:
+    """Emit a self-contained runnable Python 3.9+ reproduction script for all numeric, identity & SI checks."""
+    payload_json = json.dumps(
+        {"case_id": case_id, "numeric_checks": num_checks, "identity_checks": list(id_checks or []), "dimension_checks": dim_checks},
+        ensure_ascii=False,
+        indent=2,
+    )
     src = f'''#!/usr/bin/env python3
 """Standalone zero-dependency verifier for case {case_id!r} equation checks (reproducible audit record)."""
-import ast, json, math, operator, sys
+import ast, json, math, operator, re, sys
 
 CHECKS = json.loads({payload_json!r})
 SAFE_FUNCS = {{
@@ -1242,7 +1769,13 @@ def main():
             print(f"[{{'REPRO-OK' if match else 'DIFF'}}] {{cid}}: expr={{c.get('expr')}} -> {{got:.8g}} (recorded={{prev}}, status={{c.get('status')}})")
         except Exception as exc:
             print(f"[ERR] {{cid}}: {{exc}}")
-    print(f"Reproduced {{ok_n}}/{{tot_n}} numeric checks; {{len(CHECKS['dimension_checks'])}} SI dimension check(s) recorded.")
+    ok_i, tot_i = 0, len(CHECKS.get("identity_checks") or [])
+    for ic in (CHECKS.get("identity_checks") or []):
+        cid = ic.get("check_id", "ID")
+        if ic.get("status") == "identity_verified":
+            ok_i += 1
+        print(f"[ID] {{cid}}: {{ic.get('lhs_expr')}} == {{ic.get('rhs_expr')}} -> status={{ic.get('status')}} ({{ic.get('points_passed')}}/{{ic.get('points_tested')}} pts)")
+    print(f"Reproduced {{ok_n}}/{{tot_n}} numeric checks; {{ok_i}}/{{tot_i}} identity checks; {{len(CHECKS['dimension_checks'])}} SI dimension check(s) recorded.")
     return 0
 
 if __name__ == "__main__":
@@ -1255,19 +1788,21 @@ def cmd_verify(args: argparse.Namespace) -> int:
     doc = read_json_strict(pathlib.Path(args.checks).resolve())
     n_res = [_evaluate_numeric_check(c) for c in (doc.get("numeric_checks") or [])]
     d_res = [_evaluate_dimension_check(c) for c in (doc.get("dimension_checks") or [])]
-    out_obj = {"numeric_checks": n_res, "dimension_checks": d_res}
+    i_res = [_evaluate_identity_check(c) for c in (doc.get("identity_checks") or [])]
+    out_obj = {"numeric_checks": n_res, "dimension_checks": d_res, "identity_checks": i_res}
     if args.out:
         write_json_lf(pathlib.Path(args.out).resolve(), out_obj)
-    print(f"=== EQ-VERIFY OK | numeric={len(n_res)} (consistent={sum(1 for x in n_res if x['status']=='consistent')}) | dim={len(d_res)} (consistent={sum(1 for x in d_res if x['status']=='consistent')}) ===")
+    print(f"=== EQ-VERIFY OK | numeric={len(n_res)} (consistent={sum(1 for x in n_res if x['status']=='consistent')}) | identity={len(i_res)} (verified={sum(1 for x in i_res if x['status']=='identity_verified')}) | dim={len(d_res)} (consistent={sum(1 for x in d_res if x['status']=='consistent')}) ===")
     for x in n_res[:12]:
         print(f"  [NUM] {x.get('check_id')}: {x['status']} (val={x.get('computed_value')}) — {x.get('diagnosis','')}")
+    for x in i_res[:12]:
+        print(f"  [ID ] {x.get('check_id')}: {x['status']} — {x.get('diagnosis','')}")
     for x in d_res[:12]:
         print(f"  [DIM] {x.get('check_id','D')}: {x['status']} (ratio={x.get('scale_ratio_lhs_over_rhs')})")
     return 0
 
 
 def cmd_build(args: argparse.Namespace) -> int:
-    spec = read_json_strict(pathlib.Path(args.spec).resolve())
     work_dir = pathlib.Path(args.work).resolve()
     output_dir = pathlib.Path(args.output).resolve()
     case_path = pathlib.Path(args.case).resolve() if args.case else None
@@ -1280,6 +1815,31 @@ def cmd_build(args: argparse.Namespace) -> int:
     answer_text = pathlib.Path(args.answer_file).read_text(encoding="utf-8-sig").strip() if (args.answer_file and pathlib.Path(args.answer_file).is_file()) else ""
     units_by_id = {u["paragraph_id"]: u for u in idx.get("units", [])}
 
+    block_files: list[pathlib.Path] = []
+    for grp in (args.blocks or []):
+        if isinstance(grp, list):
+            block_files.extend(pathlib.Path(x).resolve() for x in grp)
+        else:
+            block_files.append(pathlib.Path(grp).resolve())
+
+    if not args.spec and not block_files:
+        print("ERROR: supply --blocks <eq.txt ...> and/or --spec <equation-spec.json>", file=sys.stderr)
+        return 2
+
+    spec: dict[str, Any] = {}
+    if args.spec:
+        sp_p = pathlib.Path(args.spec).resolve()
+        if not sp_p.is_file():
+            print(f"ERROR: spec file not found: {sp_p}", file=sys.stderr)
+            return 2
+        spec = read_json_strict(sp_p)
+    if block_files:
+        missing_bf = [str(p) for p in block_files if not p.is_file()]
+        if missing_bf:
+            print(f"ERROR: block file(s) not found: {missing_bf}", file=sys.stderr)
+            return 2
+        spec = load_spec_from_blocks(block_files, base_spec=spec or None, idx_formulas=idx.get("formulas") or [])
+
     warnings: list[str] = []
     errors: list[str] = []
 
@@ -1288,10 +1848,21 @@ def cmd_build(args: argparse.Namespace) -> int:
     unbalanced_count = 0
     undef_sym_count = 0
     unit_flags = 0
+    latex_escape_repairs = 0
 
+    idx_fmap = {str(f.get("formula_id")): f for f in (idx.get("formulas") or []) if f.get("formula_id")}
     for fm in (spec.get("formulas") or []):
         fid = str(fm.get("formula_id") or "EQ")
         tex = str(fm.get("latex") or "")
+        if not tex and fid in idx_fmap:
+            tex = str(idx_fmap[fid].get("latex_reconstructed") or "")
+            fm["latex"] = tex
+        repaired_tex, esc_hits = detect_and_repair_json_latex_escapes(tex)
+        if esc_hits:
+            latex_escape_repairs += 1
+            fm["latex"] = repaired_tex
+            tex = repaired_tex
+            warnings.append(f"formula {fid}: auto-repaired JSON single-backslash control-char corruption ({', '.join(esc_hits)}); prefer --blocks to avoid JSON escaping")
         bal = check_latex_balance(tex)
         if not bal["balanced"]:
             unbalanced_count += 1
@@ -1351,12 +1922,16 @@ def cmd_build(args: argparse.Namespace) -> int:
     for sc in symbol_conflicts:
         warnings.append(f"symbol_conflict ({sc['kind']}): {sc['detail']}")
 
-    # Live deterministic re-verification of all numeric & dimensional checks
+    # Live deterministic re-verification of all numeric, algebraic identity & dimensional checks
     num_out = [_evaluate_numeric_check(c) for c in (spec.get("numeric_checks") or [])]
     dim_out = [_evaluate_dimension_check(c) for c in (spec.get("dimension_checks") or [])]
+    id_out = [_evaluate_identity_check(c) for c in (spec.get("identity_checks") or [])]
     for nc in num_out:
         if nc["status"].startswith("mismatch"):
             warnings.append(f"numeric {nc['check_id']}: {nc['status']} — {nc.get('diagnosis')}")
+    for ic in id_out:
+        if ic["status"] != "identity_verified":
+            warnings.append(f"identity {ic['check_id']}: {ic['status']} — {ic.get('diagnosis')}")
     for dc in dim_out:
         if dc["status"] in ("dimension_mismatch", "unit_scale_mismatch"):
             warnings.append(f"dim {dc.get('check_id','D')}: {dc['status']}")
@@ -1433,10 +2008,12 @@ def cmd_build(args: argparse.Namespace) -> int:
 
     g_rate = round(n_cg / max(1, n_ct), 4) if n_ct else 1.0
     scorecard = {
+        "engine_version": ENGINE_VERSION,
         "formula_source_mode": f_mode,
         "formulas_analyzed": len(formulas_out),
         "display_formulas_uncovered": len(uncovered_disp),
         "unbalanced_latex": unbalanced_count,
+        "latex_escape_repairs": latex_escape_repairs,
         "variables_documented": len(var_rows),
         "undefined_symbols_flagged": undef_sym_count,
         "symbol_conflicts_flagged": len(symbol_conflicts),
@@ -1444,6 +2021,8 @@ def cmd_build(args: argparse.Namespace) -> int:
         "numeric_consistent": sum(1 for x in num_out if x["status"] == "consistent"),
         "numeric_mismatches": sum(1 for x in num_out if x["status"].startswith("mismatch")),
         "numeric_missing_input": sum(1 for x in num_out if x["status"] == "not_computable_missing_input"),
+        "identity_checks_total": len(id_out),
+        "identity_verified": sum(1 for x in id_out if x["status"] == "identity_verified"),
         "dimension_checks_total": len(dim_out),
         "dimension_consistent": sum(1 for x in dim_out if x["status"] == "consistent"),
         "unit_flags": unit_flags,
@@ -1453,11 +2032,11 @@ def cmd_build(args: argparse.Namespace) -> int:
 
     artifacts = [
         "result.json", "equation-report.md", "formulas-catalog.csv",
-        "variables-table.csv", "numeric-checks.csv", "dimension-checks.csv",
-        "claims-evidence.csv", "reproduce_checks.py", "validation.json",
+        "variables-table.csv", "numeric-checks.csv", "identity-checks.csv",
+        "dimension-checks.csv", "claims-evidence.csv", "reproduce_checks.py", "validation.json",
     ]
-    case_id_val = spec.get("case_id", idx.get("case_id", "UNKNOWN"))
-    payload = adapt_result_to_contract({
+    case_id_val = spec.get("case_id") or idx.get("case_id", "UNKNOWN")
+    raw_payload = {
         "case_id": case_id_val,
         "status": final_status,
         "result": {
@@ -1467,13 +2046,17 @@ def cmd_build(args: argparse.Namespace) -> int:
             "symbol_conflicts": symbol_conflicts,
             "xref_graph": idx.get("xref_graph") or {},
             "numeric_checks": num_out,
+            "identity_checks": id_out,
             "dimension_checks": dim_out,
             "quality_scorecard": scorecard,
             "artifacts": artifacts,
         },
         "claims": claims_out,
         "uncertainties": spec.get("uncertainties") or {"source_gap": [], "human_confirmation_needed": [], "runtime_blocked": []},
-    }, case_obj)
+    }
+    if args.answers:
+        raw_payload = merge_unfilled_answers(raw_payload, pathlib.Path(args.answers).resolve())
+    payload = adapt_result_to_contract(raw_payload, case_obj)
 
     res_path = output_dir / "result.json"
     write_json_lf(res_path, payload)
@@ -1501,6 +2084,11 @@ def cmd_build(args: argparse.Namespace) -> int:
         w.writeheader()
         for r in num_out:
             w.writerow(r)
+    with (output_dir / "identity-checks.csv").open("w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=["check_id", "formula_id", "lhs_expr", "rhs_expr", "points_passed", "points_tested", "max_rel_err", "symbolic_verified", "status", "diagnosis"], extrasaction="ignore")
+        w.writeheader()
+        for r in id_out:
+            w.writerow(r)
     with (output_dir / "dimension-checks.csv").open("w", encoding="utf-8", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=["check_id", "formula_id", "lhs_unit", "rhs_unit", "dimensionally_consistent", "scale_ratio_lhs_over_rhs", "status"], extrasaction="ignore")
         w.writeheader()
@@ -1516,13 +2104,13 @@ def cmd_build(args: argparse.Namespace) -> int:
                 "matched": (c.get("grounding") or {}).get("matched"),
             })
 
-    _write_reproduce_checks_py(output_dir / "reproduce_checks.py", case_id_val, num_out, dim_out)
+    _write_reproduce_checks_py(output_dir / "reproduce_checks.py", case_id_val, num_out, dim_out, id_out)
 
     rep = [
         f"# Equation Parsing & Verification Report — `{payload.get('case_id')}`",
         f"- **Status**: `{final_status}` | **Source Mode**: `{f_mode}` | **Formulas**: `{len(formulas_out)}` (unbalanced=`{unbalanced_count}`, uncovered_display=`{len(uncovered_disp)}`)",
         f"- **Variables**: `{len(var_rows)}` (undef_syms=`{undef_sym_count}`, cross_formula_conflicts=`{len(symbol_conflicts)}`)",
-        f"- **Numeric Checks**: `{scorecard['numeric_consistent']}/{len(num_out)}` consistent (mismatch=`{scorecard['numeric_mismatches']}`, missing_input=`{scorecard['numeric_missing_input']}`) | **Dim Checks**: `{scorecard['dimension_consistent']}/{len(dim_out)}` | **Claims Grounding**: `{g_rate:.1%}`",
+        f"- **Numeric Checks**: `{scorecard['numeric_consistent']}/{len(num_out)}` | **Identity Checks**: `{scorecard['identity_verified']}/{len(id_out)}` | **Dim Checks**: `{scorecard['dimension_consistent']}/{len(dim_out)}` | **Claims Grounding**: `{g_rate:.1%}`",
     ]
     if answer_text:
         rep.append("\n## Detailed Analysis & Derivation Explanation\n\n" + answer_text)
@@ -1551,6 +2139,10 @@ def cmd_build(args: argparse.Namespace) -> int:
         rep.append("\n## Numeric Verification Table (re-run via `python3 reproduce_checks.py`)\n| Check | Formula | Expr | Computed | Reported | Status | Diagnosis |\n|---|---|---|---:|---:|---|---|")
         for nc in num_out:
             rep.append(f"| `{nc.get('check_id')}` | `{nc.get('formula_id','')}` | `{nc.get('expr','')}` | `{nc.get('computed_value')}` | `{nc.get('reported_value')}` | `{nc.get('status')}` | {nc.get('diagnosis','')} |")
+    if id_out:
+        rep.append("\n## Derivation & Algebraic Identity Checks (8-Point + Optional SymPy)\n| Check | Formula | LHS | RHS | Points | SymPy | Status | Diagnosis |\n|---|---|---|---|---|---|---|---|")
+        for ic in id_out:
+            rep.append(f"| `{ic.get('check_id')}` | `{ic.get('formula_id','')}` | `{ic.get('lhs_expr','')}` | `{ic.get('rhs_expr','')}` | `{ic.get('points_passed',0)}/{ic.get('points_tested',0)}` | `{ic.get('symbolic_verified')}` | `{ic.get('status')}` | {ic.get('diagnosis','')} |")
     if dim_out:
         rep.append("\n## SI Dimensional Analysis Table\n| Check | LHS | RHS | Consistent | Ratio (LHS/RHS) | Status |\n|---|---|---|---:|---:|---|")
         for dc in dim_out:
@@ -1595,8 +2187,10 @@ def build_parser() -> argparse.ArgumentParser:
     pv.add_argument("--checks", required=True, help="JSON file with numeric_checks and dimension_checks")
     pv.add_argument("--out", default=None, help="Optional JSON report path")
 
-    pb = sub.add_parser("build", help="Audit LaTeX balance, symbol consistency, numeric/SI checks, 5-level quote grounding, and emit result.json + reproduce_checks.py.")
-    pb.add_argument("--spec", required=True, help="Path to equation-spec.json")
+    pb = sub.add_parser("build", help="Audit LaTeX balance, symbol consistency, numeric/identity/SI checks, 5-level quote grounding, and emit result.json and reproduce_checks.py.")
+    pb.add_argument("--spec", default=None, help="Optional path to equation-spec.json")
+    pb.add_argument("--blocks", action="append", nargs="+", default=[], help="Zero-escape === block DSL file(s); repeatable and multi-file with idempotent ID override")
+    pb.add_argument("--answers", default=None, help="Optional JSON or KV answers file to fill UNFILLED dynamic output_contract fields")
     pb.add_argument("--answer-file", default=None, help="Optional Markdown detailed derivation explanation")
     pb.add_argument("--case", default=None, help="Path to case.json")
     pb.add_argument("--index", default=None, help="Path to material-index.json")

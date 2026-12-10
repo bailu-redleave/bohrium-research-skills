@@ -1,0 +1,68 @@
+=== meta
+case_id: EXAMPLE-EQ-01
+status: answered
+missing_formula_branch: false
+
+=== formula eqn-1
+label: (1)
+section: Methods
+depends_on: none
+latex: \eta_{\max} = \frac{\sqrt{E_1}}{T^2}
+meaning_summary: Maximum conversion efficiency scales with the square root of primary energy divided by squared temperature.
+assumptions_and_domain:
+- E_1 >= 0, T > 0
+- Steady-state thermal regime
+derivation_steps:
+1. Express energy ratio as \sqrt{E_1} / T^2 under steady-state balance.
+2. Verify equivalent log-linearized form ln(eta) = 0.5*ln(E_1) - 2*ln(T) via identity check ID1.
+
+=== var eqn-1:\eta_{\max}
+definition: Maximum conversion efficiency
+definition_origin: author_defined
+unit: 1
+unit_status: dimensionless
+location: P1
+evidence: where \eta_max denotes the maximum conversion efficiency
+
+=== var eqn-1:E_1
+definition: Primary input energy
+definition_origin: author_defined
+unit: J
+unit_status: explicit
+domain_range: E_1 >= 0
+location: P1
+evidence: E_1 is the primary input energy (J)
+
+=== var eqn-1:T
+definition: Absolute operating temperature
+definition_origin: author_defined
+unit: K
+unit_status: explicit
+domain_range: T > 0
+location: P1
+evidence: T denotes absolute temperature (K)
+
+=== numcheck C1
+formula_id: eqn-1
+expr: sqrt(E1) / (T^2)
+variables: E1=16.0, T=2.0
+reported_value: 1.0
+
+=== identity ID1
+formula_id: eqn-1
+lhs_expr: ln(sqrt(E1) / (T^2))
+rhs_expr: 0.5 * ln(E1) - 2 * ln(T)
+domain: E1 > 0, T > 0
+note: Verify log-linearized derivation step
+
+=== dimcheck D1
+formula_id: eqn-1
+lhs_unit: N
+rhs_unit: kg*m/s^2
+
+=== claim CL1
+kind: verified
+source_id: PAPER
+location: P1
+statement: Efficiency evaluates to 1.0 when E_1 = 16 J and T = 2 K.
+evidence: For E_1 = 16 J and T = 2 K, eta_max = 1.0.
