@@ -1,0 +1,23 @@
+{
+  "case_id": "CASE_ID",
+  "status": "answered",
+  "scope_boundary": "Audience-adapted research summary strictly faithful to local /input/ source facts and caveats.",
+  "executive_summary": "",
+  "audience_profile": {
+    "target_audience": "general_public",
+    "target_genre": "popular_science",
+    "max_words": 400,
+    "max_chars": 0,
+    "register_notes": "Clear, non-sensational, acronyms expanded."
+  },
+  "retention_triage": [],
+  "glossary_and_acronyms": [],
+  "fact_anchors": [],
+  "adapted_markdown": "",
+  "adaptation_change_log": [],
+  "author_confirmations_required": [],
+  "exceptions": [],
+  "uncertainties": [],
+  "change_log": [],
+  "contract_fields": {}
+}
