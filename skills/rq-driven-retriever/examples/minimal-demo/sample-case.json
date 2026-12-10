@@ -1,0 +1,20 @@
+{
+  "case_id": "DEMO_RQ_RETRIEVER_SYNTHETIC_01",
+  "title": "Synthetic CO2RR Single-Atom Durability Retrieval Case (Illustrative Example)",
+  "task": "Decompose the research question on Ni-N-C vs Ag CO2RR durability into prerequisite and comparative sub-questions, screen all candidate records in candidate_records.csv and paper_alpha.md, merge duplicate DOI exports, flag conflicting stability claims, and justify the stopping rule over this finite snapshot.",
+  "output_contract": {
+    "required_fields": [
+      "case_id",
+      "status",
+      "executive_summary",
+      "sources",
+      "uncertainties",
+      "artifacts"
+    ],
+    "status_enum": [
+      "answered",
+      "partial",
+      "unanswerable"
+    ]
+  }
+}

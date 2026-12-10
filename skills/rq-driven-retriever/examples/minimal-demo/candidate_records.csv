@@ -1,0 +1,6 @@
+record_id,title,doi,year,abstract
+R01,Ag Nanoparticle Flow-Cell Baseline for CO2 Electroreduction,10.1000/syn.001,2022,Flow-cell Ag baseline achieves 92.4pct Faradaic efficiency to CO over 40 hours.
+R02,Ni-N-C Single-Atom Catalyst Durability Under High Current Density,10.1000/syn.002,2024,Ni-N-C maintains 95.1pct CO Faradaic efficiency across 120 hours continuous operation.
+R03,Ni-N-C Single-Atom Catalyst Durability Under High Current Density (Duplicate Export),10.1000/syn.002,2024,Duplicate export fixture of 10.1000/syn.002 from secondary database.
+R04,Thermal Hydrogenation of CO2 Over Copper Oxide,10.1000/syn.003,2023,High-temperature thermal catalysis outside electrochemical CO2RR scope.
+R05,Conflicting Ni-N-C Degradation Report Under Alkaline Electrolyte,10.1000/syn.004,2024,Reports rapid Ni leaching after 18 hours in 1 M KOH conflicting with R02 durability claim.

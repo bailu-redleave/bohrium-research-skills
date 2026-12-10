@@ -1,0 +1,76 @@
+{
+  "case_id": "SYNTHETIC_RQ_CASE",
+  "status": "answered",
+  "scope_boundary": "Finite local input snapshot only; no live database search, global recall, or fabricated human review is claimed.",
+  "executive_summary": "Decomposed the research question into 2 dependent sub-questions across 2 Kahn DAG stages and screened all local records.",
+  "sub_questions": [
+    {
+      "subq_id": "SQ1",
+      "question": "What baseline catalyst formulations achieve >90pct CO2-to-CO selectivity under ambient pressure?",
+      "depends_on": [],
+      "facets": {
+        "object": "Electrocatalyst for CO2 reduction",
+        "mechanism": "CO2-to-CO pathway suppression of HER",
+        "method": "Flow-cell electrochemistry",
+        "time_range": "2020-2025",
+        "comparator": "Ag nanoparticle baseline",
+        "evidence_req": "Quantitative Faradaic efficiency and stability hours"
+      },
+      "term_expansion": {
+        "canonical_terms": ["CO2 reduction", "Faradaic efficiency"],
+        "synonyms_or_abbreviations": ["CO2RR", "FE_CO", "electroreduction"],
+        "bilingual_or_variants": ["二氧化碳电还原", "法拉第效率"],
+        "divergence_guard": "Exclude thermal catalysis and photocatalytic-only reviews."
+      }
+    },
+    {
+      "subq_id": "SQ2",
+      "question": "How do single-atom Ni-N-C catalysts compare against SQ1 Ag baselines in 100-hour durability?",
+      "depends_on": ["SQ1"],
+      "facets": {
+        "object": "Ni-N-C single-atom catalyst",
+        "mechanism": "Active site leaching and carbon corrosion",
+        "method": "Chronopotentiometry stability test",
+        "time_range": "2020-2025",
+        "comparator": "Ag nanoparticle baseline from SQ1",
+        "evidence_req": "Continuous stability >= 50 h with post-mortem characterization"
+      },
+      "term_expansion": {
+        "canonical_terms": ["Ni-N-C", "single-atom catalyst", "stability"],
+        "synonyms_or_abbreviations": ["SAC", "Ni-SAC", "durability"],
+        "bilingual_or_variants": ["单原子催化剂", "稳定性"],
+        "divergence_guard": "Require electrochemical durability metrics rather than DFT-only calculations."
+      }
+    }
+  ],
+  "search_rounds": [
+    {
+      "round_id": 1,
+      "subq_ids": ["SQ1"],
+      "query_terms": ["CO2RR", "Ag baseline", "Faradaic efficiency"],
+      "hits_found": 2,
+      "new_unique_hits": 2,
+      "gap_or_adjustment": "Baseline established; expand round 2 to Ni-N-C durability comparison."
+    },
+    {
+      "round_id": 2,
+      "subq_ids": ["SQ2"],
+      "query_terms": ["Ni-N-C", "single-atom catalyst", "durability"],
+      "hits_found": 2,
+      "new_unique_hits": 1,
+      "gap_or_adjustment": "Duplicate export merged; all local snapshot records screened."
+    }
+  ],
+  "screening_decisions": [],
+  "subquestion_evidence": [],
+  "conflicts_and_duplicates": [],
+  "stopping_decision": {
+    "criterion": "snapshot_exhausted",
+    "justification": "100pct of records in the finite local snapshot were screened across both DAG stages.",
+    "remaining_gaps": ["No post-2025 external records exist inside this finite snapshot."]
+  },
+  "exceptions": [],
+  "uncertainties": ["Finite local snapshot only; no live database or global recall is claimed."],
+  "change_log": ["Decomposed RQ, planned Kahn DAG stages, and screened all local records."],
+  "contract_fields": {}
+}
