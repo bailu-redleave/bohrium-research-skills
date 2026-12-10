@@ -3,7 +3,7 @@ name: reading-benchmark-evaluator
 description: Source-conditioned scientific reading benchmark authoring, 0/1/2 item-level rubric scoring, end-to-end item-to-output-to-quote traceability, exact category aggregate reconciliation, failure-case library management, and version comparability governance. Use when constructing or auditing scientific reading benchmarks, scoring agent outputs against paragraph/table sources, and analyzing failure modes without altering original source bytes.
 ---
 
-# Reading Benchmark Evaluator (`v1.0.0`)
+# Reading Benchmark Evaluator (`v1.1.0`)
 
 Build, score, and audit reproducible scientific reading benchmarks — guaranteeing every item card is gradable (0/1/2 rubric), source-grounded verbatim, traceable to raw outputs, mathematically reconciled, and linked to targeted failure-case regressions without modifying original source bytes.
 
@@ -26,7 +26,7 @@ Read `/app/work/corpus-digest.md` (32 KB) and `/app/work/sources-inventory.csv`.
 Update `/app/work/bench-spec.starter.json` -> `/app/work/bench-spec.json`:
 - **`run_config`**: Pin `prompt_version`, `tool_permissions`, `budget_spec`, and `repeats`.
 - **`item_cards[]`**: Define every item with `item_id`, `task_type`, `source_rel`, `question_or_prompt`, `reference_answer`, verbatim `evidence_quote` grounded in `source_rel`, explicit `scoring_rubric_0_1_2` (`{"0": ..., "1": ..., "2": ...}`), `difficulty`, and `data_license_note`.
-- **`scorecard[]`**: Score every item card using integer `score_0_1_2` in `{0, 1, 2}` with `raw_output_ref` (or `raw_output_excerpt`) and factual `grading_rationale`.
+- **`evaluation_mode`** & **`scorecard[]`**: Use `"benchmark_draft_only"` with `scorecard: []` whenever authoring a benchmark-DRAFT workorder without supplied candidate outputs (NEVER fabricate fake candidate runs or synthetic 0/1/2 scores!). When `/input/` supplies actual candidate outputs to grade, use `"evaluate_candidate_outputs"` and score every item card (`0/1/2`) with `raw_output_ref` and factual `grading_rationale`.
 - **`summary_metrics`**: Set `reported_total_score` and `reported_max_score` matching exact sums (verified deterministically by the engine).
 - **`failure_cases[]`**: Log every sub-perfect item (`score_0_1_2 < 2`) with `item_id`, `error_type`, `root_cause`, and `targeted_regression_action`.
 - **`version_diff`** & **`contract_fields`**: State `previous_version`, `current_version`, `changes[]`, `historical_scores_comparable` (`true`/`false`), `comparability_note`, and any custom keys required by `/input/case.json`.

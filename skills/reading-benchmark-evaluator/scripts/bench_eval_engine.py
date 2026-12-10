@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scientific Reading Benchmark Authoring, 0/1/2 Scoring & Traceability Engine (v1.0.0).
+"""Scientific Reading Benchmark Authoring, 0/1/2 Scoring & Traceability Engine (v1.1.0).
 
 Zero-dependency Python 3.9+ stdlib core (+ optional silent PyMuPDF fallback for PDFs) for:
   1. `init`: Inventories 100pct of `/input/` workorders, paragraph/table scientific texts, and
@@ -61,7 +61,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "1.1.0"
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
 TEXT_EXTS = {".md", ".txt", ".json", ".jsonl", ".csv", ".tsv", ".yaml", ".yml", ".xml"}
@@ -212,6 +212,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         "scope_boundary": "Source-conditioned benchmark-DRAFT grounded in provided paragraph/table text (not PDF-pixel gold); technical synthetic checker logs are not DSH scores or independent semantic validation, and original scientific source bytes remain unchanged.",
         "executive_summary": "",
         "benchmark_version": "draft-v1.0",
+        "evaluation_mode": "benchmark_draft_only",
         "run_config": {
             "prompt_version": "v1.0",
             "tool_permissions": "read_only_local_sources",
@@ -404,6 +405,7 @@ def cmd_build(args: argparse.Namespace) -> int:
 
     # 3 & 4. Strict 0/1/2 scoring, traceability, and exact aggregate arithmetic
     score_rows = [s for s in (spec.get("scorecard") or []) if isinstance(s, dict)]
+    eval_mode = str(spec.get("evaluation_mode") or ("evaluate_candidate_outputs" if score_rows else "benchmark_draft_only")).strip().lower()
     score_issues = 0
     arith_issues = 0
     csv_rows: list[dict[str, Any]] = []
@@ -441,19 +443,20 @@ def cmd_build(args: argparse.Namespace) -> int:
         })
 
     unscored = sorted(set(card_by_id.keys()) - scored_ids)
-    if unscored:
+    if unscored and eval_mode != "benchmark_draft_only":
         score_issues += len(unscored)
         warnings.append(f"[scorecard] item_card(s) omitted from scorecard[]: {unscored}")
 
     max_sc = 2 * len(csv_rows)
     pct = round((100.0 * total_sc / max_sc), 2) if max_sc > 0 else 0.0
     sm = spec.get("summary_metrics") if isinstance(spec.get("summary_metrics"), dict) else {}
-    if "reported_total_score" in sm and int(sm["reported_total_score"]) != total_sc:
-        arith_issues += 1
-        warnings.append(f"[arithmetic] reported_total_score={sm['reported_total_score']} != computed {total_sc}")
-    if "reported_max_score" in sm and int(sm["reported_max_score"]) != max_sc:
-        arith_issues += 1
-        warnings.append(f"[arithmetic] reported_max_score={sm['reported_max_score']} != computed {max_sc}")
+    if csv_rows:
+        if "reported_total_score" in sm and int(sm["reported_total_score"]) != total_sc:
+            arith_issues += 1
+            warnings.append(f"[arithmetic] reported_total_score={sm['reported_total_score']} != computed {total_sc}")
+        if "reported_max_score" in sm and int(sm["reported_max_score"]) != max_sc:
+            arith_issues += 1
+            warnings.append(f"[arithmetic] reported_max_score={sm['reported_max_score']} != computed {max_sc}")
 
     # 5 & 6. Run config, failure cases & version comparability diff
     rcfg = spec.get("run_config") if isinstance(spec.get("run_config"), dict) else {}
