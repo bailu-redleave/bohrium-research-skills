@@ -1,0 +1,20 @@
+{
+  "case_id": "DEMO_G03",
+  "output_contract": {
+    "figure": {
+      "type": "path",
+      "required": true,
+      "value": "figure.png"
+    },
+    "comparison": {
+      "type": "path",
+      "required": true,
+      "value": "before_after.png"
+    },
+    "changes": {
+      "type": "path",
+      "required": true,
+      "value": "changes.md"
+    }
+  }
+}

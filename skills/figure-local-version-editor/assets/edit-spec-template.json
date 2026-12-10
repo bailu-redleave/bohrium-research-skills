@@ -1,0 +1,10 @@
+{
+  "case_id": "G03-R02",
+  "locked_base_image": "current.png",
+  "base_version_label": "v2",
+  "prior_confirmed_edits_preserved": [],
+  "target_edit_summary": "",
+  "protected_regions": [],
+  "edited_figure_filename": "figure.png",
+  "composite_edit_bbox": null
+}
