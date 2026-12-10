@@ -1,0 +1,9 @@
+sample_id,mix_group,age_days,strength_mpa
+S01,A,28,34.5
+S02,A,28,36.0
+S02,A,28,36.0
+S03,A,28,NA
+S04,B,28,41.0
+S05,B,28,43.0
+S06,B,28,-999
+S07,B,28,42.0

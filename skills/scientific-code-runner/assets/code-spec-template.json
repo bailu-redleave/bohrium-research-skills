@@ -1,0 +1,42 @@
+{
+  "case_id": "SYNTHETIC_CASE_ID",
+  "status": "answered",
+  "scope_boundary": "Analysis code executed read-only against local snapshot files under /input/ with deterministic seed; no in-place input mutations.",
+  "executive_summary": "Concise factual summary of executed script(s), verified metrics, row accounting, and statistical checks.",
+  "executed_scripts": [
+    {
+      "run_id": "main_analysis",
+      "script_path": "/app/work/analysis.py",
+      "purpose": "Clean raw measurements, compute verified summary statistics, and write output CSV.",
+      "seed": 42,
+      "missing_value_policy": "Exclude missing and sentinel (-999, NA) measurements per column; never coerce to 0.",
+      "duplicate_policy": "Deduplicate exact repeated rows and report raw, dropped, and analyzed row counts.",
+      "statistical_assumptions_checked": [
+        "Normality and variance homogeneity inspected; non-parametric median/IQR reported alongside mean/SD."
+      ],
+      "verified_metrics": [
+        {
+          "metric": "mean_strength_mpa",
+          "expected_value": 36.25
+        }
+      ]
+    }
+  ],
+  "row_accounting": [
+    {
+      "dataset": "dataset.csv",
+      "rows_raw": 8,
+      "rows_dropped_or_dedup": 2,
+      "rows_analyzed": 6,
+      "reason": "1 exact duplicate row deduplicated; 1 row with sentinel -999 excluded from quantitative mean."
+    }
+  ],
+  "exceptions": [],
+  "uncertainties": [
+    "Results apply strictly to the local dataset snapshot and pinned Python environment recorded in env-snapshot.json."
+  ],
+  "change_log": [
+    "Initialized read-only dataset profile, executed analysis script twice with seed 42, and verified live metrics."
+  ],
+  "contract_fields": {}
+}
