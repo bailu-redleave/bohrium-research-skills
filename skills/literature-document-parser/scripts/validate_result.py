@@ -16,6 +16,8 @@ import hashlib
 import json
 import math
 import os
+import re
+import shutil
 import sys
 sys.dont_write_bytecode = True
 import unicodedata
@@ -607,6 +609,231 @@ def cmd_check(args: argparse.Namespace) -> int:
     return 0 if report["valid"] else 1
 
 
+def _parse_answers_any(path: Path) -> dict[str, Any]:
+    """Parse --answers file in JSON, zero-escape `=== <field>` blocks, or `key: value` plain text."""
+    raw = path.read_text(encoding="utf-8-sig").strip()
+    if not raw:
+        return {}
+    if raw.startswith("{"):
+        obj = read_strict_json(path)
+        if not isinstance(obj, dict):
+            raise ValueError("--answers JSON must be an object")
+        return obj
+    blk_re = re.compile(r"^(?:===|@@)\s+([A-Za-z_][A-Za-z0-9_.-]*)\s*$")
+    kv_re = re.compile(r"^([A-Za-z_][A-Za-z0-9_.-]*)\s*:\s*(.*)$")
+    out: dict[str, Any] = {}
+    cur_k: str | None = None
+    cur_buf: list[str] = []
+
+    def _flush() -> None:
+        nonlocal cur_k, cur_buf
+        if cur_k is not None:
+            val_s = "\n".join(cur_buf).strip()
+            if val_s.startswith("{") or val_s.startswith("["):
+                try:
+                    out[cur_k] = json.loads(val_s)
+                except Exception:
+                    out[cur_k] = val_s
+            else:
+                out[cur_k] = val_s
+        cur_k = None
+        cur_buf = []
+
+    has_blocks = any(blk_re.match(ln) for ln in raw.splitlines())
+    if has_blocks:
+        for ln in raw.replace("\r\n", "\n").splitlines():
+            bm = blk_re.match(ln)
+            if bm:
+                _flush()
+                cur_k = bm.group(1).strip()
+            elif cur_k is not None:
+                cur_buf.append(ln)
+        _flush()
+    else:
+        for ln in raw.replace("\r\n", "\n").splitlines():
+            km = kv_re.match(ln.strip())
+            if km:
+                k, v = km.group(1).strip(), km.group(2).strip()
+                if v.startswith("{") or v.startswith("["):
+                    try:
+                        out[k] = json.loads(v)
+                    except Exception:
+                        out[k] = v
+                else:
+                    out[k] = v
+    return out
+
+
+def _map_status_enum(desired: str, enum_vals: list[Any] | None) -> str:
+    if not enum_vals:
+        return desired
+    allowed = [str(x) for x in enum_vals]
+    if desired in allowed:
+        return desired
+    syns = {
+        "success": ["success", "answered", "completed", "complete", "ok", "done"],
+        "partial": ["partial", "partially_completed", "incomplete", "needs_review"],
+        "unreadable": ["unreadable", "refused", "failed", "error", "blocked", "partial"],
+    }
+    for cand in syns.get(desired, [desired]):
+        if cand in allowed:
+            return cand
+    return allowed[0]
+
+
+def cmd_assemble(args: argparse.Namespace) -> int:
+    """Assemble contract-compliant result.json from parsed PDF outputs + optional --answers (JSON or === blocks)."""
+    case = read_strict_json(args.case)
+    if not isinstance(case, dict):
+        raise ValueError("case.json must contain a JSON object")
+    case_id = case.get("case_id", case.get("id"))
+    parsed_src = args.parsed_dir.expanduser().resolve()
+    output_dir = args.output_dir.expanduser().resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    # Copy parsed artifacts into output_dir/parsed unless already inside output_dir or --no-copy
+    dest_parsed = parsed_src
+    if not args.no_copy:
+        try:
+            parsed_src.relative_to(output_dir)
+            already_inside = True
+        except ValueError:
+            already_inside = False
+        if not already_inside and parsed_src.is_dir():
+            dest_parsed = output_dir / "parsed"
+            if dest_parsed.exists():
+                shutil.rmtree(dest_parsed)
+            shutil.copytree(parsed_src, dest_parsed)
+
+    doc_paths = [dest_parsed / "document.json"] if (dest_parsed / "document.json").is_file() else sorted(dest_parsed.rglob("document.json"))
+    sources_list: list[dict[str, Any]] = []
+    sections_all: list[Any] = []
+    tables_all: list[Any] = []
+    formulas_all: list[Any] = []
+    references_all: list[Any] = []
+    uncertainties_all: list[dict[str, Any]] = []
+    change_records_all: list[dict[str, Any]] = []
+    artifacts_list: list[str] = []
+    any_partial = False
+
+    for dp in doc_paths:
+        pdir = dp.parent
+        doc_obj = read_strict_json(dp)
+        src_meta = doc_obj.get("source") or {}
+        qc_p = pdir / "qc_report.json"
+        qc_obj = read_strict_json(qc_p) if qc_p.is_file() else {}
+        sp_p = pdir / "structured_paper.json"
+        sp_obj = read_strict_json(sp_p) if sp_p.is_file() else {}
+
+        rel_dir = pdir.relative_to(output_dir).as_posix() if output_dir in pdir.parents or pdir == output_dir else pdir.name
+        sources_list.append({
+            "file_name": src_meta.get("file_name") or pdir.name,
+            "sha256": src_meta.get("sha256") or qc_obj.get("source_sha256"),
+            "backend": src_meta.get("backend"),
+            "pdf_page_count": src_meta.get("pdf_page_count") or len(doc_obj.get("pages") or []),
+            "parsed_dir": rel_dir,
+        })
+        if qc_obj.get("status") != "success":
+            any_partial = True
+        for w in (qc_obj.get("warnings") or []):
+            uncertainties_all.append({
+                "code": w.get("code", "warning"),
+                "source": src_meta.get("file_name") or pdir.name,
+                "pages": w.get("pages") or ([w["page"]] if w.get("page") is not None else []),
+                "detail": w.get("message", ""),
+            })
+        if sp_obj:
+            sections_all.extend(sp_obj.get("sections") or [])
+            tables_all.extend(sp_obj.get("tables") or [])
+            formulas_all.extend(sp_obj.get("formulas") or [])
+            references_all.extend(sp_obj.get("references") or [])
+        for fname in ("overview.md", "clean_paper.md", "structured_paper.json", "document.json", "document.md", "tables.md", "tables.json", "formulas.md", "qc_report.json"):
+            fp = pdir / fname
+            if fp.is_file():
+                try:
+                    artifacts_list.append(fp.relative_to(output_dir).as_posix())
+                except ValueError:
+                    artifacts_list.append(fp.name)
+        change_records_all.append({
+            "action": "deterministic_pdf_parse",
+            "source": src_meta.get("file_name") or pdir.name,
+            "backend": src_meta.get("backend"),
+            "pages": len(doc_obj.get("pages") or []),
+            "tables": len(sp_obj.get("tables") or []),
+            "formulas": len(sp_obj.get("formulas") or []),
+        })
+
+    schema = extract_schema(case.get("output_contract"))
+    props = schema.get("properties") or {}
+    st_enum = props.get("status", {}).get("enum") if isinstance(props.get("status"), dict) else None
+    desired_st = args.status or ("partial" if (any_partial or not doc_paths) else "success")
+    mapped_st = _map_status_enum(desired_st, st_enum)
+
+    answers = _parse_answers_any(args.answers.expanduser().resolve()) if args.answers else {}
+    auto_map: dict[str, Any] = {
+        "case_id": case_id,
+        "status": mapped_st,
+        "sources": sources_list,
+        "sections": sections_all,
+        "tables": tables_all,
+        "formulas": formulas_all,
+        "references": references_all,
+        "uncertainty": uncertainties_all,
+        "uncertainties": uncertainties_all,
+        "change_records": change_records_all,
+        "change_log": change_records_all,
+        "artifacts": artifacts_list,
+    }
+
+    result_obj: dict[str, Any] = {}
+    if case_id is not None:
+        result_obj["case_id"] = case_id
+
+    for key, prop in props.items():
+        if key == "case_id":
+            continue
+        if key in answers:
+            result_obj[key] = answers[key]
+        elif key in auto_map:
+            result_obj[key] = auto_map[key]
+        else:
+            result_obj[key] = placeholder_for_prop(key, prop)
+
+    if schema.get("additionalProperties") is not False:
+        for k, v in answers.items():
+            if k != "case_id":
+                result_obj[k] = v
+        for k in ("status", "sources", "uncertainty", "change_records", "artifacts"):
+            result_obj.setdefault(k, auto_map[k])
+
+    if "status" in result_obj and isinstance(result_obj["status"], str):
+        result_obj["status"] = _map_status_enum(result_obj["status"], st_enum)
+
+    unfilled = [
+        k for k in props
+        if k != "case_id" and k not in answers and k not in auto_map and result_obj.get(k) in (None, "", [], {})
+    ]
+
+    result_path = output_dir / "result.json"
+    write_json_atomic(result_path, result_obj)
+
+    # Immediately run full harness-contract verification
+    check_ns = argparse.Namespace(
+        case=args.case,
+        result=result_path,
+        output_dir=output_dir,
+        document=None,
+        parsed_dir=dest_parsed,
+        source_pdf=args.source_pdf,
+        report=args.report,
+        harness_contract=True,
+    )
+    rc = cmd_check(check_ns)
+    if unfilled:
+        print(f"NOTE: unfilled custom contract field(s): {unfilled} (populate via --answers)", file=sys.stderr)
+    return rc
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -616,6 +843,17 @@ def main(argv: list[str] | None = None) -> int:
     p_init.add_argument("--input", required=True, type=Path)
     p_init.add_argument("--output", required=True, type=Path)
     p_init.set_defaults(func=cmd_init)
+
+    p_asm = sub.add_parser("assemble", help="Copy parsed artifacts, assemble contract-compliant result.json with optional --answers, and run check --harness-contract")
+    p_asm.add_argument("--case", required=True, type=Path)
+    p_asm.add_argument("--parsed-dir", required=True, type=Path)
+    p_asm.add_argument("--output-dir", required=True, type=Path)
+    p_asm.add_argument("--answers", type=Path, help="Optional JSON, === block, or key:value file for custom output_contract fields")
+    p_asm.add_argument("--status", default=None, help="Optional explicit status (mapped safely to contract enum)")
+    p_asm.add_argument("--source-pdf", action="append", type=Path, help="Original source PDF(s) for SHA-256 verification")
+    p_asm.add_argument("--report", type=Path, help="Optional validation report output path")
+    p_asm.add_argument("--no-copy", action="store_true", help="Do not copy parsed-dir into output-dir/parsed")
+    p_asm.set_defaults(func=cmd_assemble)
 
     p_check = sub.add_parser("check", help="Validate result.json contract, artifacts, PDF page bounds, and cited anchors")
     p_check.add_argument("--case", required=True, type=Path)

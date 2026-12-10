@@ -1143,6 +1143,82 @@ class LiteratureDocumentParserV2Tests(unittest.TestCase):
         self.assertEqual(doc["source"]["backend"], "pdftotext_bbox_layout")
         self.assertIn("synthetic", doc["pages"][0]["blocks"][0]["text"])
 
+    def test_v3_grid_slot_conservation_header_path_self_check_and_assemble(self) -> None:
+        # 1. Verify grid_audit slot conservation + header_path on synthetic table + overlap warning
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import table_engine  # type: ignore
+
+        tbl_ok = {
+            "id": "p0001_t01", "page": 1, "bbox": [50.0, 100.0, 400.0, 200.0],
+            "engine": "booktabs", "verification": "unverified",
+            "rows": [["Model", "Score / Top-1"], ["Alpha", "94.5%"]],
+            "header_row_count": 1,
+            "column_headers": ["Model", "Metrics / Top-1"],
+            "cell_objects": [
+                {"row": 1, "column": 1, "rowspan": 1, "colspan": 1, "is_header": True, "value": "Model"},
+                {"row": 1, "column": 2, "rowspan": 1, "colspan": 1, "is_header": True, "value": "Top-1"},
+                {"row": 2, "column": 1, "rowspan": 1, "colspan": 1, "is_header": False, "value": "Alpha"},
+                {"row": 2, "column": 2, "rowspan": 1, "colspan": 1, "is_header": False, "value": "94.5%"},
+            ],
+        }
+        warns_ok = table_engine.enrich_table_cells_and_annotations([tbl_ok], [])
+        self.assertEqual(warns_ok, [])
+        self.assertTrue(tbl_ok["grid_audit"]["slot_conservation_ok"])
+        self.assertEqual(tbl_ok["grid_audit"]["expected_slots"], 4)
+        self.assertEqual(tbl_ok["cell_objects"][3]["header_path"], ["Metrics", "Top-1"])
+
+        tbl_bad = {
+            "id": "p0001_t02", "page": 1, "bbox": [50.0, 220.0, 400.0, 300.0],
+            "engine": "booktabs", "verification": "unverified",
+            "rows": [["A", "B"], ["1", "2"]],
+            "header_row_count": 1, "column_headers": ["A", "B"],
+            "cell_objects": [
+                {"row": 1, "column": 1, "rowspan": 1, "colspan": 2, "is_header": True, "value": "A"},
+                {"row": 1, "column": 2, "rowspan": 1, "colspan": 1, "is_header": True, "value": "OVERLAP"},
+            ],
+        }
+        warns_bad = table_engine.enrich_table_cells_and_annotations([tbl_bad], [])
+        self.assertFalse(tbl_bad["grid_audit"]["slot_conservation_ok"])
+        self.assertTrue(any(w["code"] == "table_grid_slot_mismatch" for w in warns_bad))
+
+        # 2. Verify parse_pdf emits self_check verdict & validate_result.py assemble with === answers.txt
+        parsed = self.base / "v3_parsed" / "simple"
+        p_sum = json.loads(self.run_cli(PARSE_CLI, ["--input", str(self.simple_pdf), "--output", str(parsed), "--ocr", "never"]).stdout)
+        self.assertIn("self_check_verdict", p_sum)
+        qc = json.loads((parsed / "qc_report.json").read_text(encoding="utf-8"))
+        self.assertIn("self_check", qc)
+        self.assertIn(qc["self_check"]["verdict"], ("pass", "warn", "fail"))
+
+        case_p = self.base / "v3_case.json"
+        case_p.write_text(json.dumps({
+            "case_id": "V3-ASM-01",
+            "output_contract": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["case_id", "status", "answer", "sources", "artifacts"],
+                "properties": {
+                    "case_id": {"type": "string"},
+                    "status": {"type": "string", "enum": ["answered", "partial", "failed"]},
+                    "answer": {"type": "string"},
+                    "sources": {"type": "array"},
+                    "artifacts": {"type": "array"},
+                },
+            },
+        }), encoding="utf-8")
+        ans_p = self.base / "v3_answers.txt"
+        ans_p.write_text("=== answer\nParsed synthetic PDF cleanly on physical page 1.\n", encoding="utf-8")
+        out_dir = self.base / "v3_out"
+        asm_rep = json.loads(self.run_cli(VALIDATE_CLI, [
+            "assemble", "--case", str(case_p), "--parsed-dir", str(self.base / "v3_parsed"),
+            "--answers", str(ans_p), "--output-dir", str(out_dir), "--source-pdf", str(self.simple_pdf),
+        ]).stdout)
+        self.assertTrue(asm_rep["valid"])
+        res = json.loads((out_dir / "result.json").read_text(encoding="utf-8"))
+        self.assertEqual(res["case_id"], "V3-ASM-01")
+        self.assertEqual(res["status"], "answered")
+        self.assertIn("physical page 1", res["answer"])
+        self.assertTrue((out_dir / "parsed" / "simple" / "document.json").is_file())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

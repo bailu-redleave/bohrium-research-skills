@@ -876,6 +876,52 @@ def enrich_table_cells_and_annotations(
                 table["column_headers"] = _flatten_column_headers(rows, table["cell_objects"], hdr_count)
             table["html"] = render_table_html(table)
 
+        # Attach parent->child header_path on every cell & run grid slot conservation audit (keday5417 invariant)
+        col_hdrs = list(table.get("column_headers") or [])
+        cell_objs = list(table.get("cell_objects") or [])
+        occupied: set[tuple[int, int]] = set()
+        overlap_slots = 0
+        span_sum = 0
+        for co in cell_objs:
+            r0 = int(co.get("row") or 1)
+            c0 = int(co.get("column") or 1)
+            if not co.get("is_header") and 1 <= c0 <= len(col_hdrs):
+                h_str = str(col_hdrs[c0 - 1] or "").strip()
+                co["header_path"] = [seg.strip() for seg in h_str.split("/") if seg.strip()] if h_str else []
+            elif "header_path" not in co:
+                co["header_path"] = []
+            raw_cs = co.get("colspan")
+            raw_rs = co.get("rowspan")
+            if co.get("spanned_continuation") or (raw_cs is not None and int(raw_cs) == 0) or (raw_rs is not None and int(raw_rs) == 0):
+                continue
+            rs = max(1, int(raw_rs or 1))
+            cs = max(1, int(raw_cs or 1))
+            span_sum += rs * cs
+            for rr in range(r0, r0 + rs):
+                for cc in range(c0, c0 + cs):
+                    if (rr, cc) in occupied:
+                        overlap_slots += 1
+                    else:
+                        occupied.add((rr, cc))
+        expected_slots = row_count * col_count
+        pending_slots = max(0, expected_slots - len(occupied))
+        slot_ok = (expected_slots > 0 and overlap_slots == 0 and (len(occupied) + pending_slots == expected_slots) and span_sum == len(occupied))
+        table["grid_audit"] = {
+            "expected_slots": expected_slots,
+            "covered_slots": len(occupied),
+            "span_sum": span_sum,
+            "overlap_slots": overlap_slots,
+            "pending_slots": pending_slots,
+            "slot_conservation_ok": slot_ok,
+        }
+        if expected_slots > 0 and (overlap_slots > 0 or span_sum != len(occupied)):
+            warnings.append({
+                "code": "table_grid_slot_mismatch",
+                "page": pno,
+                "table_id": table["id"],
+                "message": f"Table grid slot conservation warning (expected={expected_slots}, span_sum={span_sum}, overlaps={overlap_slots}); visually inspect cell spans.",
+            })
+
         # Populate table-level source_line_ids & tag in-table blocks so document.md avoids garbled duplication
         if page is not None:
             if not table.get("source_line_ids"):

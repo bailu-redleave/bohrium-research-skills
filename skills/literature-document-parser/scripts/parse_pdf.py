@@ -1024,6 +1024,71 @@ def parse_pdf(arguments: argparse.Namespace) -> dict[str, Any]:
             "message": "Table captions were found on these pages but fewer structured tables were extracted. Use render_inspect.py to visually inspect and transcribe if required.",
         })
 
+    # Step 8b: Independent self-check (heading number gaps, table slot conservation, PyMuPDF word recall)
+    recommended_actions: list[str] = []
+    top_sec_nums: list[int] = []
+    for sec in sections:
+        m_sn = re.match(r"^(\d+)(?:\.|\s|$)", str(sec.get("title") or "").strip())
+        if m_sn and int(sec.get("level") or 1) == 1:
+            num_v = int(m_sn.group(1))
+            if 1 <= num_v <= 30 and num_v not in top_sec_nums:
+                top_sec_nums.append(num_v)
+    heading_gaps: list[int] = []
+    if len(top_sec_nums) >= 2:
+        for exp_n in range(min(top_sec_nums), max(top_sec_nums)):
+            if exp_n not in top_sec_nums:
+                heading_gaps.append(exp_n)
+    if heading_gaps:
+        warnings.append({
+            "code": "heading_sequence_gap",
+            "missing_numbers": heading_gaps,
+            "message": f"Top-level numbered heading gap(s) detected: missing section(s) {heading_gaps}. Check document.md/overview.md for missed headings.",
+        })
+        recommended_actions.append(f"Inspect missing top-level section number(s) {heading_gaps} in document.md.")
+
+    slot_mismatch_tables = [t["id"] for t in tables if not (t.get("grid_audit") or {}).get("slot_conservation_ok", True)]
+    if slot_mismatch_tables:
+        recommended_actions.append(f"Visually inspect table(s) with grid slot mismatch via render_inspect.py: {slot_mismatch_tables[:5]}")
+
+    low_recall_pages: list[dict[str, Any]] = []
+    if fitz is not None and source["backend"] == "pymupdf":
+        try:
+            with fitz.open(str(pdf_path)) as raw_doc:
+                for page in pages:
+                    if page.get("extraction") == "ocr":
+                        continue
+                    pno = int(page["page"])
+                    if not (1 <= pno <= raw_doc.page_count):
+                        continue
+                    raw_toks = set(re.findall(r"[A-Za-z0-9]{3,}|[\u4e00-\u9fff]{2}", raw_doc[pno - 1].get_text("text") or ""))
+                    if len(raw_toks) < 20:
+                        continue
+                    parsed_txt = " ".join(
+                        str(ln.get("text") or "")
+                        for blk in page.get("blocks", [])
+                        if blk.get("type") == "text"
+                        for ln in blk.get("lines", [])
+                    )
+                    parsed_toks = set(re.findall(r"[A-Za-z0-9]{3,}|[\u4e00-\u9fff]{2}", parsed_txt))
+                    recall = round(len(raw_toks & parsed_toks) / max(1, len(raw_toks)), 4)
+                    if recall < 0.90:
+                        low_recall_pages.append({"page": pno, "word_recall": recall})
+        except Exception:
+            pass
+    if low_recall_pages:
+        warnings.append({
+            "code": "low_word_recall",
+            "pages": low_recall_pages,
+            "message": f"Parsed text word recall < 90% on page(s) {[x['page'] for x in low_recall_pages]}; verify missing sidebars/footnotes via render_inspect.py.",
+        })
+        recommended_actions.append(f"Render and check low-recall page(s): {[x['page'] for x in low_recall_pages]}")
+    if garbled_pages:
+        recommended_actions.append(f"Garbled encoding on page(s) {garbled_pages}; verify OCR layer or run --ocr always.")
+    if caption_deficit and not arguments.no_tables:
+        recommended_actions.append(f"Table caption without extracted structure on page(s) {caption_deficit}; render crops and transcribe if needed.")
+
+    self_check_verdict = "fail" if (not any(p.get("character_count", 0) for p in pages)) else ("warn" if (recommended_actions or warnings) else "pass")
+
     # Compute QC status
     partial_codes = {
         "ocr_unavailable", "ocr_language_unavailable", "ocr_failed", "ocr_disabled", "ocr_empty", "ocr_aborted_after_failures",
@@ -1086,8 +1151,15 @@ def parse_pdf(arguments: argparse.Namespace) -> dict[str, Any]:
         "reference_count": len(references),
         "continuation_link_count": len(continuations),
         "warnings": warnings,
+        "self_check": {
+            "verdict": self_check_verdict,
+            "heading_sequence_gaps": heading_gaps,
+            "table_slot_mismatch_ids": slot_mismatch_tables,
+            "low_word_recall_pages": low_recall_pages,
+            "recommended_actions": recommended_actions,
+        },
         "targeted_visual_review_targets": [
-            *[f"table:{t['id']}" for t in tables if t.get("has_merged_cells") or "fallback_review_candidate" in t or t.get("engine") == "borderless_spatial_fallback"],
+            *[f"table:{t['id']}" for t in tables if t.get("has_merged_cells") or "fallback_review_candidate" in t or t.get("engine") == "borderless_spatial_fallback" or t["id"] in slot_mismatch_tables],
             *[f"formula:{f['id']}" for f in formulas if f.get("glyph_risk") not in ("clean", None)],
             *[f"page:{p['page']}" for p in pages if p.get("extraction") == "ocr" or (p.get("page_quality") or {}).get("page_type") in ("scanned_no_text", "garbled_font_encoding")],
         ],
@@ -1130,6 +1202,8 @@ def parse_pdf(arguments: argparse.Namespace) -> dict[str, Any]:
         "formulas": len(formulas),
         "references": len(references),
         "warnings": len(warnings),
+        "self_check_verdict": self_check_verdict,
+        "recommended_actions": recommended_actions,
         "targeted_review_count": len(qc["targeted_visual_review_targets"]),
     }
 
