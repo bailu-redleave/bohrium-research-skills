@@ -1,0 +1,37 @@
+{
+  "case_id": "SYNTHETIC_PATENT_CASE",
+  "status": "answered",
+  "scope_boundary": "Finite local patent and scientific comparison corpus only; current official legal status is unknown offline, observed links do not establish exhaustive families or equal claim scope, WO merged OCR boundaries are retained explicitly, and no legal FTO or infringement opinion is rendered.",
+  "executive_summary": "Audited local USPTO grant, WO merged-OCR publication, and scientific comparison paper with source-located claim versions and offline legal-status boundaries.",
+  "search_queries": [
+    {"query_id": "Q1", "query_type": "number_lookup", "query_expression": "US11900001B2 OR WO2022101234A1", "ipc_cpc_codes": ["H01M 10/0562"], "source_scope": "local_patent_corpus"},
+    {"query_id": "Q2", "query_type": "scientific_literature", "query_expression": "argyrodite halide solid electrolyte coating", "ipc_cpc_codes": [], "source_scope": "local_scientific_papers"}
+  ],
+  "corpus_documents": [],
+  "patent_families": [
+    {
+      "family_id": "FAM_OBS_01",
+      "family_basis": "simple_priority_observed",
+      "members": ["US11900001B2", "WO2022101234A1"],
+      "priority_anchor": "US63199001P",
+      "exhaustive_family_claimed": false,
+      "equal_claim_scope_assumed": false,
+      "scope_note": "Observed priority link in finite local corpus only; other national-phase members may exist outside corpus."
+    }
+  ],
+  "claim_versions": [],
+  "legal_status_checks": [
+    {
+      "patent_id": "US11900001B2",
+      "legal_status_source": "uspto_patent_us11900001b2.md",
+      "snapshot_date": "2024-03-12",
+      "current_official_legal_status": "unknown_offline",
+      "note": "Grant date recorded in local facsimile; maintenance fee / post-grant status unknown without live USPTO register query."
+    }
+  ],
+  "evidence_quotes": [],
+  "exceptions": [],
+  "uncertainties": ["Current official patent-office legal status is unknown offline; WO merged-OCR line breaks remain unedited."],
+  "change_log": ["Normalized patent numbers, located claim versions, and recorded offline legal-status limits."],
+  "contract_fields": {}
+}

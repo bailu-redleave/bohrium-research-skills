@@ -1,0 +1,20 @@
+{
+  "case_id": "DEMO_PATENT_RETRIEVER_SYNTHETIC_01",
+  "title": "Synthetic Solid-Electrolyte Patent & Comparison Paper Retrieval (Illustrative Example)",
+  "task": "Normalize patent identifiers across uspto_patent_us11900001b2.md and wo2022101234a1_merged_ocr.txt, contrast independent claim scope against comparison_paper.md, preserve the WO merged OCR boundary, keep observed family links non-exhaustive, and state offline legal-status limits.",
+  "output_contract": {
+    "required_fields": [
+      "case_id",
+      "status",
+      "executive_summary",
+      "sources",
+      "uncertainties",
+      "artifacts"
+    ],
+    "status_enum": [
+      "answered",
+      "partial",
+      "unanswerable"
+    ]
+  }
+}
