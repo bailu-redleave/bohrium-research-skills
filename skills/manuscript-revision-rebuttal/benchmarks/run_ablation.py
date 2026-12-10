@@ -87,6 +87,34 @@ def run_probes() -> list[tuple[str, bool, str]]:
         out.append(("controlled_exercise_overclaim_guard", v2["metrics"]["overclaims_flagged"] >= 3, f"overclaims={v2['metrics']['overclaims_flagged']}"))
         out.append(("unit_swap_and_tone_guard", v2["metrics"]["unit_swaps"] == 1 and v2["metrics"]["tone_flags"] >= 1, f"units={v2['metrics']['unit_swaps']} tone={v2['metrics']['tone_flags']}"))
 
+        # Probe 7: Chained same-paragraph tracked-changes completeness (v3 fix over v2 silent drop!)
+        c7, t7, r7 = rev.apply_manuscript_edits(
+            "## Discussion\nOur method proves universal generalization everywhere.\n",
+            [
+                {"edit_id": "E01", "op": "replace_exact", "comment_ids": ["R1-C1a"], "old_text": "proves universal generalization everywhere.", "new_text": "shows bounded performance on n = 48."},
+                {"edit_id": "E02", "op": "insert_after", "comment_ids": ["R1-C1b"], "old_text": "on n = 48.", "new_text": " External cohorts remain to be tested."},
+            ],
+        )
+        ok7 = ("[E01" in t7) and ("[E02" in t7) and ("External cohorts remain" in c7)
+        out.append(("chained_same_para_tracked_guarantee", ok7, f"e1={'[E01' in t7} e2={'[E02' in t7}"))
+
+        # Probe 8: Broken prior-round commitment detection
+        o3 = tp / "o3"
+        (work / "blk_broken.txt").write_text(
+            "=== meta\nstatus: answered\n\n"
+            "=== comment R1-C1\nreviewer: Reviewer 1\ndecision: defer_evidence\ntone: clarify\n"
+            "response: Deferred pending raw cohort.\nunresolved_note: Pending cohort.\n\n"
+            "=== comment R1-C2\nreviewer: Reviewer 1\ndecision: accept\ntone: accept\n"
+            "response: Fixed typo.\n\n"
+            "=== edit E01\nop: replace_exact\ncomment_ids: R1-C2\nold_text: Strong global proof.\nnew_text: Bounded preliminary finding.\n\n"
+            "=== commitment PR01\nround: Round 1\ncomment_id: R1-C2\nstatus: verified_preserved\n"
+            "verify_phrase: NONEXISTENT_PHRASE_XYZ\npromise: Keep phrase intact.\n",
+            encoding="utf-8",
+        )
+        rev.main(["build", "--blocks", str(work / "blk_broken.txt"), "--case", str(inp / "case.json"), "--input", str(inp), "--index", str(work / "material-index.json"), "--work", str(work), "--output", str(o3)])
+        v3 = json.loads((o3 / "validation.json").read_text(encoding="utf-8"))
+        out.append(("broken_prior_commitment_guard", v3["metrics"]["broken_prior_commitments"] == 1 and v3["checks"]["prior_round_commitments"] == "WARN", f"broken={v3['metrics']['broken_prior_commitments']}"))
+
     return out
 
 

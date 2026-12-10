@@ -1,0 +1,80 @@
+=== meta
+case_id: EXAMPLE-CASE-01
+status: answered
+baseline_file: materials/manuscript-baseline.md
+scope_note: Controlled revision exercise on the organizer-supplied baseline manuscript and comment summary only.
+cover_note:
+Dear Editor and Reviewers,
+
+Thank you for your constructive feedback. We have addressed every comment and sub-requirement below.
+
+=== comment R1-C1a
+parent_id: R1-C1
+reviewer: Reviewer 1
+source_lines: L2
+type: scope
+severity: major
+decision: accept
+tone: accept
+edit_ids: E01
+author_confirmation_needed: false
+original_excerpt:
+Soften the universal generalization claim in Discussion.
+response:
+We have tempered the Discussion conclusion to bound our claim strictly to the evaluated dataset (n = 48), as tracked in E01.
+
+=== comment R1-C1b
+parent_id: R1-C1
+reviewer: Reviewer 1
+source_lines: L2
+type: data
+severity: major
+decision: partial
+tone: clarify
+edit_ids: E02
+evidence_ids: EV01
+author_confirmation_needed: true
+original_excerpt:
+Add an external independent cohort.
+response:
+Collecting an external validation cohort lies outside the supplied baseline materials in this controlled exercise. We added an explicit limitation statement in Discussion (E02) and logged EV01 for author follow-up.
+unresolved_note:
+External independent validation cohort data pending from authors.
+
+=== edit E01
+op: replace_exact
+comment_ids: R1-C1a
+rationale: Temper overclaim to match evaluated cohort scope
+old_text:
+Our method proves universal generalization everywhere.
+new_text:
+Our method demonstrates promising performance within the evaluated dataset (n = 48).
+
+=== edit E02
+op: insert_after
+comment_ids: R1-C1b
+rationale: Explicitly state pending external validation without fabricating data
+old_text:
+within the evaluated dataset (n = 48).
+new_text:
+<<< Generalizability to external independent cohorts remains to be established.>>>
+
+=== evidence EV01
+comment_ids: R1-C1b
+status: cannot_complete_in_exercise
+source: not supplied in controlled baseline materials
+description: External independent validation cohort measurements.
+mitigation: Tempered conclusion and added explicit limitation in Discussion (E01, E02).
+
+=== conflict CF01
+comment_ids: R1-C2, R2-C1
+description: Reviewer 1 requests trimming Methods while Reviewer 2 requests explicit temperature reporting.
+resolution: Retained concise Methods structure and added an explicit author-confirmation placeholder for the missing numeric temperature range.
+
+=== commitment PR01
+round: Round 1
+comment_id: R1-C1a
+status: verified_preserved
+location: Discussion
+verify_phrase: evaluated dataset (n = 48)
+promise: Keep claims bounded to the n = 48 evaluated dataset across revisions.
