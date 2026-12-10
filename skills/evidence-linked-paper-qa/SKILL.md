@@ -4,11 +4,11 @@ description: >-
   面向带编号段落的英文科研论文与中文多子问问答任务，执行全段落跨章节证据整合、逐题结构化作答（保留精确数值、单位、比较对象与实验条件）、区分原文报告（reported）与推断（inferred）、精确 paragraph_id 与 5 级逐字短引核验、数值零改写审计以及诚实拒答与未答缺口披露，交付严格合规的 /app/output/result.json（同步镜像 /app/answers.json）、qa-report.md、evidence-links.csv 与 verify_qa.py。仅依据输入段落作答，不联网、不编造未报告信息。
 license: MIT
 metadata:
-  version: "1.0.0"
-  compatibility: "Python 3.9+ stdlib only (zero external runtime dependencies)"
+  version: "1.1.0"
+  compatibility: "Python 3.9+ stdlib core (native JSON/MD/TXT/CSV/TSV/DOCX/XML/HTML/TeX + optional PyMuPDF/pdftotext PDF)"
 ---
 
-# 带原文证据的科研文献智能问答引擎（Evidence-Linked Paper QA v1.0）
+# 带原文证据的科研文献智能问答引擎（Evidence-Linked Paper QA v1.1）
 
 > **运行预算护栏**：单案例上限 **64 请求 / 900 秒 / 16,384 tokens**。坚持 **2 条核心命令（`init` → 精读编号段落并逐题建模 → `build`）**，控制在 **6–12 步**内交付；stdout 仅输出精简摘要。
 

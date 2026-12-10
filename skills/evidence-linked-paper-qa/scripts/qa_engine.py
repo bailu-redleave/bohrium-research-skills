@@ -33,11 +33,16 @@ import sys
 sys.dont_write_bytecode = True
 
 import argparse
+import contextlib
 import csv
 import io
 import json
 import pathlib
 import re
+import shutil
+import subprocess
+import xml.etree.ElementTree as ET
+import zipfile
 from typing import Any
 
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
@@ -60,7 +65,77 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "1.1.0"
+
+W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+
+
+def _extract_companion_document(path: pathlib.Path) -> tuple[str, str]:
+    """Extract readable plain text from PDF, DOCX, XML, HTML, or TeX without stdout noise."""
+    ext = path.suffix.lower()
+    if ext == ".pdf":
+        try:
+            with contextlib.redirect_stdout(sys.stderr):
+                try:
+                    import pymupdf as _pdf_mod  # type: ignore
+                except ImportError:
+                    import fitz as _pdf_mod  # type: ignore
+            try:
+                _pdf_mod.TOOLS.mupdf_display_errors(False)
+            except Exception:
+                pass
+            doc = _pdf_mod.open(str(path))
+            pages = []
+            for idx, page in enumerate(doc, 1):
+                txt = (page.get_text("text") or "").strip()
+                if txt:
+                    pages.append(f"[Page {idx}]\n{txt}")
+            doc.close()
+            if pages:
+                return "\n\n".join(pages), ""
+        except Exception:
+            pass
+        pdftotext = shutil.which("pdftotext")
+        if pdftotext:
+            try:
+                p = subprocess.run([pdftotext, "-layout", str(path), "-"], capture_output=True, text=True, timeout=30)
+                if p.returncode == 0 and p.stdout.strip():
+                    return p.stdout, ""
+            except Exception:
+                pass
+        return "", "pdf_extraction_unavailable_or_empty"
+    if ext == ".docx":
+        try:
+            with zipfile.ZipFile(path, "r") as zf:
+                if "word/document.xml" not in zf.namelist():
+                    return "", "docx_missing_document_xml"
+                root = ET.fromstring(zf.read("word/document.xml"))
+                paras = []
+                for pel in root.iter(f"{{{W_NS}}}p"):
+                    line = "".join(t.text or "" for t in pel.iter(f"{{{W_NS}}}t")).strip()
+                    if line:
+                        paras.append(line)
+                return "\n\n".join(paras), ""
+        except Exception as exc:
+            return "", f"docx_error:{type(exc).__name__}"
+    if ext in {".xml", ".html", ".htm"}:
+        try:
+            raw = path.read_text(encoding="utf-8-sig", errors="replace")
+            cleaned = re.sub(r"<script[\s\S]*?</script>|<style[\s\S]*?</style>", " ", raw, flags=re.I)
+            cleaned = re.sub(r"</(?:p|div|li|tr|h[1-6]|sec|title|abstract)>", "\n\n", cleaned, flags=re.I)
+            cleaned = re.sub(r"<[^>]+>", " ", cleaned)
+            cleaned = re.sub(r"[ \t]+", " ", cleaned)
+            return cleaned.strip(), ""
+        except Exception as exc:
+            return "", f"markup_error:{type(exc).__name__}"
+    if ext == ".tex":
+        try:
+            raw = path.read_text(encoding="utf-8-sig", errors="replace")
+            cleaned = re.sub(r"(?m)(?<!\\)%.*$", "", raw)
+            return cleaned.strip(), ""
+        except Exception as exc:
+            return "", f"tex_error:{type(exc).__name__}"
+    return "", f"unsupported_ext:{ext}"
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
 ALLOWED_STATUS = ("answered", "partial", "insufficient_evidence", "input_error")
@@ -259,6 +334,15 @@ def cmd_init(args: argparse.Namespace) -> int:
                 except Exception:
                     _add_paras(_parse_numbered_text_paragraphs(txt, rel))
             else:
+                _add_paras(_parse_numbered_text_paragraphs(txt, rel))
+        elif ext in {".pdf", ".docx", ".xml", ".html", ".htm", ".tex"}:
+            txt, err = _extract_companion_document(p)
+            if err or not txt.strip():
+                rec = {"source_rel": rel, "ext": ext, "bytes": size, "sha256": sha, "readable": False, "issue": err or "empty_extracted_text"}
+                inventory.append(rec)
+                unreadable.append(rec)
+            else:
+                inventory.append({"source_rel": rel, "ext": ext, "bytes": size, "sha256": sha, "readable": True, "issue": ""})
                 _add_paras(_parse_numbered_text_paragraphs(txt, rel))
         else:
             rec = {"source_rel": rel, "ext": ext, "bytes": size, "sha256": sha, "readable": False, "issue": f"unsupported_ext:{ext}"}
@@ -559,14 +643,38 @@ def cmd_build(args: argparse.Namespace) -> int:
                     "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9",
                     "ten": "10", "eleven": "11", "twelve": "12", "fifteen": "15", "twenty": "20",
                 }
-                c_txt_clean = re.sub(r"\.(?=\s|$|[，。；：、)])", " ", cl_txt)
+                zh_num_map = {
+                    "零": "0", "一": "1", "二": "2", "两": "2", "三": "3", "四": "4",
+                    "五": "5", "六": "6", "七": "7", "八": "8", "九": "9", "十": "10",
+                }
+                # Strip structural reference indices (Fig. 1, Table 2, Section 3, P001, Eq. 4) from claim numeric check
+                c_txt_clean = re.sub(r"\b(?:Fig(?:ure)?\.?|Table|Tbl\.?|Section|Sec\.?|Eq(?:uation)?\.?|Ref\.?|P)\s*\d+\b", " ", cl_txt, flags=re.I)
+                c_txt_clean = re.sub(r"(?:图|表|节|公式|段落|第)\s*\d+", " ", c_txt_clean)
+                c_txt_clean = re.sub(r"\.(?=\s|$|[，。；：、)])", " ", c_txt_clean)
                 p_txt_clean = re.sub(r"\.(?=\s|$|[,;:\)])", " ", " ".join(cited_para_texts))
+
+                def _norm_num_variants(tok: str) -> set[str]:
+                    vs = {tok}
+                    try:
+                        fv = float(tok)
+                        if fv.is_integer():
+                            vs.add(str(int(fv)))
+                        vs.add(f"{fv:g}")
+                    except ValueError:
+                        pass
+                    return vs
+
                 c_nums = [n for n in extract_numeric_tokens(c_txt_clean) if not re.match(r"^(?:19|20)\d{2}$", n)]
-                p_nums = set(extract_numeric_tokens(p_txt_clean))
+                p_nums: set[str] = set()
+                for pn in extract_numeric_tokens(p_txt_clean):
+                    p_nums.update(_norm_num_variants(pn))
                 for w, d_str in word_num_map.items():
                     if re.search(rf"\b{w}\b", p_txt_clean, re.I):
                         p_nums.add(d_str)
-                missing_nums = [n for n in c_nums if n not in p_nums]
+                for zw, d_str in zh_num_map.items():
+                    if zw in p_txt_clean:
+                        p_nums.add(d_str)
+                missing_nums = [n for n in c_nums if not (_norm_num_variants(n) & p_nums)]
                 if missing_nums:
                     num_fidelity_issues += 1
                     warnings.append(f"[{cl_id}] reported claim contains numeric token(s) {missing_nums} not verbatim in cited paragraph(s)")
