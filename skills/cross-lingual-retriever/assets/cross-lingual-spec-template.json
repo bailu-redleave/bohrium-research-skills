@@ -1,0 +1,79 @@
+{
+  "case_id": "CASE_ID",
+  "status": "answered",
+  "scope_boundary": "Offline local multilingual corpus only; no live coverage, unseen-language retrieval, or new external study is claimed.",
+  "executive_summary": "",
+  "terminology_glossary": [
+    {
+      "term_id": "T1",
+      "source_term": "coastal mangrove carbon sequestration",
+      "source_language": "en",
+      "target_equivalents": [
+        {"language": "pt", "term": "sequestro de carbono em manguezais costeiros"}
+      ],
+      "translation_method": "back_translation_verified",
+      "semantic_drift_risk": "low",
+      "back_translation_check": "Back-translates literally to coastal mangrove carbon sequestration; aligns with Brazilian ecological terminology."
+    }
+  ],
+  "multilingual_queries": [
+    {
+      "query_id": "Q1",
+      "question_ref": "RQ1",
+      "source_language": "en",
+      "target_language": "pt",
+      "query_expression": "(\"sequestro de carbono\" AND manguezais) OR (\"carbon sequestration\" AND mangrove)",
+      "glossary_terms_used": ["T1"],
+      "matched_work_ids": ["W01"]
+    }
+  ],
+  "corpus_views": [
+    {
+      "source_rel": "work1_original_pt.md",
+      "work_id": "W01",
+      "doi": "10.1234/demo.2024.001",
+      "version_role": "original_body",
+      "body_language": "pt",
+      "original_language": "pt",
+      "attribution": "Silva et al. (2024), Revista Exemplo de Ecologia",
+      "is_duplicate_of": "",
+      "full_body_available": true,
+      "relevance_note": "Original Portuguese full text."
+    }
+  ],
+  "canonical_works": [
+    {
+      "work_id": "W01",
+      "canonical_title": "Sequestro de carbono em manguezais costeiros",
+      "doi": "10.1234/demo.2024.001",
+      "original_language": "pt",
+      "attribution": "Silva et al. (2024), Revista Exemplo de Ecologia",
+      "full_text_verified": true,
+      "relevance_judgment": "high",
+      "evidence_basis": "Original PT full body corroborated by publisher EN translation."
+    }
+  ],
+  "mistranslation_audit": [
+    {
+      "audit_id": "A1",
+      "source_rel": "work3_en_abstract_only.md",
+      "risk_type": "abstract_only_limit",
+      "decision": "abstract_only_bounded",
+      "rationale": "Only English abstract is present; full methodology cannot be inferred."
+    }
+  ],
+  "evidence_quotes": [
+    {
+      "source_rel": "work1_original_pt.md",
+      "verbatim_quote": ""
+    }
+  ],
+  "exceptions": [],
+  "uncertainties": [
+    "Offline local corpus only; no live coverage, unseen-language retrieval, or new external studies are claimed."
+  ],
+  "change_log": [
+    "Aligned multilingual terminology, deduplicated views into canonical works, and verified provenance."
+  ],
+  "contract_fields": {}
+}
