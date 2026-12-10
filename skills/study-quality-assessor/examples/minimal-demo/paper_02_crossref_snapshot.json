@@ -1,0 +1,14 @@
+{
+  "record_id": "CR_SNAP_002",
+  "source_snapshot": "organizer_local_crossref_europepmc_snapshot_2025",
+  "doi": "10.1000/demo.sepsis.2024.002",
+  "title": "Multicenter Validation of Rapid Host-Response Transcriptomic Score for Early Sepsis",
+  "study_type_hint": "observational_cohort",
+  "availability": "abstract_or_metadata_only",
+  "abstract": "In a retrospective multicenter sample of 410 emergency department visits, our rapid host-response score achieved AUROC 0.86 for 7-day ICU transfer. Full recruitment criteria, missing-data handling, blinding, and calibration tables appear only in the paywalled full text not included in this local import.",
+  "retained_reference_graph": {
+    "cites_local_records": ["STD_01"],
+    "cited_by_local_count": 1,
+    "snapshot_note": "Local retained graph only; not a live remote citation count."
+  }
+}

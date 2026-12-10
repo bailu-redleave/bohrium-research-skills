@@ -1,0 +1,19 @@
+{
+  "case_id": "DEMO_STUDY_QUALITY_001",
+  "title": "Evidence-Anchored Study Quality Appraisal on Mixed Full-Text and Local Crossref Snapshot Corpus",
+  "research_question": "Assess methodological quality, bias risk, and reporting completeness across supplied local studies on point-of-care sepsis biomarkers.",
+  "output_contract": {
+    "required_keys": [
+      "case_id",
+      "status",
+      "executive_summary",
+      "search_and_corpus_scope",
+      "studies",
+      "study_grades",
+      "bias_level_distribution",
+      "human_review_hooks",
+      "artifacts"
+    ],
+    "status_enum": ["answered", "partial", "insufficient_evidence"]
+  }
+}

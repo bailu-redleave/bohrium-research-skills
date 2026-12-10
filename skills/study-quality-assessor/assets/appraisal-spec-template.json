@@ -1,0 +1,49 @@
+{
+  "case_id": "DEMO_QUALITY_001",
+  "status": "answered",
+  "scope_boundary": "Source-bound study quality appraisal restricted strictly to supplied local documents and metadata snapshots; makes no claim of live remote Crossref/EuropePMC coverage, global novelty/latest-publication completeness, fabricated full text/citations, or formal peer review / clinical decision authority.",
+  "executive_summary": "",
+  "search_and_corpus_scope": {
+    "research_question": "Evaluate methodological quality and bias risk of supplied local candidate studies.",
+    "local_sources_covered": ["paper_01_fulltext.md", "paper_02_crossref_snapshot.json"],
+    "import_state_notes": "Organizer-local snapshot only; no live remote API fetches executed.",
+    "omissions_and_limits": ["paper_02_crossref_snapshot.json contains metadata and abstract only; full methods/tables unavailable locally."]
+  },
+  "studies": [
+    {
+      "study_id": "STD_01",
+      "source_rel": "paper_01_fulltext.md",
+      "study_type": "observational_cohort",
+      "availability_status": "full_text_local",
+      "overall_grade": "low",
+      "grade_rationale": "1 explicitly_present attrition flaw without sensitivity analysis and 1 possibly_present outcome-assessor blinding ambiguity map deterministically to low.",
+      "quality_assessments": [
+        {
+          "item_id": "STD01_D1",
+          "dimension": "study_design",
+          "checkpoint": "Prospective cohort eligibility and exposure definition",
+          "judgment": "Inclusion criteria and exposure timing are explicitly defined prior to outcome ascertainment.",
+          "bias_level": "no_indication",
+          "source_rel": "paper_01_fulltext.md",
+          "locator": "Section 2.1 (Cohort Design)",
+          "verbatim_quote": "We prospectively enrolled 240 adult patients between January 2022 and December 2023 with standardized baseline biomarker assays."
+        }
+      ]
+    }
+  ],
+  "human_review_hooks": [
+    {
+      "study_id": "STD_01",
+      "item_id": "STD01_B1",
+      "trigger_reason": "Attrition reached 28pct without sensitivity imputation",
+      "reviewer_a_judgment": "explicitly_present",
+      "reviewer_b_or_override_slot": "pending_second_rater",
+      "adjudication_rule": "Escalate to domain methodologist when attrition exceeds 20pct and missing-at-random is untested.",
+      "rubric_feedback_action": "Encode explicit >=20pct unadjusted-attrition cutoff into observational cohort checklist v1.1."
+    }
+  ],
+  "exceptions": [],
+  "uncertainties": ["Local snapshot appraisal only; external full texts not present in /input/ are marked insufficient_evidence."],
+  "change_log": ["Completed initial 4-dimension appraisal against local corpus."],
+  "contract_fields": {}
+}
