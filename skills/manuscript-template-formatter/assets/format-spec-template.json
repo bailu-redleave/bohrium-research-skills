@@ -1,0 +1,22 @@
+{
+  "case_id": "CASE_ID",
+  "source_manuscript_rel": "manuscript.md",
+  "title": "Manuscript Title",
+  "template_spec": {
+    "template_name": "Journal Template",
+    "columns": 1,
+    "font_family": "Liberation Serif",
+    "font_size_pt": 11.0,
+    "line_spacing": 1.15,
+    "margins_mm": 25.4,
+    "heading_numbering": "1 / 1.1 / 1.1.1",
+    "caption_style": "Figure N. / Table N.",
+    "reference_style": "Numbered [1]",
+    "font_substitution_note": "Uses supplied Liberation Serif; unavailable proprietary fonts are not claimed embedded."
+  },
+  "formatted_sections": [],
+  "compliance_checklist": [],
+  "change_log": [],
+  "exceptions": [],
+  "contract_fields": {}
+}

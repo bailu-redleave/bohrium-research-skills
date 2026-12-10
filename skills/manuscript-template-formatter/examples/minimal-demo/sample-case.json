@@ -1,0 +1,8 @@
+{
+  "case_id": "DEMO_FMT_01",
+  "title": "Illustrative Manuscript Formatting Demo",
+  "output_contract": {
+    "required_fields": ["case_id", "status", "template_spec", "font_applied", "numeric_fidelity", "compliance_checklist", "deliverables"],
+    "status_enum": ["completed", "partial", "failed"]
+  }
+}
