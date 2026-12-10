@@ -1,0 +1,20 @@
+{
+  "case_id": "DEMO_PRISMA_SCREENING_SYNTHETIC_01",
+  "title": "Synthetic PRISMA Title/Abstract Screening & Dual-Reviewer Arbitration (Illustrative Example)",
+  "task": "Screen all records in bibliographic_export.csv and protocol_notes.md under versioned criteria v1.0, remove duplicate DOI export with provenance, apply coded exclusion reasons, arbitrate dual-reviewer disagreement, escalate borderline record for human confirmation, and verify exact PRISMA count closure.",
+  "output_contract": {
+    "required_fields": [
+      "case_id",
+      "status",
+      "executive_summary",
+      "sources",
+      "uncertainties",
+      "artifacts"
+    ],
+    "status_enum": [
+      "answered",
+      "partial",
+      "unanswerable"
+    ]
+  }
+}

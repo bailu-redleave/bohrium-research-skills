@@ -1,0 +1,27 @@
+{
+  "case_id": "SYNTHETIC_PRISMA_CASE",
+  "status": "answered",
+  "scope_boundary": "Finite local input snapshot only; no live database search, global recall, or fabricated human review is claimed. Labelled synthetic fixtures (e.g., search09) are treated as input fixtures, not expected answers.",
+  "executive_summary": "Completed PRISMA closed-loop screening (v1.0): identified=6, duplicates_removed=1, screened=5, included=2, excluded=2, pending_human_confirmation=1, arbitrations=1.",
+  "protocol_config": {
+    "criteria_version": "v1.0",
+    "search_query": "(solid electrolyte OR halide) AND ionic conductivity",
+    "snapshot_sources": ["bibliographic_export.csv", "protocol_notes.md"],
+    "date_window": "2020-2025",
+    "inclusion_criteria": ["Primary experimental halide solid-electrolyte conductivity study"],
+    "exclusion_reason_codes": {
+      "EX_POP": "Wrong material class",
+      "EX_INT": "Wrong experimental protocol",
+      "EX_OUT": "Missing ionic conductivity outcome",
+      "EX_DESIGN": "Editorial or non-primary review",
+      "EX_DUP": "Exact duplicate export"
+    }
+  },
+  "screening_decisions": [],
+  "arbitration_log": [],
+  "prisma_counts_reported": {"identified": 6, "duplicates_removed": 1, "screened": 5, "included": 2, "excluded": 2, "pending_human_confirmation": 1},
+  "exceptions": [],
+  "uncertainties": ["Borderline records require human researcher confirmation."],
+  "change_log": ["Completed PRISMA deduplication, coded screening, and dual-reviewer arbitration."],
+  "contract_fields": {}
+}

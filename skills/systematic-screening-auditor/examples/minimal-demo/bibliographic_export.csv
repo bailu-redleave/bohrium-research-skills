@@ -1,0 +1,6 @@
+record_id,title,doi,year,abstract
+S01,Room-Temperature Ionic Conductivity of Li3YCl6 Halide Electrolytes,10.1000/prs.001,2023,Primary experimental EIS study measuring 1.1 mS/cm at 25 C in dry argon.
+S02,Room-Temperature Ionic Conductivity of Li3YCl6 Halide Electrolytes (Secondary Export),10.1000/prs.001,2023,Duplicate database export of 10.1000/prs.001.
+S03,Polymer Gel Separator for Aqueous Zinc Batteries,10.1000/prs.002,2024,Aqueous zinc polymer gel outside solid-state Li-ion halide scope.
+S04,Perspective Editorial on Future Battery Supply Chains,10.1000/prs.003,2024,Non-primary editorial commentary with no experimental conductivity measurements.
+S05,Computational DFT Screening of Chloride Spinels Without Experimental Cell Test,10.1000/prs.004,2025,DFT-only predicted conductivity with borderline experimental relevance requiring human decision.
