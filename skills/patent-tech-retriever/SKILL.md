@@ -3,7 +3,7 @@ name: patent-tech-retriever
 description: Source-grounded patent and technical literature retrieval, canonical patent number normalization (US/WO/EP/CN/JP/KR with kind codes), non-exhaustive family-link accounting, source-located claim-version & WO merged-OCR boundary preservation, offline legal-status epistemic discipline, and 3-tier data-authorization governance. Use when analyzing patent corpora, USPTO facsimiles, WO OCR texts, and comparison scientific papers.
 ---
 
-# Patent & Technical Literature Retriever (`v1.0.0`)
+# Patent & Technical Literature Retriever (`v1.0.1`)
 
 Retrieve, normalize, and audit patents alongside scientific comparison literature without conflating publication/application/grant numbers, overclaiming exhaustive families or equal claim scope, fabricating live official legal status, or erasing WO merged-OCR text boundaries.
 

@@ -1,4 +1,4 @@
-# SUBMISSION — `patent-tech-retriever` (`v1.0.0`)
+# SUBMISSION — `patent-tech-retriever` (`v1.0.1`)
 
 ## 好任务（Problem Worth Solving）
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Patent & Technical Literature Retrieval, Number Normalization & Claim-Boundary Engine (v1.0.0).
+"""Patent & Technical Literature Retrieval, Number Normalization & Claim-Boundary Engine (v1.0.1).
 
 Zero-dependency Python 3.9+ stdlib core (+ optional silent PyMuPDF fallback for USPTO/WO PDF facsimiles) for:
   1. `init`: Inventories 100pct of `/input/` patent records, USPTO facsimiles, WO OCR files,
@@ -58,7 +58,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "1.0.1"
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
 TEXT_EXTS = {".md", ".txt", ".json", ".jsonl", ".csv", ".tsv", ".bib", ".xml", ".yaml", ".yml"}
