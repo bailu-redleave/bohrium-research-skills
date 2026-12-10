@@ -1,0 +1,20 @@
+{
+  "case_id": "DEMO_CITATION_TRACER_SYNTHETIC_01",
+  "title": "Synthetic Interatomic Potential Citation Snowballing Case (Illustrative Example)",
+  "task": "Starting from seed paper SEED_01 in retained_reference_graph.json and seed_paper_notes.md, trace backward method origins, forward follow-up improvements, and parallel bibliographically coupled work across 2 hops. Merge preprint/journal variants without double-counting and verify every multi-hop path.",
+  "output_contract": {
+    "required_fields": [
+      "case_id",
+      "status",
+      "executive_summary",
+      "sources",
+      "uncertainties",
+      "artifacts"
+    ],
+    "status_enum": [
+      "answered",
+      "partial",
+      "unanswerable"
+    ]
+  }
+}

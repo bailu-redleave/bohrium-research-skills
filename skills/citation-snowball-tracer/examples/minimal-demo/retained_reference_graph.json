@@ -1,0 +1,60 @@
+{
+  "papers": [
+    {
+      "paper_id": "SEED_01",
+      "title": "Equivariant Message Passing for Interatomic Potentials",
+      "doi": "10.1000/cit.001",
+      "year": 2022,
+      "version_type": "journal",
+      "references": ["ORIGIN_01"],
+      "cited_by": ["FOLLOW_01_JRNL", "FOLLOW_01_PREPRINT"]
+    },
+    {
+      "paper_id": "ORIGIN_01",
+      "title": "Spherical Harmonics Tensor Field Networks",
+      "doi": "10.1000/cit.000",
+      "year": 2018,
+      "version_type": "conference",
+      "references": [],
+      "cited_by": ["SEED_01", "PARALLEL_01"]
+    },
+    {
+      "paper_id": "FOLLOW_01_JRNL",
+      "title": "Higher-Order Equivariant Force Fields for Solid Electrolytes",
+      "doi": "10.1000/cit.002",
+      "arxiv_id": "2306.04444v2",
+      "year": 2024,
+      "version_type": "journal",
+      "references": ["SEED_01"],
+      "cited_by": ["HOP2_01"]
+    },
+    {
+      "paper_id": "FOLLOW_01_PREPRINT",
+      "title": "Higher-Order Equivariant Force Fields for Solid Electrolytes",
+      "doi": "",
+      "arxiv_id": "2306.04444v1",
+      "year": 2023,
+      "version_type": "preprint",
+      "references": ["SEED_01"],
+      "cited_by": []
+    },
+    {
+      "paper_id": "HOP2_01",
+      "title": "Long-Timescale Li-Ion Diffusion via Equivariant Force Fields",
+      "doi": "10.1000/cit.003",
+      "year": 2025,
+      "version_type": "journal",
+      "references": ["FOLLOW_01_JRNL"],
+      "cited_by": []
+    },
+    {
+      "paper_id": "PARALLEL_01",
+      "title": "ACE-Equivariant Local Basis for Alloy Potentials",
+      "doi": "10.1000/cit.004",
+      "year": 2023,
+      "version_type": "journal",
+      "references": ["ORIGIN_01"],
+      "cited_by": []
+    }
+  ]
+}

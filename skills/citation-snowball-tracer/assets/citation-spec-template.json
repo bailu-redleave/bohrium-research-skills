@@ -1,0 +1,22 @@
+{
+  "case_id": "SYNTHETIC_CITATION_CASE",
+  "status": "answered",
+  "scope_boundary": "Finite retained reference graph and Crossref/EuropePMC/publisher snapshots only; no live remote coverage, global novelty/latest-publication, or fabricated full-text/citation status is claimed.",
+  "executive_summary": "Traced 2-hop backward, forward, and bibliographic-coupling lineage from SEED_01 with 1 preprint-to-journal identity merge.",
+  "seed_papers": [{"paper_id": "SEED_01", "title": "Equivariant Message Passing for Interatomic Potentials", "source_rel": "retained_reference_graph.json"}],
+  "citation_edges": [],
+  "discovered_papers": [],
+  "evidence_paths": [],
+  "identity_merges": [],
+  "stopping_decision": {
+    "criterion": "retained_graph_exhausted",
+    "max_hops_explored": 2,
+    "justification": "Explored all 2-hop backward, forward, and coupling edges in the retained local graph.",
+    "missing_citation_coverage_notes": ["Recent 2025 preprint nodes have no forward citations recorded in this finite snapshot."]
+  },
+  "evidence_quotes": [],
+  "exceptions": [],
+  "uncertainties": ["Finite retained reference graph only; no live citation API crawl performed."],
+  "change_log": ["Constructed directed edge table, merged preprint/journal alias, and verified BFS shortest paths."],
+  "contract_fields": {}
+}
