@@ -1,0 +1,12 @@
+{
+  "case_id": "DEMO-SYNTHETIC-SCHEM",
+  "task_instruction": "Illustrative synthetic demo: draw an editable signaling relationship schematic from sample-source.md.",
+  "output_contract": {
+    "case_id": "preserve exactly",
+    "status": "answered|partial|insufficient_evidence|input_error",
+    "editable_sources": "list of editable SVG files",
+    "exports": "list of rendered PDF/PNG files",
+    "sources": "source provenance list",
+    "uncertainty": "gaps and confirmations"
+  }
+}

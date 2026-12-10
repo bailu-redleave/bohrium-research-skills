@@ -1,0 +1,35 @@
+{
+  "case_id": "EXAMPLE-SCHEM-01",
+  "status": "answered",
+  "figures": [
+    {
+      "id": "figure_01",
+      "mode": "schematic",
+      "basename": "pathway_schematic",
+      "dpi": 300,
+      "panel_tag": "A",
+      "title": "Illustrative Signaling Pathway Schematic",
+      "subtitle": "Compartment-grouped editable vector diagram",
+      "layout": "compartment_grid",
+      "compartment_orientation": "horizontal",
+      "italic_terms": ["TP53"],
+      "show_legend": true,
+      "compartments": [
+        {"id": "ext", "label": "Extracellular"},
+        {"id": "cyt", "label": "Cytoplasm"}
+      ],
+      "nodes": [
+        {"id": "lig", "label": "Ligand X", "subtitle": "10 nM", "category": "Signal", "shape": "pill", "compartment": "ext", "source_ref": {"source_id": "src1", "location": "src1:P001", "quote": "Ligand X (10 nM) activates Kinase A."}},
+        {"id": "kin", "label": "Kinase A", "category": "Enzyme", "shape": "ellipse", "compartment": "cyt", "source_ref": {"source_id": "src1", "location": "src1:P001", "quote": "Ligand X (10 nM) activates Kinase A."}},
+        {"id": "rep", "label": "Inhibitor Y", "category": "Regulator", "shape": "hexagon", "compartment": "cyt", "source_ref": {"source_id": "src1", "location": "src1:P002", "quote": "Inhibitor Y suppresses Kinase A activity."}}
+      ],
+      "edges": [
+        {"id": "E1", "from": "lig", "to": "kin", "relation": "activate", "label": "phosphorylation", "source_ref": {"source_id": "src1", "location": "src1:P001", "quote": "Ligand X (10 nM) activates Kinase A."}},
+        {"id": "E2", "from": "rep", "to": "kin", "relation": "inhibit", "label": "blockade", "source_ref": {"source_id": "src1", "location": "src1:P002", "quote": "Inhibitor Y suppresses Kinase A activity."}}
+      ],
+      "footer_note": "Synthetic example; arrows denote activation, T-bars denote inhibition."
+    }
+  ],
+  "uncertainties": {"source_gap": [], "human_confirmation_needed": [], "runtime_blocked": []},
+  "change_log": []
+}
