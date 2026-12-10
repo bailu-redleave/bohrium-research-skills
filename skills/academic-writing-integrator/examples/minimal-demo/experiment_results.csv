@@ -1,0 +1,3 @@
+group,n,mean_yield_pct,sd_pct,p_value
+control,12,71.4,2.8,1.0
+treated_catalyst_b,12,86.2,1.9,0.004
