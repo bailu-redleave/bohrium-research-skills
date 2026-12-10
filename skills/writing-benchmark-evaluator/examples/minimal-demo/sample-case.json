@@ -1,0 +1,20 @@
+{
+  "case_id": "DEMO_READING_BENCH_SYNTHETIC_01",
+  "title": "Synthetic Four-Item Source-Conditioned Reading Benchmark Draft (Illustrative Example)",
+  "task": "Construct 4 source-conditioned benchmark item cards from source_excerpt_table.md, grade candidate responses in raw_outputs_sample.json using explicit 0/1/2 rubrics, reconcile aggregate totals, catalog sub-perfect items in failure_cases[], and state honest paragraph/table and synthetic-checker boundaries.",
+  "output_contract": {
+    "required_fields": [
+      "case_id",
+      "status",
+      "executive_summary",
+      "sources",
+      "uncertainties",
+      "artifacts"
+    ],
+    "status_enum": [
+      "answered",
+      "partial",
+      "unanswerable"
+    ]
+  }
+}

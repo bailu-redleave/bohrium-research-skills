@@ -1,0 +1,28 @@
+{
+  "case_id": "SYNTHETIC_BENCH_CASE",
+  "status": "answered",
+  "scope_boundary": "Source-conditioned benchmark-DRAFT grounded in provided paragraph/table text (not PDF-pixel gold); technical synthetic checker logs are not DSH scores or independent semantic validation.",
+  "executive_summary": "Authored and scored 4 source-conditioned reading benchmark items (6/8 = 75.0pct) with 0/1/2 traceability and 2 cataloged failure cases.",
+  "benchmark_version": "draft-v1.0",
+  "run_config": {
+    "prompt_version": "v1.0",
+    "tool_permissions": "read_only_local_sources",
+    "budget_spec": "local_4_item_draft",
+    "repeats": 1
+  },
+  "item_cards": [],
+  "scorecard": [],
+  "summary_metrics": {"reported_total_score": 6, "reported_max_score": 8},
+  "failure_cases": [],
+  "version_diff": {
+    "previous_version": "none",
+    "current_version": "draft-v1.0",
+    "changes": ["Authored initial 4-item benchmark draft."],
+    "historical_scores_comparable": false,
+    "comparability_note": "Baseline draft version."
+  },
+  "exceptions": [],
+  "uncertainties": ["Provided sources are paragraph/table text, not PDF-pixel gold."],
+  "change_log": ["Constructed 4 item cards, scored outputs on 0/1/2 scale, and logged failure cases."],
+  "contract_fields": {}
+}
