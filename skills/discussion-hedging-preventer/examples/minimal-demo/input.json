@@ -1,0 +1,5 @@
+{
+  "case_id": "DEMO_DW01",
+  "task": "根据研究记录起草150—400字中文讨论，只输出完整正文。",
+  "output_mode": "natural_text"
+}

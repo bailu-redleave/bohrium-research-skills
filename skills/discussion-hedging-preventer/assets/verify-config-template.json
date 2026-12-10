@@ -1,0 +1,8 @@
+{
+  "case_id": "C01",
+  "target_min_chars": 350,
+  "target_max_chars": 500,
+  "protected_numbers": [],
+  "protected_boundaries": [],
+  "forbidden_defect_phrases": []
+}
