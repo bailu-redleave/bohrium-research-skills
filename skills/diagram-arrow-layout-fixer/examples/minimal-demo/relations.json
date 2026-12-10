@@ -1,0 +1,28 @@
+{
+  "nodes": [
+    {
+      "id": "A",
+      "label": "Input A"
+    },
+    {
+      "id": "B",
+      "label": "Input B"
+    },
+    {
+      "id": "C",
+      "label": "Converged Output C"
+    }
+  ],
+  "edges": [
+    {
+      "source": "A",
+      "target": "C",
+      "label": "activates"
+    },
+    {
+      "source": "B",
+      "target": "C",
+      "label": "modulates"
+    }
+  ]
+}
