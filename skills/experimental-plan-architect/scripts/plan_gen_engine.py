@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Constraint-Bound Experimental Plan Generation, Revision & Arithmetic Verification Engine (v1.0.0).
+"""Constraint-Bound Experimental Plan Generation, Revision & Arithmetic Verification Engine (v1.1.0).
 
 Zero-dependency Python 3.9+ stdlib core (+ optional silent PyMuPDF fallback for PDFs) for:
   1. `init`: Inventories 100pct of `/input/` scientific sources, prospective resource/price/booking
@@ -62,7 +62,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "1.1.0"
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
 TEXT_EXTS = {".md", ".txt", ".json", ".jsonl", ".csv", ".tsv", ".yaml", ".yml", ".xml"}
@@ -226,6 +226,8 @@ def cmd_init(args: argparse.Namespace) -> int:
         "deadline_hours": None,
         "parameter_domains": [],
         "risk_and_fallbacks": [],
+        "candidate_plan_comparison": [],
+        "booking_constraints": [],
         "revision_deltas": [],
         "expert_confirmations_required": [],
         "evidence_quotes": [],
@@ -517,8 +519,18 @@ def cmd_build(args: argparse.Namespace) -> int:
         "reported_total_hours": rep_hrs,
         "deadline_hours": dcap,
         "parameter_domains": pdoms,
+        "candidate_plan_comparison": list(spec.get("candidate_plan_comparison") or []),
+        "booking_constraints": list(spec.get("booking_constraints") or []),
         "revision_deltas": list(spec.get("revision_deltas") or []),
     })
+    cand_plans = [cp for cp in (spec.get("candidate_plan_comparison") or []) if isinstance(cp, dict)]
+    if cand_plans:
+        cbuf = io.StringIO()
+        cw = csv.DictWriter(cbuf, fieldnames=["plan_version", "total_cost", "total_hours", "booking_feasible", "domain_violations", "decision", "rationale"])
+        cw.writeheader()
+        for cp in cand_plans:
+            cw.writerow({k: cp.get(k, "") for k in ("plan_version", "total_cost", "total_hours", "booking_feasible", "domain_violations", "decision", "rationale")})
+        write_text_lf(output_dir / "candidate-plans-comparison.csv", cbuf.getvalue())
     write_json_lf(output_dir / "operations-log.json", {
         "engine_version": ENGINE_VERSION,
         "case_id": cid,
@@ -580,6 +592,8 @@ def cmd_build(args: argparse.Namespace) -> int:
         "computed_total_hours": comp_hrs,
         "parameter_domains": pdoms,
         "risk_and_fallbacks": risks,
+        "candidate_plan_comparison": cand_plans,
+        "booking_constraints": list(spec.get("booking_constraints") or []),
         "revision_deltas": list(spec.get("revision_deltas") or []),
         "expert_confirmations_required": list(spec.get("expert_confirmations_required") or []),
         "evidence_quotes": ev_quotes,
