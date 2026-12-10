@@ -1,0 +1,67 @@
+{
+  "case_id": "DEMO-AUDIT-01",
+  "status": "answered",
+  "executive_summary": "Audited all 4 sections of manuscript.md without false positives on the intentional control group or Lee et al. (2022) citation: identified 1 critical cross-section numerical inconsistency (Abstract 18.4% vs Results 12.1%) and 1 critical correlation-to-causation overclaim in Discussion P04.",
+  "coverage": {
+    "read_sections": ["Abstract", "Methods", "Results", "Discussion"],
+    "unread_sections": [],
+    "truncated": false,
+    "paragraphs_total": 4,
+    "paragraphs_audited": 4
+  },
+  "facet_statuses": {
+    "fact_check": "pass",
+    "citation_support": "needs_manual_review",
+    "method_design": "pass",
+    "statistical_reporting": "issue_found",
+    "argument_chain": "issue_found",
+    "cross_section_consistency": "issue_found"
+  },
+  "claims_inventory": [
+    {"claim_id": "CL-01", "speaker_role": "author_claim", "section": "Abstract", "paragraph_id": "P01", "claim_summary": "Short sleep (<6 h) reduced vigilance by 18.4% and caused higher error rates.", "qualifier_or_condition": "Cross-sectional survey, n=420"},
+    {"claim_id": "CL-02", "speaker_role": "deliberate_control_or_baseline", "section": "Methods", "paragraph_id": "P02", "claim_summary": "Daytime office staff with >=7 h sleep (n=120) serve as negative control.", "qualifier_or_condition": "Intentional comparator group"},
+    {"claim_id": "CL-03", "speaker_role": "cited_prior_work", "section": "Methods", "paragraph_id": "P02", "claim_summary": "Lee et al. (2022) reported a 22% vigilance drop in an acute sleep-deprivation lab RCT.", "qualifier_or_condition": "Attributed prior work (not author measurement)"},
+    {"claim_id": "CL-04", "speaker_role": "author_claim", "section": "Discussion", "paragraph_id": "P04", "claim_summary": "Cross-sectional findings prove short sleep directly causes workplace accidents.", "qualifier_or_condition": "Unqualified causal statement"}
+  ],
+  "findings": [
+    {
+      "finding_id": "FND-01",
+      "finding_type": "cross_section_inconsistency",
+      "severity": "critical",
+      "severity_justification": "Directly alters the headline effect size (18.4% vs 12.1%) between Abstract and Results, impairing reproducibility and main conclusion accuracy; fixable by reconciling against Table 2.",
+      "section": "Abstract",
+      "paragraph_id": "P01",
+      "quote": "short sleep duration (<6 h) reduced cognitive vigilance scores by 18.4%",
+      "counter_location": "Results [P03]",
+      "counter_paragraph_id": "P03",
+      "counter_quote": "shift workers sleeping <6 h had a 12.1% lower mean vigilance score than the daytime control group",
+      "false_positive_check": "Confirmed both P01 and P03 are the authors' own main effect size for the same <6 h shift-worker cohort (distinct from Lee et al. 2022's cited 22%).",
+      "actionable_revision": "Verify the exact Table 2 calculation and reconcile Abstract sentence P01 from '18.4%' to '12.1%' (or document the distinct subgroup definition if 18.4% refers to a separate unshown analysis)."
+    },
+    {
+      "finding_id": "FND-02",
+      "finding_type": "overclaiming_or_causal_leap",
+      "severity": "critical",
+      "severity_justification": "Main conclusion claims proven causation from a single-timepoint observational correlation (r=-0.34) without controlling confounders; fixable by downgrading causal wording.",
+      "section": "Discussion",
+      "paragraph_id": "P04",
+      "quote": "These cross-sectional findings prove that short sleep directly causes workplace accidents among shift workers.",
+      "counter_location": "Methods [P02] & Results [P03]",
+      "counter_paragraph_id": "P03",
+      "counter_quote": "cross-sectional correlation only",
+      "false_positive_check": "Confirmed P04 is the authors' primary conclusion statement, not an attributed prior study or explicitly labeled hypothesis.",
+      "actionable_revision": "Rewrite P04 and Abstract P01 to replace 'prove ... directly causes' with associational language ('are associated with lower vigilance scores in this cross-sectional sample, r = -0.34, p = 0.008; longitudinal or interventional studies are required to test causality')."
+    }
+  ],
+  "needs_manual_review": [
+    {"item": "Lee et al. (2022) 22% vigilance drop citation in P02", "reason": "Full text of cited reference Lee et al. (2022) is not provided in /input/."}
+  ],
+  "exceptions": [],
+  "uncertainties": [
+    "External citation Lee et al. (2022) cannot be independently verified from this manuscript alone and is logged in needs_manual_review."
+  ],
+  "change_log": [
+    "Completed 6-facet manuscript audit with dual-anchor inconsistency check and anti-false-positive speaker-role separation."
+  ],
+  "contract_fields": {}
+}

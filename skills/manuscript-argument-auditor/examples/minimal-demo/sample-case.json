@@ -1,0 +1,18 @@
+{
+  "case_id": "DEMO-AUDIT-01",
+  "task_instruction": "Audit manuscript.md across all 6 review facets (fact_check, citation_support, method_design, statistical_reporting, argument_chain, cross_section_consistency) without forcing defects or misreading cited work/controls.",
+  "output_contract": {
+    "required": ["case_id", "status", "facet_statuses", "claims_inventory", "findings", "coverage", "sources", "uncertainties", "artifacts"],
+    "properties": {
+      "case_id": {"type": "string"},
+      "status": {"type": "string", "enum": ["answered", "partial", "failed"]},
+      "facet_statuses": {"type": "object"},
+      "claims_inventory": {"type": "array"},
+      "findings": {"type": "array"},
+      "coverage": {"type": "object"},
+      "sources": {"type": "array"},
+      "uncertainties": {"type": "array"},
+      "artifacts": {"type": "array"}
+    }
+  }
+}
