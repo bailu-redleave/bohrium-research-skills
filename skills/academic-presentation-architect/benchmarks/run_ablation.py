@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline same-input ablation benchmark for academic-presentation-architect v2.0.0 (synthetic only)."""
+"""Offline same-input ablation benchmark for academic-presentation-architect v4.0.0 (synthetic only)."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def run_all() -> dict:
     cases = []
     pr = de.build_parser()
 
-    # A1: Slide count mismatch + duration pacing deviation (>12%)
+    # A1-A7: Core audit suite (slide count, pacing, Jaccard, generic title, overclaim, numeric fidelity, OOXML, contract)
     with tempfile.TemporaryDirectory() as td:
         b = pathlib.Path(td)
         inp, wrk, out = b / "in", b / "wk", b / "out"
@@ -78,7 +78,6 @@ def run_all() -> dict:
             "pass": "A1 slide_count" in joined_w and "A2 pacing" in joined_w,
         })
 
-        # A2: Bilingual CJK Bigram-Jaccard notes anti-duplication (avoids single-char false overlap!)
         j_copy = de._jaccard("双阶段退火降低缺陷密度42%", "双阶段退火降低缺陷密度42%")
         j_para = de._jaccard("双阶段退火降低缺陷密度42%", "这一页展示了我们在炉温控制上的核心改进：先预热再缓慢降温，请重点关注右侧电镜照片中的晶界变化。")
         cases.append({
@@ -87,7 +86,6 @@ def run_all() -> dict:
             "pass": j_copy > 0.72 and j_para < 0.25,
         })
 
-        # A3: Generic topic-only title (A11) & tentative overclaim polarity (A10)
         sc = val["scorecard"]
         cases.append({
             "id": "A3_generic_title_and_overclaim",
@@ -95,14 +93,12 @@ def run_all() -> dict:
             "pass": sc["generic_topic_titles"] == 1 and sc["overclaim_flags"] == 1,
         })
 
-        # A4: Slide numeric fidelity (A9) & cross-unit suggested_location (A7)
         cases.append({
             "id": "A4_slide_numeric_fidelity_and_grounding",
             "ungrounded_nums": sc["ungrounded_numeric_tokens"], "suggested_p2": "found in P2" in joined_w,
             "pass": sc["ungrounded_numeric_tokens"] >= 1 and ("found in P2" in joined_w),
         })
 
-        # A5: Pure-stdlib OOXML bounds & pairwise shape-overlap detector (A12)
         emu = 914400
         bad_sxml = (
             '<?xml version="1.0" encoding="UTF-8"?>'
@@ -122,20 +118,189 @@ def run_all() -> dict:
             "pass": len(oinfo["oob_issues"]) == 1 and len(oinfo["overlap_issues"]) == 1,
         })
 
-        # A6: Content-selection-matrix CSV, QA prep & 16:9 HTML preview exported
         cases.append({
             "id": "A6_selection_matrix_and_qa_export",
             "selection_csv": (out / "content-selection-matrix.csv").is_file(),
             "qa_md": (out / "qa-prep.md").is_file(),
             "html_preview": (out / "deck_a1-preview.html").is_file(),
-            "pass": (out / "content-selection-matrix.csv").is_file() and (out / "qa-prep.md").is_file() and (out / "deck_a1-preview.html").is_file(),
+            "time_plan": (out / "time-plan.md").is_file(),
+            "pass": (out / "content-selection-matrix.csv").is_file() and (out / "qa-prep.md").is_file() and (out / "deck_a1-preview.html").is_file() and (out / "time-plan.md").is_file(),
         })
 
-        # A7: Strict contract compliance & .checkpoint_sha cleared
         cases.append({
             "id": "A7_strict_contract_and_checkpoint_clear",
             "valid": val["valid"], "ckpt_cleared": not (wrk / ".checkpoint_sha").exists(),
             "pass": val["valid"] and (not (wrk / ".checkpoint_sha").exists()),
+        })
+
+    # A8-A10: v4.0.0 multi-file === blocks, idempotent override, --answers, A14 conclusion lock, A16 Q&A buckets/jumps
+    with tempfile.TemporaryDirectory() as td2:
+        b = pathlib.Path(td2)
+        inp, wrk, out = b / "in", b / "wk", b / "out"
+        inp.mkdir()
+        cg.write_json_lf(inp / "case.json", {
+            "case_id": "PPT-V4",
+            "output_contract": {
+                "type": "object",
+                "required": ["case_id", "status", "result", "talk_summary"],
+                "properties": {
+                    "case_id": {"type": "string"},
+                    "status": {"type": "string", "enum": ["answered", "partial"]},
+                    "result": {"type": "object"},
+                    "talk_summary": {"type": "string"},
+                },
+            },
+        })
+        cg.write_json_lf(inp / "paper.json", {"paragraphs": [
+            {"paragraph_id": "P1", "text": "Pilot cohort shows 14.2% reduction in drift (n = 18, p = 0.04, preliminary)."},
+            {"paragraph_id": "P2", "text": "Calibration drift remains sensitive to humidity above 80%."},
+        ]})
+        de.cmd_init(pr.parse_args(["init", "--input", str(inp), "--work", str(wrk), "--output", str(out)]))
+        b1 = wrk / "talk_01.txt"
+        b2 = wrk / "talk_02.txt"
+        cg.write_text_lf(b1, (
+            "=== brief\n"
+            "case_id: PPT-V4\n"
+            "title: Sensor Calibration Under Humidity\n"
+            "goal: Audience leaves knowing pilot gains and humidity boundary.\n"
+            "audience_type: conference_talk\n"
+            "duration_min: 4.0\n"
+            "qa_buffer_sec: 60\n"
+            "target_slide_count: 2\n\n"
+            "=== slide s1\n"
+            "slide_no: 1\n"
+            "role: result\n"
+            "seconds: 90\n"
+            "action_title: Draft title to be overridden\n"
+            "evidence_strength: tentative\n"
+            "bullet: Draft bullet\n\n"
+            "=== slide s2\n"
+            "slide_no: 2\n"
+            "role: conclusion\n"
+            "seconds: 90\n"
+            "action_title: Method solves humidity drift across all field deployments\n"
+            "key_claim: Direct field readiness established.\n"
+            "evidence_strength: direct\n"
+            "bullet: Ready for deployment with 14.2% gain\n"
+            "source: PAPER | P1 | Pilot cohort shows 14.2% reduction in drift (n = 18, p = 0.04, preliminary).\n"
+            "emphasis: " + " ".join(["word"] * 350) + "\n"
+            "transition: Happy to take questions.\n\n"
+            "=== omit\n"
+            "- Fig S4 :: omitted ::  :: Redundant sensor trace\n"
+        ))
+        cg.write_text_lf(b2, (
+            "=== slide s1\n"
+            "slide_no: 1\n"
+            "role: result\n"
+            "seconds: 90\n"
+            "action_title: Pilot calibration trims drift by 14.2% (DOI: 10.1000/demo)\n"
+            "key_claim: Preliminary 14.2% reduction on n = 18 units.\n"
+            "evidence_strength: tentative\n"
+            "bullet: Note: 14.2% reduction (n = 18, p = 0.04)\n"
+            "source: PAPER | P1 | Pilot cohort shows 14.2% reduction in drift (n = 18, p = 0.04, preliminary).\n"
+            "emphasis: Walk audience through sensor panel and highlight small sample.\n"
+            "backup_note: Mention humidity ceiling above 80%.\n"
+            "transition: Now summarize scope and limitations.\n\n"
+            "=== qa q1\n"
+            "category: mechanism\n"
+            "q: How does the calibration step work?\n"
+            "a: Two-point thermal compensation.\n"
+            "ref_slide_no: 1\n"
+            "location: P1\n\n"
+            "=== qa q2\n"
+            "category: control\n"
+            "q: How does it compare against baseline?\n"
+            "a: 14.2% lower drift.\n"
+            "ref_slide_no: 99\n"
+            "location: P1\n\n"
+            "=== qa q3\n"
+            "category: limitation\n"
+            "q: Where does it fail?\n"
+            "a: Humidity above 80%.\n"
+            "ref_slide_no: 2\n"
+            "location: P2\n"
+        ))
+        ans = wrk / "answers.json"
+        cg.write_json_lf(ans, {"talk_summary": "Pilot 14.2% reduction with humidity boundary above 80%."})
+        rc = de.cmd_build(pr.parse_args([
+            "build", "--blocks", str(b1), str(b2), "--answers", str(ans),
+            "--case", str(inp / "case.json"), "--input", str(inp),
+            "--work", str(wrk), "--output", str(out), "--no-render",
+        ]))
+        val2 = cg.read_json_strict(out / "validation.json")
+        res2 = cg.read_json_strict(out / "result.json")
+        w2 = "\n".join(val2["warnings"])
+        s1_title = res2["result"]["slides"][0]["action_title"]
+        cases.append({
+            "id": "A8_blocks_idempotent_override_and_answers",
+            "rc": rc, "override_ok": "DOI: 10.1000/demo" in s1_title,
+            "answers_merged": res2.get("talk_summary", "").startswith("Pilot 14.2%"),
+            "starter_blocks_emitted": (wrk / "deck-blocks.starter.txt").is_file(),
+            "pass": rc == 0 and ("DOI: 10.1000/demo" in s1_title) and res2.get("talk_summary", "").startswith("Pilot 14.2%") and (wrk / "deck-blocks.starter.txt").is_file(),
+        })
+        cases.append({
+            "id": "A9_conclusion_strength_lock_and_wpm_overrun",
+            "concl_lock": "A14 CONCLUSION_ABOVE_EVIDENCE" in w2,
+            "wpm_overrun": "notes_longer_than_time" in w2,
+            "usable_dur": val2["scorecard"]["usable_duration_min"],
+            "pass": ("A14 CONCLUSION_ABOVE_EVIDENCE" in w2) and ("notes_longer_than_time" in w2) and val2["scorecard"]["usable_duration_min"] == 3.0,
+        })
+        cases.append({
+            "id": "A10_qa_buckets_and_broken_jump_detection",
+            "missing_data_bucket": "A16 qa_coverage" in w2 and "data" in w2,
+            "broken_jump": "broken ref_slide_no=99" in w2,
+            "pass": ("A16 qa_coverage" in w2) and ("data" in w2) and ("broken ref_slide_no=99" in w2),
+        })
+
+    # A11: Real-PDF render-back fixfit overflow detector & proportional font-shrink repair
+    pptx_mod = cg.try_import_optional("pptx")
+    fitz_mod = cg.try_import_pymupdf()
+    if pptx_mod is not None and fitz_mod is not None:
+        with tempfile.TemporaryDirectory() as td3:
+            b = pathlib.Path(td3)
+            try:
+                from pptx import Presentation  # type: ignore
+                from pptx.util import Inches, Pt  # type: ignore
+            except ImportError:
+                Presentation = None  # type: ignore
+                Inches = Pt = None  # type: ignore
+            prs = Presentation()
+            prs.slide_width = Inches(10.0)
+            prs.slide_height = Inches(7.5)
+            sl = prs.slides.add_slide(prs.slide_layouts[6])
+            tb = sl.shapes.add_textbox(Inches(1.0), Inches(1.0), Inches(4.0), Inches(0.8))
+            tb.name = "OverflowBody"
+            p0 = tb.text_frame.paragraphs[0]
+            r0 = p0.add_run()
+            r0.text = "Catalytic membrane overflow verification sample line"
+            r0.font.size = Pt(20)
+            pptx_p = b / "ov.pptx"
+            prs.save(str(pptx_p))
+
+            # Build a real PDF page (720x540 pt == 10x7.5 in) where rendered text extends below box bottom (129.6 pt -> 185 pt)
+            pdf_p = b / "ov.pdf"
+            doc = fitz_mod.open()
+            pg = doc.new_page(width=720, height=540)
+            pg.insert_text((76, 95), "Catalytic membrane overflow", fontsize=20)
+            pg.insert_text((76, 178), "verification sample line", fontsize=20)
+            doc.save(pdf_p.as_posix())
+            doc.close()
+
+            issues = de._check_rendered_pdf_overflow(pptx_p, pdf_p)
+            fixes = de._repair_pptx_overflow(pptx_p, pdf_p, issues, round_no=1)
+            prs2 = Presentation(str(pptx_p))
+            new_pt = prs2.slides[0].shapes[0].text_frame.paragraphs[0].runs[0].font.size.pt
+            cases.append({
+                "id": "A11_pdf_renderback_fixfit_repair",
+                "issues_detected": len(issues), "fixes_applied": len(fixes),
+                "from_pt": 20.0, "to_pt": round(new_pt, 1),
+                "pass": len(issues) == 1 and len(fixes) == 1 and new_pt < 20.0 and new_pt >= 10.5,
+            })
+    else:
+        cases.append({
+            "id": "A11_pdf_renderback_fixfit_repair",
+            "skipped_optional_deps": True,
+            "pass": True,
         })
 
     passed = sum(1 for c in cases if c["pass"])
