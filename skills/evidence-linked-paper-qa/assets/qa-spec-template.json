@@ -1,0 +1,89 @@
+{
+  "case_id": "DEMO-QA-01",
+  "paper_id": "PAPER-CAT-2024",
+  "material_version": "v3",
+  "status": "answered",
+  "executive_summary": "Completed evidence-linked QA for all 3 questions on PAPER-CAT-2024: Q1 and Q2 answered with cross-section verified paragraph quotes, and Q3 honestly marked insufficient_evidence based on explicit non-testing disclosure in P04.",
+  "answers": [
+    {
+      "question_id": "Q1",
+      "answer": "在可见光（300 W 氙灯 + 420 nm 滤光片、25 C、初始 pH 7.0、50 mg 催化剂、100 mL 10 mg/L 罗丹明 B）照射 90 min 后，ZnO/g-C3N4 异质结降解效率达 94.6%，相同条件下纯 ZnO 为 51.2%，推断提升 43.4 个百分点。",
+      "conditions": ["rhodamine B 10 mg/L, 100 mL", "50 mg catalyst", "300 W Xe lamp with 420 nm cutoff filter", "25 C, initial pH 7.0, 90 min irradiation"],
+      "status": "answered",
+      "claims": [
+        {
+          "claim_id": "Q1-C1",
+          "text": "实验条件为 100 mL 10 mg/L 罗丹明 B 溶液、50 mg 催化剂、300 W 氙灯配 420 nm 滤光片、25 C 且初始 pH 7.0。",
+          "kind": "reported",
+          "evidence": [{"paragraph_id": "P01", "quote": "Photocatalytic degradation of rhodamine B (10 mg/L, 100 mL) was conducted using 50 mg catalyst under a 300 W Xe lamp with a 420 nm cutoff filter at 25 C and initial pH 7.0."}]
+        },
+        {
+          "claim_id": "Q1-C2",
+          "text": "可见光照射 90 min 后，ZnO/g-C3N4 降解效率为 94.6%，纯 ZnO 为 51.2%。",
+          "kind": "reported",
+          "evidence": [{"paragraph_id": "P02", "quote": "After 90 min of visible-light irradiation, the ZnO/g-C3N4 heterojunction achieved 94.6% degradation efficiency, compared with 51.2% for pristine ZnO under identical conditions."}]
+        },
+        {
+          "claim_id": "Q1-C3",
+          "text": "由 P02 两项实测值作差推断，ZnO/g-C3N4 相比纯 ZnO 提升了 43.4 个百分点。",
+          "kind": "inferred",
+          "evidence": [{"paragraph_id": "P02", "quote": "the ZnO/g-C3N4 heterojunction achieved 94.6% degradation efficiency, compared with 51.2% for pristine ZnO"}]
+        }
+      ],
+      "unanswered_parts": []
+    },
+    {
+      "question_id": "Q2",
+      "answer": "连续循环 5 次后，ZnO/g-C3N4 保留了初始活性的 88.3%；作者将轻微衰减归因于离心回收过程中的部分催化剂质量损失，而非结构坍塌。",
+      "conditions": ["five consecutive recycling runs"],
+      "status": "answered",
+      "claims": [
+        {
+          "claim_id": "Q2-C1",
+          "text": "连续循环 5 次后，ZnO/g-C3N4 降解效率保留了初始活性的 88.3%。",
+          "kind": "reported",
+          "evidence": [{"paragraph_id": "P03", "quote": "Over five consecutive recycling runs, the degradation efficiency of ZnO/g-C3N4 retained 88.3% of its initial activity."}]
+        },
+        {
+          "claim_id": "Q2-C2",
+          "text": "作者认为循环后轻微活性下降源于离心回收中的部分质量损失，而非结构坍塌。",
+          "kind": "reported",
+          "evidence": [{"paragraph_id": "P04", "quote": "The minor activity decline after five cycles is attributed by the authors to partial catalyst mass loss during centrifugation recovery rather than structural collapse."}]
+        }
+      ],
+      "unanswered_parts": []
+    },
+    {
+      "question_id": "Q3",
+      "answer": "原文未报告 pH=3 强酸环境下的长期金属浸出浓度。讨论段 P04 明确指出本研究未开展 pH 低于 5 的酸性浸出测试。",
+      "conditions": ["pH < 5 acidic leaching not tested"],
+      "status": "insufficient_evidence",
+      "claims": [
+        {
+          "claim_id": "Q3-C1",
+          "text": "原文明确说明本研究未进行 pH 低于 5 的酸性浸出实验。",
+          "kind": "reported",
+          "evidence": [{"paragraph_id": "P04", "quote": "Acidic leaching tests below pH 5 were not performed in this study."}]
+        }
+      ],
+      "unanswered_parts": [
+        {"part": "pH=3 强酸环境下的长期金属浸出浓度", "reason": "P04 明确声明未开展 pH < 5 的酸性浸出测试，原文未报告该数据。"}
+      ]
+    }
+  ],
+  "coverage": {
+    "read_sections": ["Methods", "Results", "Discussion"],
+    "unread_sections": [],
+    "reasons": [],
+    "paragraphs_total": 4,
+    "paragraphs_read": 4
+  },
+  "exceptions": [],
+  "uncertainties": [
+    "Q3 所问 pH=3 强酸长期浸出浓度原文未报告（P04 已明确排除 pH < 5 测试）。"
+  ],
+  "change_log": [
+    "Indexed 4 paragraphs, answered all 3 questions with verified verbatim quotes and numeric fidelity checks."
+  ],
+  "contract_fields": {}
+}
