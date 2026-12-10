@@ -1,0 +1,14 @@
+{
+  "case_id": "C01",
+  "mode": "build",
+  "library_version": "1.0.0",
+  "preserved_existing_ids": [],
+  "sources": [],
+  "terms": [],
+  "pending": [],
+  "evidence": [],
+  "changes": [],
+  "run_meta": {
+    "network_used": false
+  }
+}

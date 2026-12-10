@@ -1,0 +1,10 @@
+{
+  "schema_version": "writing25-input@1.0",
+  "case_id": "DEMO_TB01",
+  "mode": "audit",
+  "domain": "材料科学",
+  "subfield": "多孔材料吸附表征",
+  "target_term_count": 2,
+  "source_index": "sources.json",
+  "existing_library": "existing-library.json"
+}

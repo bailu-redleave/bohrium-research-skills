@@ -1,0 +1,17 @@
+{
+  "sources": [
+    {
+      "source_id": "SRC01",
+      "title": "IUPAC Physisorption Report",
+      "language": "en",
+      "reading_scope": "excerpt_only",
+      "excerpts": [
+        {
+          "excerpt_id": "EX01",
+          "locator": "Sec. 2.1",
+          "quote": "Mesopores are pores of internal width between 2 nm and 50 nm."
+        }
+      ]
+    }
+  ]
+}
