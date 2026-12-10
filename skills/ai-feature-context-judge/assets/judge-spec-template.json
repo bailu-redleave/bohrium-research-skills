@@ -1,0 +1,19 @@
+{
+  "case_id": "C01",
+  "expected_candidate_ids": [
+    "C01-1"
+  ],
+  "judgments": [
+    {
+      "candidate_id": "C01-1",
+      "observed_feature": "普通语言描述观察到的表达特征",
+      "verdict": "应保留",
+      "contextual_function": "承担具体学术定义或边界限定功能",
+      "traceable_evidence": "原文逐字短引",
+      "handling_direction": "保留原表达",
+      "is_grouped_candidate": false
+    }
+  ],
+  "uncertainties": [],
+  "contract_fields": {}
+}

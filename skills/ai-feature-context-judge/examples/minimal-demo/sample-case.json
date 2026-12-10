@@ -1,0 +1,13 @@
+{
+  "case_id": "DEMO_CJ01",
+  "candidate_groups": [
+    {
+      "id": "C01-8",
+      "members": [
+        "其一，",
+        "其二，"
+      ],
+      "scope": "同段多处序数合并为一个候选"
+    }
+  ]
+}
