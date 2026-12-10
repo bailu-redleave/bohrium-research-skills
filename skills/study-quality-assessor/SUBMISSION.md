@@ -1,4 +1,4 @@
-# SUBMISSION — `study-quality-assessor` (`v1.0.0`)
+# SUBMISSION — `study-quality-assessor` (`v1.0.1`)
 
 ## 好任务（真实科研痛点与价值）
 

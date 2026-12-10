@@ -3,7 +3,7 @@ name: study-quality-assessor
 description: Evidence-anchored literature study quality appraisal and bias risk grading across 4 mandatory dimensions (study design, evidence sufficiency, bias risk, reporting completeness) with 4-level bias classification (explicitly_present, possibly_present, no_indication, insufficient_evidence), sentence/table-level verbatim quote grounding, deterministic grading thresholds, honest abstention on missing/abstract-only evidence, and human-review adjudication hooks. Use when evaluating methodological quality, bias risk, and source-bound evidence reliability of scientific papers and local Crossref/EuropePMC/reference-graph snapshots.
 ---
 
-# Study Quality Assessor (`v1.0.0`)
+# Study Quality Assessor (`v1.0.1`)
 
 Produce reproducible, sentence/table-anchored study quality appraisal tables ("Dimension -> Judgment -> Verbatim Evidence -> Risk Grade") — replacing generic abstract paraphrases with study-type-matched checklists, 4-level bias classification, deterministic grading thresholds, honest abstention on missing evidence, and human-review adjudication hooks.
 
