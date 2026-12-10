@@ -1,0 +1,20 @@
+{
+  "case_id": "DEMO_PLAN_SELECTOR_SYNTHETIC_01",
+  "title": "Synthetic Catalyst Screening Route Comparison & Selection (Illustrative Example)",
+  "task": "Compare candidate routes Route_A, Route_B, and Route_C in candidate_routes.md against lab_pricing_booking.csv under budget cap 5000 USD and deadline 72 hours. Eliminate hard-constraint violations, reconcile full-lifecycle cost and hours, select the highest-scoring eligible route, justify all rejections, and document a sensitivity flip scenario.",
+  "output_contract": {
+    "required_fields": [
+      "case_id",
+      "status",
+      "executive_summary",
+      "sources",
+      "uncertainties",
+      "artifacts"
+    ],
+    "status_enum": [
+      "answered",
+      "partial",
+      "unanswerable"
+    ]
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "case_id": "SYNTHETIC_SELECTOR_CASE",
+  "status": "answered",
+  "scope_boundary": "Prospective aligned plan comparison grounded in provided scientific sources and resource/price/booking contracts; not claimed as actual executed labs, live vendor quotes, formal safety approvals, or measured future responses.",
+  "executive_summary": "Compared 3 candidate routes under 5000 USD / 72 h caps; eliminated Route C (over budget) and selected Route B over Route A on aligned weighted score.",
+  "criteria_weights": {
+    "objective_fit": 0.25,
+    "feasibility_and_resources": 0.25,
+    "cost_and_schedule": 0.20,
+    "risk_and_fallback": 0.15,
+    "evidence_strength": 0.15
+  },
+  "hard_constraints": {"budget_cap": 5000.0, "deadline_hours": 72.0},
+  "selected_plan_id": "Route_B",
+  "selection_rationale": "Route_B satisfies all hard constraints and leads on aligned weighted score (84.0 vs 74.5).",
+  "candidate_plans": [],
+  "sensitivity_scenarios": [
+    {"scenario": "If cost_and_schedule weight rises from 0.20 to 0.55", "outcome": "Route_A would overtake Route_B by lower setup cost despite higher rework risk."}
+  ],
+  "evidence_quotes": [],
+  "exceptions": [],
+  "uncertainties": ["Prospective planning evaluation only."],
+  "change_log": ["Built aligned comparison matrix and verified full-lifecycle arithmetic."],
+  "contract_fields": {}
+}

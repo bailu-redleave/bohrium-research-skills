@@ -1,0 +1,5 @@
+constraint_name,limit_value,unit,note
+budget_cap,5000,USD,Hard total cost ceiling including one-time setup plus per-run consumables
+deadline_hours,72,hours,Hard full-lifecycle limit including prep booking wait execution assay and rework buffer
+reactor_temp_min,100,C,Minimum calibrated operating temperature
+reactor_temp_max,450,C,Maximum rated cell operating temperature
