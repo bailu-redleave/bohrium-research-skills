@@ -1,0 +1,12 @@
+{
+  "case_id": "EX-B1",
+  "task": "Web Scientific Paper Reader & Translator",
+  "output_contract": {
+    "required_fields": [
+      "case_id",
+      "status",
+      "extracted_items",
+      "operation_trace"
+    ]
+  }
+}
