@@ -1,0 +1,88 @@
+{
+  "case_id": "DEMO-EXTRACT-01",
+  "status": "answered",
+  "executive_summary": "Extracted all 4 target fields from paper.md: F01_bandgap reported verbatim (2.68 +/- 0.04 eV), F02_mechanism_hypothesis tagged speculative, F03_cycle_stability flagged source_conflict (91.5% in P01 vs 89.0% in P02), and F04_surface_area_bet marked not_reported with null scalar (never 0).",
+  "extracted_fields": [
+    {
+      "field_id": "F01_bandgap",
+      "field_name": "Optical Bandgap",
+      "status": "reported",
+      "scalar": "2.68",
+      "units": "eV",
+      "error_or_uncertainty": "+/- 0.04 eV",
+      "statistic": "n = 3 replicates; p < 0.01",
+      "experimental_condition": "N-doped anatase TiO2 annealed at 450 C for 2 h under NH3 flow",
+      "comparator": "undoped TiO2 (3.20 eV)",
+      "claim_type": "measured_data",
+      "source_id": "paper.md",
+      "location": "Abstract [P01] & Table 1 [P02]",
+      "paragraph_id": "P01",
+      "quote": "Nitrogen-doped anatase TiO2 annealed at 450 C under NH3 flow exhibits a narrowed optical bandgap of 2.68 +/- 0.04 eV (n = 3 replicates), compared with 3.20 eV for undoped TiO2",
+      "conflict_detail": "",
+      "notes": "Consistent across P01 and P02."
+    },
+    {
+      "field_id": "F02_mechanism_hypothesis",
+      "field_name": "Proposed Mechanism",
+      "status": "reported",
+      "scalar": "substitutional nitrogen states above valence band facilitating visible-light excitation",
+      "units": "",
+      "error_or_uncertainty": "",
+      "statistic": "",
+      "experimental_condition": "N-doped anatase TiO2 visible-light photocatalysis",
+      "comparator": "",
+      "claim_type": "speculative",
+      "source_id": "paper.md",
+      "location": "Discussion [P03]",
+      "paragraph_id": "P03",
+      "quote": "These results suggest that substitutional nitrogen states above the valence band may facilitate visible-light electron excitation.",
+      "conflict_detail": "",
+      "notes": "Explicitly hedged ('suggest', 'may'); categorized as speculative rather than explicit_conclusion."
+    },
+    {
+      "field_id": "F03_cycle_stability",
+      "field_name": "Cycle Stability Retention",
+      "status": "source_conflict",
+      "scalar": "91.5 vs 89.0",
+      "units": "%",
+      "error_or_uncertainty": "",
+      "statistic": "4 cycles",
+      "experimental_condition": "4 recycling runs on N-TiO2 (450 C, 2 h, 10 mg/L methylene blue)",
+      "comparator": "",
+      "claim_type": "measured_data",
+      "source_id": "paper.md",
+      "location": "Abstract [P01] vs Table 1 [P02]",
+      "paragraph_id": "P02",
+      "quote": "4-cycle retention = 89.0% (note discrepancy with Abstract 91.5%)",
+      "conflict_detail": "Abstract [P01] reports 91.5% retention after 4 cycles whereas Results/Table 1 [P02] reports 89.0% retention; both values preserved without guessing.",
+      "notes": "Internal manuscript numerical discrepancy flagged."
+    },
+    {
+      "field_id": "F04_surface_area_bet",
+      "field_name": "BET Surface Area",
+      "status": "not_reported",
+      "scalar": null,
+      "units": "",
+      "error_or_uncertainty": "",
+      "statistic": "",
+      "experimental_condition": "",
+      "comparator": "",
+      "claim_type": "limitation",
+      "source_id": "paper.md",
+      "location": "Discussion [P03]",
+      "paragraph_id": "P03",
+      "quote": "Nitrogen adsorption-desorption BET surface area measurements were not performed in this work.",
+      "conflict_detail": "",
+      "notes": "Explicitly not performed; scalar kept null (never 0)."
+    }
+  ],
+  "exceptions": [],
+  "uncertainties": [
+    "F03_cycle_stability has an internal conflict between Abstract P01 (91.5%) and Table 1 P02 (89.0%).",
+    "F04_surface_area_bet is explicitly not reported (P03) and preserved as null."
+  ],
+  "change_log": [
+    "Extracted all 4 requested target fields with verified verbatim quotes and absent-not-zero discipline."
+  ],
+  "contract_fields": {}
+}

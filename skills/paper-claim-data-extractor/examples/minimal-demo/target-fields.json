@@ -1,0 +1,8 @@
+{
+  "fields": [
+    {"field_id": "F01_bandgap", "field_name": "Optical Bandgap", "description": "Measured optical bandgap of doped TiO2", "unit": "eV"},
+    {"field_id": "F02_mechanism_hypothesis", "field_name": "Proposed Mechanism", "description": "Authors' mechanistic interpretation of visible-light activity", "unit": ""},
+    {"field_id": "F03_cycle_stability", "field_name": "Cycle Stability Retention", "description": "Activity retention reported across abstract and table", "unit": "%"},
+    {"field_id": "F04_surface_area_bet", "field_name": "BET Surface Area", "description": "Specific surface area measured by N2 adsorption", "unit": "m2/g"}
+  ]
+}
