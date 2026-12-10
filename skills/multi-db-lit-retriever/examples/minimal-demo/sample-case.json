@@ -1,0 +1,8 @@
+{
+  "case_id": "DEMO_LIT_SEARCH_SYNTHETIC_01",
+  "research_question": "Retrieve and rank local evidence on halide solid-state electrolyte moisture stability.",
+  "output_contract": {
+    "required_fields": ["case_id", "status", "executive_summary", "query_rounds", "ranked_candidates", "sources", "uncertainties"],
+    "status": "answered|partial|abstained"
+  }
+}

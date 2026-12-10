@@ -1,0 +1,7 @@
+{
+  "provider": "crossref_snapshot",
+  "items": [
+    {"DOI": "10.9999/halide.2024.01", "title": "Moisture-Resistant Halide Electrolytes via Fluorine Doping", "author": "M. Chen et al.", "year": 2024, "venue": "Synthetic Energy Letters"},
+    {"DOI": "10.9999/halide.2023.09", "title": "Interfacial Impedance Kinetics in Chloride Solid Electrolytes", "author": "K. Sato et al.", "year": 2023, "venue": "Journal of Solid Ionics Demo"}
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "case_id": "CASE_ID",
+  "status": "answered",
+  "scope_boundary": "Offline local snapshots, retained reference graph, and organizer-local incremental import states only.",
+  "executive_summary": "",
+  "query_rounds": [],
+  "local_sources": [],
+  "ranked_candidates": [],
+  "reference_graph_links": [],
+  "omissions_and_limits": [],
+  "exceptions": [],
+  "uncertainties": [],
+  "change_log": [],
+  "contract_fields": {}
+}
