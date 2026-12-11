@@ -1,4 +1,4 @@
-# SUBMISSION — `figure-series-style-unifier` (`v1.0.0`)
+# SUBMISSION — `figure-series-style-unifier` (`v1.0.1`)
 
 ## 好任务
 

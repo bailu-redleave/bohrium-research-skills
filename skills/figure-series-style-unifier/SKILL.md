@@ -3,7 +3,7 @@ name: figure-series-style-unifier
 description: "Scientific figure series asset reuse and visual-style unification engine (G01, challenge-c6011c12). Profiles SVG/PNG figure series, style.json, assets_map.json, shared icon assets, and terms.csv; harmonizes fonts, color palettes, stroke weights, and terminology across all figures (both via deterministic XML SVG unification and reusable style-token conditioning for image-generation models); preserves scientific content; emits reusable unified-style-config.json, assets-mapping.json, and contract-adapted result.json."
 ---
 
-# 科研绘图｜G01 系列图的素材与风格统一 (`figure-series-style-unifier` v1.0.0)
+# 科研绘图｜G01 系列图的素材与风格统一 (`figure-series-style-unifier` v1.0.1)
 
 对多张科研系列插图执行跨图视觉风格（字体、配色、线宽、画法）与共享对象素材的统一处理——同时支持 **SVG 系列图确定性样式与术语统一** 和 **生图模型工作流的样式 Token 锁死与产物核验**，交付风格一致的系列图稿、可复用的 `unified-style-config.json` 与 `assets-mapping.json` 及合规 `result.json`。
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scientific Figure Series Asset & Style Unification Engine (v1.0.0) for G01 (challenge-c6011c12).
+"""Scientific Figure Series Asset & Style Unification Engine (v1.0.1) for G01 (challenge-c6011c12).
 
 Zero-dependency Python 3.9+ stdlib core supporting BOTH:
   (A) Direct SVG series harmonization (`unify_svg`: applies `style.json` palette/font/stroke tokens,
@@ -38,7 +38,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "1.0.1"
 HEX_RE = re.compile(r"#[0-9A-Fa-f]{6}\b")
 
 
