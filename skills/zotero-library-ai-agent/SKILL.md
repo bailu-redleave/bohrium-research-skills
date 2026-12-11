@@ -3,7 +3,7 @@ name: zotero-library-ai-agent
 description: "Zotero 10.0.7 SDK and preinitialized SQLite scientific library AI workflow engine — handling DOI/frozen-metadata/RIS/local-publisher ingestion, zero-duplicate notes/tags/attachments updates, strict read-only local policy enforcement (C03 readonly), image-only patent out-of-scope detection, and verbatim itemKey-anchored library Q&A."
 ---
 
-# Zotero Library AI Agent (`v1.0.0`)
+# Zotero Library AI Agent (`v1.0.1`)
 
 Operate cleanly on real preinitialized Zotero 10.0.7 SDK & SQLite libraries across DOI, frozen metadata, RIS, and local publisher records — enforcing zero-duplicate ingestion, verifiable notes/tags/attachments, strict read-only local policy compliance (`C03 readonly`), explicit image-only patent out-of-scope refusal, and library-grounded Q&A without claiming cloud/shared-account permissions or semantic AI success from activation alone.
 

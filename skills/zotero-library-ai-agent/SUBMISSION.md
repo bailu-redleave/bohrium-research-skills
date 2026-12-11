@@ -1,4 +1,4 @@
-# SUBMISSION — `zotero-library-ai-agent` (`v1.0.0`)
+# SUBMISSION — `zotero-library-ai-agent` (`v1.0.1`)
 
 ## 好任务
 

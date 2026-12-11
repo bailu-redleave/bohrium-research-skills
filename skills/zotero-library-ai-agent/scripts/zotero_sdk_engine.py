@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Zotero 10.0.7 SDK & Preinitialized SQLite Library AI Agent Engine (v1.0.0).
+"""Zotero 10.0.7 SDK & Preinitialized SQLite Library AI Agent Engine (v1.0.1).
 
 Zero-dependency Python 3.9+ stdlib core (sqlite3 + RIS/BibTeX/DOI parser + silent PyMuPDF/fitz
 text-layer check for image-only patent out-of-scope detection):
@@ -44,7 +44,7 @@ if str(SCRIPT_DIR) not in sys.path:
 
 import core_guardrails as cg  # noqa: E402
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "1.0.1"
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
 READONLY_HINT_RE = re.compile(r"\b(?:read[-_\s]?only|readonly|write[-_\s]?prohibited|no[-_\s]?write|c03\s*readonly)\b", re.I)
 CLOUD_HYPE_RE = re.compile(
