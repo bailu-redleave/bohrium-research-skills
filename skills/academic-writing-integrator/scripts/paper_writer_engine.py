@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scientific Paper Drafting from Research Materials & Tri-Directional Consistency Engine (v1.0.0).
+"""Scientific Paper Drafting from Research Materials & Tri-Directional Consistency Engine (v1.0.1).
 
 Zero-dependency Python 3.9+ stdlib core (+ optional silent PyMuPDF fallback & stdlib DOCX reader):
   1. `init`: Inventories 100pct of `/input/` lab notes, CSV/TSV data tables, figure assets/captions,
@@ -63,7 +63,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "1.0.1"
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
 TEXT_EXTS = {".md", ".txt", ".tex", ".json", ".jsonl", ".csv", ".tsv", ".bib", ".xml", ".yaml", ".yml", ".py", ".log"}
@@ -703,7 +703,7 @@ def cmd_build(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Scientific Paper Drafting from Research Materials & Tri-Directional Consistency Engine (v1.0.0)")
+    p = argparse.ArgumentParser(description="Scientific Paper Drafting from Research Materials & Tri-Directional Consistency Engine (v1.0.1)")
     sub = p.add_subparsers(dest="cmd", required=True)
     p_init = sub.add_parser("init", help="Inventory local experiment data, captions, notes & references; dump 32 KB digest and starter.")
     p_init.add_argument("--case", required=True)

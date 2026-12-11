@@ -3,7 +3,7 @@ name: academic-writing-integrator
 description: "Source-grounded academic writing engine transforming fixed research materials (tables, figures, notes, code outputs, references) into complete editable scientific manuscripts with 100pct material provenance indexing, tri-directional verbatim numeric alignment, citation-to-claim verification, explicit missing-material flags, and anti-causal-overclaim guardrails."
 ---
 
-# Academic Writing Integrator (`academic-writing-integrator` v1.0.0)
+# Academic Writing Integrator (`academic-writing-integrator` v1.0.1)
 
 Turn raw research materials (experimental tables, lab notes, figures/captions, code outputs, and local references) into a directly editable, review-ready scientific manuscript — preserving every scalar number, unit, sample size, error bar, significance value, and citation verbatim while flagging missing captions, metric conflicts, or unverified references explicitly.
 

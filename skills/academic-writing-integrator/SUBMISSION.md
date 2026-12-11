@@ -1,4 +1,4 @@
-# Submission Summary — `academic-writing-integrator` (`v1.0.0`)
+# Submission Summary — `academic-writing-integrator` (`v1.0.1`)
 
 - **Target Challenge**: `challenge-a2c6f23b` — Academic Writing Integrator
 - **Summary**: Draft and revise publication-ready editable academic manuscripts directly from fixed `/input/` research materials — preserving every scalar number, unit, error bar, sample size, and citation verbatim while explicitly flagging missing materials, conflicts, and author-confirmation checkpoints.
