@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Academic Translation & Bilingual Writing Fidelity Engine (v1.0.1).
+"""Academic Translation & Bilingual Writing Fidelity Engine (v1.0.2).
 
 Zero-dependency Python 3.9+ stdlib core (+ optional silent PyMuPDF & stdlib DOCX reader)
 incorporating deterministic bilingual fidelity traps:
@@ -66,7 +66,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.1"
+ENGINE_VERSION = "1.0.2"
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
 TEXT_EXTS = {".md", ".txt", ".tex", ".json", ".jsonl", ".csv", ".tsv", ".bib", ".xml", ".yaml", ".yml"}
@@ -716,7 +716,7 @@ def cmd_build(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Academic Translation & Bilingual Writing Fidelity Engine (v1.0.1)")
+    p = argparse.ArgumentParser(description="Academic Translation & Bilingual Writing Fidelity Engine (v1.0.2)")
     sub = p.add_subparsers(dest="cmd", required=True)
     p_init = sub.add_parser("init", help="Segment source documents into aligned units and dump 32 KB digest and starter.")
     p_init.add_argument("--case", required=True)
