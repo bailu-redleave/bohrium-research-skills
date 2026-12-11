@@ -3,7 +3,7 @@ name: literature-retrieval-suite
 description: "Finite-snapshot scientific literature retrieval, query translation, all-record screening, and deduplication suite for fixed research questions over attributed local paper sets — tracking exact candidate/screened counts, separating synthetic duplicate/conflict fixtures from expected answers, and strictly preventing live database or global-recall overclaims."
 ---
 
-# Literature Retrieval & Screening Suite (`literature-retrieval-suite` v1.0.0)
+# Literature Retrieval & Screening Suite (`literature-retrieval-suite` v1.0.1)
 
 Execute reproducible multi-round literature retrieval, synonym expansion, cross-provider DOI deduplication, and evidence-linked ranking over local scientific documents, Crossref/EuropePMC/publisher snapshots, retained reference graphs, and organizer-local incremental import states — preserving strict offline epistemic bounds.
 

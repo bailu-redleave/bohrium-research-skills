@@ -1,4 +1,4 @@
-# Submission Summary — `literature-retrieval-suite` (`v1.0.0`)
+# Submission Summary — `literature-retrieval-suite` (`v1.0.1`)
 
 - **Target Challenge**: `challenge-baddb1f9` — Literature Retrieval & Screening Suite
 - **Summary**: Execute auditable, reproducible literature retrieval and all-record screening over fixed local research snapshots (e.g., nine real attributed papers) — preserving exact DOI/metadata dedup provenance, clearly distinguishing synthetic duplicate/conflict input fixtures from expected answers, and never claiming live remote searches, global recall, or fabricated human review.
