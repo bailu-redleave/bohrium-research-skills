@@ -1750,7 +1750,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         "status": "answered",
         "figures": [starter_fig],
         "uncertainties": {"source_gap": [], "human_confirmation_needed": [], "runtime_blocked": list(runtime_issues)},
-        "change_log": [{"version": "1.0.0", "action": f"Indexed {len(inventory)} files ({len(svg_files)} SVGs, {len(data_tables)} tables)."}],
+        "change_log": [{"version": "1.0.1", "action": f"Indexed {len(inventory)} files ({len(svg_files)} SVGs, {len(data_tables)} tables)."}],
     }
     write_json_lf(work_dir / "schematic-spec.starter.json", starter)
 

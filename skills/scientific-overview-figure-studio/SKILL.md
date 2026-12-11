@@ -3,7 +3,7 @@ name: scientific-overview-figure-studio
 description: "Source-bound scientific figure creation and editing studio for scientific_overview drawing workorders, primary biological sources (figure03), and real data charts — emitting editable SVG, vector PDF, and 300-DPI PNG plus source-preserving svg_edit, Okabe-Ito palettes, and numeric/polarity guardrails without claiming export checks replace scientific judgement."
 ---
 
-# Scientific Overview Figure Creation & Editing Studio (`scientific-overview-figure-studio` v1.0.0)
+# Scientific Overview Figure Creation & Editing Studio (`scientific-overview-figure-studio` v1.0.1)
 
 > **运行预算护栏**：单案例上限 **64 请求 / 900 秒 / 16,384 tokens**。坚持 **2 条核心命令（`init` → 语义抽取与图稿建模 → `build` → 视觉复看 PNG）**，控制在 **8–14 步**内完成交付；stdout 仅输出 25–40 行摘要。
 
