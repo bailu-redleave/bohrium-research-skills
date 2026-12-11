@@ -646,7 +646,7 @@ def cmd_build(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Experimental Plan Generation, Refinement & Arithmetic Engine (v1.0.0)")
+    p = argparse.ArgumentParser(description="Experimental Plan Generation, Refinement & Arithmetic Engine (v1.0.1)")
     sub = p.add_subparsers(dest="cmd", required=True)
     p_init = sub.add_parser("init", help="Inventory scientific sources, resource contracts & draft plans; dump 32 KB digest.")
     p_init.add_argument("--case", required=True)

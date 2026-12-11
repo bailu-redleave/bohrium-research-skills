@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic 6-probe ablation suite for experimental-plan-architect (v1.0.0)."""
+"""Deterministic 6-probe ablation suite for experimental-plan-architect (v1.0.1)."""
 from __future__ import annotations
 
 import sys

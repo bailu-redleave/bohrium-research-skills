@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end unit tests for experimental-plan-architect (v1.0.0)."""
+"""End-to-end unit tests for experimental-plan-architect (v1.0.1)."""
 from __future__ import annotations
 
 import sys

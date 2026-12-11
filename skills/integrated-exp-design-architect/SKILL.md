@@ -3,7 +3,7 @@ name: integrated-exp-design-architect
 description: "Integrated source-grounded experimental design architect for prospective resource/price/booking contracts, 3 versioned candidate plans per case (v1/v2/v3), finite parameter domains, real cost/schedule arithmetic, confounder-mapped controls, and stop-loss fallbacks without claiming actual lab execution or safety approvals."
 ---
 
-# Integrated Experimental Design Architect (`integrated-exp-design-architect` v1.0.0)
+# Integrated Experimental Design Architect (`integrated-exp-design-architect` v1.0.1)
 
 Generate and iteratively refine schedulable, constraint-bound experimental plans — replacing textbook generic workflows with operationalized variables, confounder-mapped controls, real equipment/budget/schedule arithmetic, finite parameter domains, and executable stop-loss fallbacks.
 
