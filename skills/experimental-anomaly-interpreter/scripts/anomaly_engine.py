@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Experimental Result Interpretation, Multi-Sheet XLSX/CSV/MATLAB Profiler & Anomaly Audit Engine (v1.1.0).
+"""Experimental Result Interpretation, Multi-Sheet XLSX/CSV/MATLAB Profiler & Anomaly Audit Engine (v1.1.1).
 
 Zero-dependency Python 3.9+ stdlib core (`zipfile`, `xml.etree.ElementTree`, `csv`, `statistics`,
 plus optional silent PyMuPDF fallback for PDFs) for:
@@ -67,7 +67,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.1.0"
+ENGINE_VERSION = "1.1.1"
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
 TEXT_EXTS = {".md", ".txt", ".json", ".jsonl", ".csv", ".tsv", ".m", ".py", ".r", ".yaml", ".yml", ".xml", ".log"}

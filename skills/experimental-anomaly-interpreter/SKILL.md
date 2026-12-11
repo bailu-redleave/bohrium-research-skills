@@ -3,7 +3,7 @@ name: experimental-anomaly-interpreter
 description: Five-section experimental result interpretation and anomaly investigation across multi-sheet Excel (.xlsx) workbooks, batch CSV/TSV traces, MATLAB (.m) scripts, and full papers — with pure-stdlib OOXML sheet profiling, robust IQR outlier screening, localized anomaly attribution, evidence-ranked candidate causes with correlation-vs-causation guards, executable second-person verification steps, and explicit source-ambiguity retention. Use when interpreting experimental readings, locating sample/batch/channel anomalies, ranking root-cause hypotheses, and planning targeted follow-up checks.
 ---
 
-# Experimental Anomaly Interpreter (`v1.1.0`)
+# Experimental Anomaly Interpreter (`v1.1.1`)
 
 Transform raw experimental readings, multi-sheet `.xlsx` workbooks, batch trace directories, MATLAB scripts, and full papers into a verifiable 5-section scientific audit: **Trends -> Localized Anomalies -> Evidence-Ranked Causes -> Executable Verification Steps -> Follow-Up Experiments**.
 
