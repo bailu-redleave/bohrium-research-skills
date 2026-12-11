@@ -4,11 +4,11 @@ description: >-
   面向 /input/target-fields.json 与真实科研论文（含正文、表格、图注与补充说明），执行逐字段 100% 覆盖的结构化结论与数据提取：原样保留标量数值、单位、误差、统计量、实验条件与比较基线，严格分离 reported/not_reported/source_conflict/extraction_failed（严禁将未报告字段填成 0 或猜测值），区分实测数据/明确结论/限制条件/推测性表述，并逐条绑定精确 paragraph_id 与 5 级逐字原文短引，交付 extracted-fields.csv、extraction-report.md、extraction-bundle.json、verify_extraction.py 与 result.json。
 license: MIT
 metadata:
-  version: "1.0.2"
+  version: "1.0.3"
   compatibility: "Python 3.9+ stdlib core; optional silent PyMuPDF/python-docx with safe fallback"
 ---
 
-# 文献结论与数据同源结构化提取引擎（Paper Claim & Data Extractor v1.0.2）
+# 文献结论与数据同源结构化提取引擎（Paper Claim & Data Extractor v1.0.3）
 
 > **运行预算护栏**：单案例上限 **64 请求 / 900 秒 / 16,384 tokens**。坚持 **2 条核心命令（`init` → 精读目标字段表与论文原文逐项抽取 → `build`）**，控制在 **6–12 步**内交付；stdout 仅输出精简摘要。
 
