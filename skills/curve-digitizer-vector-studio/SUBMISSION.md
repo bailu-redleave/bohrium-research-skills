@@ -1,4 +1,4 @@
-# SUBMISSION — `curve-digitizer-vector-studio` (`v1.0.0`)
+# SUBMISSION — `curve-digitizer-vector-studio` (`v1.1.0`)
 
 ## 好任务
 
