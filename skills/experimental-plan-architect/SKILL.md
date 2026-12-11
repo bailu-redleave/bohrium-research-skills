@@ -3,7 +3,7 @@ name: experimental-plan-architect
 description: Constraint-bound experimental plan generation and iterative refinement across all 6 mandatory design pillars (operationalized hypotheses/variables, confounder-mapped controls, equipment/materials binding, schedulable protocol steps with real cost/time arithmetic, finite parameter domains, and quantitative stop-loss/fallback contingencies). Use when drafting or optimizing executable, budget-bounded experimental plans from scientific sources and resource/booking contracts.
 ---
 
-# Experimental Plan Architect (`v1.1.0`)
+# Experimental Plan Architect (`v1.0.0`)
 
 Generate and iteratively refine schedulable, constraint-bound experimental plans — replacing textbook generic workflows with operationalized variables, confounder-mapped controls, real equipment/budget/schedule arithmetic, finite parameter domains, and executable stop-loss fallbacks.
 
@@ -29,7 +29,7 @@ Update `/app/work/plan-spec.starter.json` -> `/app/work/plan-spec.json`:
 - **`equipment_and_materials[]`**: Bind steps to specific instrument models/ranges and reagent specs from the input contract (`substitutable: true/false`).
 - **`protocol_steps[]`** & **`cost_items[]`**: Provide exact durations (`sum == reported_total_hours <= deadline_hours`) and itemized `qty * unit_cost` (`sum == reported_total_cost <= budget_cap`).
 - **`parameter_domains[]`**: Ensure every `target_value` lies inside `[min_allowed, max_allowed]` with `basis_source` (`equipment_manual`, `pilot_data`, `literature`, or `resource_contract`).
-- **`risk_and_fallbacks[]`**, **`candidate_plan_comparison[]`** & **`revision_deltas[]`**: Specify concrete failure modes, quantitative `stop_loss_criterion`, and non-vague `fallback_path` (never "be careful"), compare all 3 versioned candidate plans (`v1`/`v2`/`v3` cost, hours, booking-slot feasibility, and domain violations -> `candidate-plans-comparison.csv`), record explicit `revision_deltas[]`, and list `expert_confirmations_required[]`.
+- **`risk_and_fallbacks[]`** & **`revision_deltas[]`**: Specify concrete failure modes, quantitative `stop_loss_criterion`, and non-vague `fallback_path` (never "be careful"), plus versioned refinement diffs (`v1 -> v2 -> v3`) and `expert_confirmations_required[]`.
 - **`evidence_quotes[]`** & **`contract_fields`**: Ground key verbatim source clauses and populate custom keys required by `/input/case.json`.
 
 Optionally write `/app/work/answer.md`, then run:
