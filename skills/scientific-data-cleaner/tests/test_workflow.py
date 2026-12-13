@@ -51,6 +51,8 @@ class TestScientificDataCleaner(unittest.TestCase):
             ], capture_output=True, text=True)
             self.assertEqual(r2.returncode, 0, r2.stdout + r2.stderr)
 
+            with (out / "unit-mapping-table.csv").open(encoding="utf8",newline="") as m:
+                self.assertTrue(any(row["fault_type"].startswith("mixed_unit:") for row in csv.DictReader(m)))
             val = json.loads((out / "validation.json").read_text(encoding="utf-8"))
             self.assertEqual(val["status"], "PASS", val)
             self.assertEqual(val["quality_summary"]["rows_raw"], 7)
