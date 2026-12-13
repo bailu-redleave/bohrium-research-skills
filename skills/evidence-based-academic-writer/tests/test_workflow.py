@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end verification tests for paper-from-materials-architect (v1.0.0)."""
+"""End-to-end verification tests for paper-from-materials-architect (v2.0.0)."""
 from __future__ import annotations
 
 import sys

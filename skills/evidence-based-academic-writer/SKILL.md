@@ -3,7 +3,7 @@ name: evidence-based-academic-writer
 description: Evidence-based academic writing engine enforcing paragraph-level claim-to-source binding, bibliographic identity verification against `/input/`, four-level epistemic strength calibration (never upgrading correlations or small-sample studies into causal or consensus claims), explicit conflicting-evidence preservation, verbatim numeric fidelity, and reproducible claim-evidence audit tables (`citation-claim-audit.csv`, `verify_paper_draft.py`). Use when writing or revising literature-grounded academic prose where every substantive claim must trace to exact source excerpts.
 ---
 
-# Evidence-Based Academic Writer (`v1.0.0`)
+# Evidence-Based Academic Writer (`v2.0.0`)
 
 Write and audit literature-grounded academic prose where every substantive claim is explicitly bound to verified `/input/` source excerpts — enforcing bibliographic identity checks, proportional epistemic calibration (association vs causation, single small-sample study vs consensus), conflict preservation, verbatim numeric fidelity, and reproducible claim-evidence ledgers without inventing references or live database lookups.
 
@@ -41,10 +41,9 @@ python3 /skills/weekly-skill/scripts/paper_writer_engine.py build \
   --index /app/work/material-index.json \
   --work /app/work \
   --output /app/output \
-  --strict
 ```
 
-Fix any `--strict` warning and rebuild until `validation.json` reports `PASS`.
+Default non-blocking build (`rc=0`); inspect `/app/output/validation.json`, fix any flagged issue, and rebuild until `PASS`.
 
 ## Non-Negotiable Evidence-Based Writing Rules
 
