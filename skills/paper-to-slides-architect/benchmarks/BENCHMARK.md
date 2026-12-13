@@ -1,6 +1,6 @@
 # Guardrail Ablation Benchmark — `paper-to-slides-architect`
 
-`run_ablation.py` verifies 6 deterministic academic-presentation guardrails:
+`run_ablation.py` verifies 8 deterministic academic-presentation guardrails:
 
 | Probe | Failure Mode | Expected Result |
 |---|---|---|
@@ -10,5 +10,7 @@
 | P4 | Placeholder figure (`placeholder_figure1.png`) referenced | Blocked (`FAIL`) |
 | P5 | Ungrounded verbatim quote in `source_anchors[]` | Blocked (`FAIL`) |
 | P6 | False claim that technical file checks certify scientific quality | Blocked (`FAIL`) |
+| P7 | Wrong unit on a quoted quantity | Blocked |
+| P8 | Metric present only in another section | Blocked |
 
 Run locally: `python3 benchmarks/run_ablation.py`.

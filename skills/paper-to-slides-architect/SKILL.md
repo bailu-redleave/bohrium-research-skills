@@ -1,64 +1,45 @@
 ---
 name: paper-to-slides-architect
-description: Research-paper-to-academic-presentation engine supporting PDF/DOCX/MD/TeX/CSV sources, real `.pptx` master/layout templates (via python-pptx with pure-stdlib OpenXML fallback), fixed audience/time/slide-count planning, anti-wall-of-text readability caps, per-slide verbatim source-anchor grounding (`snap_quote_5level`) and numeric fidelity checks, real aspect-ratio-locked figure placement, speaker notes, headless LibreOffice PDF/PNG visual-QA previews, and standalone `verify_pptx_deck.py`.
+description: Build evidence-grounded academic slide decks directly from research papers (PDF/MD/DOCX/CSV) with page-specific anchors, native editable CSV charts, bounded PDF figure crops, structured speaker notes, usable-seconds pacing, automatic PDF overflow fixfit repair, and verified PPTX/PDF delivery.
+license: MIT
+metadata:
+  version: "2.0.0"
+  compatibility: "Python 3.9+ with python-pptx, Pillow (optional PyMuPDF / LibreOffice)"
 ---
 
-# Research Paper to Academic Presentation Architect (`v1.0.0`)
+# 论文转学术 PPT 引擎（Paper-to-Slides Architect v2.0）
 
-Transform a scientific paper and organizer `.pptx` master/layout template into an openable, editable academic slide deck (`academic-presentation.pptx`) tailored to a fixed audience, time budget, and slide count — preserving master styling, grounding every metric and claim verbatim in `/input/`, enforcing concise slide readability, exporting speaker notes and rendered PDF/PNG previews, and avoiding fabricated figures or unsupported quality certifications.
+> 预算护栏：**64 请求 / 900 秒 / 16,384 tokens**。按 **盘点原稿 (`init`) → 规划循证讲稿与图文 → 构建、自动 `fixfit` 防溢出与预览核对 (`build`)** 两命令闭环；详尽字段字典（`claim_links`、`chart.evidence`、`pdf_crop`、结构化讲稿与敌对 Q&A）见 [references/domain-rules.md](./references/domain-rules.md)。
 
-## Fast 2-Step Workflow
+## 硬红线
+1. **单页单一结论标题 + 严禁文字墙**：每页 1 句可核查的 Action Title、正文 `<= 6` 条要点（`<= 140` 英文词 / `<= 280` 汉字），严禁把整段论文粘进页面。
+2. **逐字证据锚定与数值/单位/不等号零篡改**：每页必带 `source_anchors[]`（指向真实物理页/节/行逐字原文）；正文、图表、讲稿的数值、复合单位（`mW`≠`MW`）、正负号与比较方向（`<`/`>`/`≤`/`≥`）严格忠于原引，禁止把示意图冒充实测结果。
+3. **精准控时、去复读讲稿与诚实边界**：按 `usable_seconds = duration*60 - 60`（3 分钟以上留 60 秒过渡）分配每页 `seconds`；讲稿补充过渡、读图指引与局限（不复读要点），并记录 `omitted_items`（因时长主动删减的论文细节）与 `>= 2` 条敌对 `backup_qa`（混杂因素 + 泛化边界）。
 
-### Step 1: Inventory Research Paper, Figures & `.pptx` Template (`init`)
-
-```bash
-python3 /skills/weekly-skill/scripts/ppt_engine.py init \
-  --case /input/case.json \
-  --input /input \
-  --work /app/work \
-  --output /app/output
-```
-
-Read `/app/work/corpus-digest.md` (32 KB) and `/app/work/pptx-inventory.json`. Inspect the source paper, available figure image files, `.pptx` slide master & layout indices/names, fixed audience/time/slide-count constraints, and `/input/case.json` `output_contract`.
-
-### Step 2: Populate Deck Spec & Build Editable `.pptx` + Rendered Previews (`build`)
-
-Update `/app/work/deck-spec.starter.json` -> `/app/work/deck-spec.json`:
-- **`mode: "from_template"`** with exact **`template_rel`** (from `/input/`), `deck_title`, `audience`, `time_budget_minutes`, and exact **`slide_count_target`**.
-- **`slides[]`**: Define every slide cleanly:
-  - `slide_number`, `layout_index` (matching `pptx-inventory.json`), `narrative_role` (e.g., `title_and_thesis`, `motivation_gap`, `methods_pipeline`, `key_results`, `ablation_comparison`, `limitations_conclusions`),
-  - `title`, concise `bullets[]` (`<= 6` bullets, `<= 140` words / `<= 280` CJK chars — NEVER dump raw paragraphs!),
-  - `image_rel` (ONLY real image files under `/input/`; aspect-ratio locked; never use placeholders!),
-  - `verified_metrics[]` (numbers checked verbatim against `/input/`), `speaker_notes`, `source_anchors[]` (`source_rel`, `locator`, verbatim `quote` verified via `snap_quote_5level`), and `uncertainty_note`.
-- **`contract_fields`**: Populate any extra keys required by `/input/case.json`.
-
-Optionally write `/app/work/answer.md`, then run:
+## 第 1 步：盘点论文、数据表、原图与模板（`init`）
 
 ```bash
-python3 /skills/weekly-skill/scripts/ppt_engine.py build \
-  --spec /app/work/deck-spec.json \
-  --answer-file /app/work/answer.md \
-  --case /input/case.json \
-  --input /input \
-  --index /app/work/material-index.json \
-  --work /app/work \
-  --output /app/output \
-  --strict
+S=/skills/weekly-skill/scripts/ppt_engine.py
+python3 "$S" init --case /input/case.json --input /input --work /app/work --output /app/output
+cp /app/work/deck-spec.starter.json /app/work/deck-spec.json
 ```
 
-Inspect rendered `/app/output/academic-presentation-slide*.png` previews visually for text overflow, overlap, or figure clipping; fix any `--strict` issue until `validation.json` reports `PASS`.
+只首次复制规格（勿覆盖修订）。阅读 `/app/work/corpus-digest.md`、`pptx-inventory.json` 与 `/input/case.json` `output_contract`（明确听众、时长、页数目标、模板路径及要求的 `.pptx` 输出文件名）。
 
-## Non-Negotiable Presentation Discipline
+## 第 2 步：按论文逻辑编排 `deck-spec.json`
+- **页序骨架**：研究问题与核心结论 → 关键方法/实验设计 → 核心定量证据（原生图/表/原图裁片）→ 局限、适用边界与下一步；有模板时设 `mode: "from_template"` 与 `template_rel` 并沿用真实 `layout_index`，不得覆盖母版主题。
+- **图与数据三选一（每页至多一种媒体）**：
+  1. 原始分类/数值表 → `chart` 绑定 CSV/TSV（生成可编辑原生图表+内嵌工作簿；易串数时加 `chart.evidence` 与 `require_all_cells: true`）；
+  2. 论文原图 → `image_rel`（PNG/JPG）或 `pdf_crop`（`source_rel`、`page`、`rect_pt` + `caption` + 同页 `source_anchors`）；
+  3. 纯逻辑/方法页 → 精炼要点 + 清晰结论标题。
+- **结构化讲稿与严谨论证**：`speaker_notes` 支持字符串或 `{"transition": "...", "emphasis": "...", "backup": "..."}` 对象；多组易串数处补充 `claim_links`；结论措辞强度不超过最弱证据强度。
 
-1. **Preserve Master & Layouts**: Open the organizer's actual `.pptx` template and populate its native layouts rather than destroying master branding/footers.
-2. **Concise Slides + Grounded Metrics**: Cap per-slide text density, preserve every number verbatim from `/input/`, and bind every slide to `source_anchors[]` and `speaker_notes`.
-3. **Real Figures Only**: Insert only verified `/input/` figure files (aspect-ratio-locked) or honest source-bound summaries; never insert dummy placeholders or invented curves.
-4. **Honest Technical vs Scientific Boundary**: Technical file/XML checks verify openability and grounding only — never claim they certify scientific validity or presentation quality.
+## 第 3 步：构建、自动 `fixfit` 溢出修复与视觉复核（`build`）
 
-## Deliverables Under `/app/output/`
+```bash
+python3 "$S" build --spec /app/work/deck-spec.json --index /app/work/material-index.json \
+  --case /input/case.json --input /input --work /app/work --output /app/output
+python3 /app/output/verify_pptx_deck.py /app/output /input
+```
 
-- `academic-presentation.pptx` (editable `.pptx`), plus rendered `academic-presentation.pdf` & `academic-presentation-slide*.png` (when LibreOffice is present)
-- `result.json`, `slide-plan-table.csv`, `speaker-notes.md`, `slide-diff-ledger.json`, `input-provenance-audit.json`, `operations-log.json`, `validation.json`
-- Standalone `verify_pptx_deck.py` (verifies openable PPTX XML, slide count, speaker notes, diff ledger, and input SHA-256 immutability)
-
-In your final reply, concisely summarize slide narrative arc and count, template/layout usage, verbatim grounded metrics and figures, visual preview inspection, scope limitations, and `/app/output/` deliverables.
+脚本自动构建原生 `.pptx`、导出真 PDF 并用 PyMuPDF 核查字号/缺字/越界；**若检测到 PDF 文本溢出，自动执行最多 2 轮 `fixfit` 定点缩字与收行距并重渲 PDF 留痕**。打开渲染出的 PDF/PNG 逐页目视检查截断、遮挡与坐标轴，按 `validation.json` 修正后重跑至 `BUILD PASS`。默认非阻断收敛（退出码 `0`），最终回复简明汇报页序规划、控时、证据绑定与 `/app/output/` 交付清单。
