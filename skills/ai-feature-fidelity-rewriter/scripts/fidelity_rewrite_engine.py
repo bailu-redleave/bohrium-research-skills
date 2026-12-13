@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fidelity-Preserving Academic Rewrite Engine (v1.0.0) for ai-e194e609.
+"""Fidelity-Preserving Academic Rewrite Engine (v2.0.0) for ai-e194e609.
 
 Zero-dependency Python 3.9+ stdlib core extracting Word `.docx` paragraphs, tables,
 `<w:highlight>` anchors, native comments (`word/comments.xml`), and `case_specific_instruction`:
@@ -56,7 +56,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "2.0.0"
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 TARGET_ID_RE = re.compile(r"\bE\d{2}\b")
 CITE_RE = re.compile(r"\[\d+(?:\s*[-–,]\s*\d+)*\]|\([A-Z][A-Za-z]+(?:\s+et\s+al\.)?,?\s*(?:19|20)\d{2}[a-z]?\)")

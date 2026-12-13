@@ -3,7 +3,7 @@ name: ai-feature-fidelity-rewriter
 description: Fidelity-preserving academic paragraph rewrite engine for Chinese/English scientific Word manuscripts (`ai-e194e609`). Natively reads `.docx` paragraphs, tables, yellow `<w:highlight>` anchors, `word/comments.xml` comments, and `case_specific_instruction`; enforces localized rewrites ONLY on authorized numbered targets (`E01-E08`), supports `keep_as_is` when already clear, verifies 100pct literal numeric, citation, locked-term, and research-status preservation, and emits unified outer fields (`case_id`, `result`, `evidence`, `status`, `uncertainties`).
 ---
 
-# 科研写作｜AI 特征保真改写引擎 (`ai-feature-fidelity-rewriter` v1.0.0)
+# 科研写作｜AI 特征保真改写引擎 (`ai-feature-fidelity-rewriter` v2.0.0)
 
 对已圈定的局部科研段落（如 `E01–E08`）执行可直接替换原文的高保真去 AI 味改写——重组句内信息、压实无效重复、把抽象表态落到具体命题，同时 100% 锁死原有事实、数值、引文、锁定术语、条件限定与研究阶段（绝不把计划/假设/示例写成已完成研究，绝不改动未编号段落）。
 
@@ -43,10 +43,9 @@ python3 /skills/weekly-skill/scripts/fidelity_rewrite_engine.py build \
   --index /app/work/material-index.json \
   --work /app/work \
   --output /app/output \
-  --strict
 ```
 
-修复所有 `--strict` 报错直至 `validation.json` 为 `PASS`。
+默认非阻断收敛（`rc=0`，问题写入 `/app/output/validation.json` 供定点修正后重跑至 `PASS`）。
 
 ## 五条不可违背的保真改写红线
 
