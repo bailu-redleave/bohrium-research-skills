@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Thesis & Long-Form Academic Writing Engine (v1.0.0).
+"""Thesis & Long-Form Academic Writing Engine (v2.0.0).
 
 Zero-dependency Python 3.9+ stdlib core (+ optional silent PyMuPDF fallback and stdlib DOCX reader)
 supporting sectioned editable working chapters and native `/input/organizer-edit-workorder.json`
@@ -60,7 +60,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "2.0.0"
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
 TEXT_EXTS = {".md", ".txt", ".tex", ".json", ".jsonl", ".csv", ".tsv", ".bib", ".xml", ".yaml", ".yml"}
@@ -872,7 +872,7 @@ def cmd_build(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Thesis & Long-Form Working Chapter Revision, Consistency & Diff Engine (v1.0.0)")
+    p = argparse.ArgumentParser(description="Thesis & Long-Form Working Chapter Revision, Consistency & Diff Engine (v2.0.0)")
     sub = p.add_subparsers(dest="cmd", required=True)
     p_init = sub.add_parser("init", help="Inventory working chapters, organizer-edit-workorder.json, cross-refs & citations; dump 32 KB digest and starter.")
     p_init.add_argument("--case", required=True)

@@ -1,4 +1,4 @@
-# SUBMISSION — `thesis-chapter-architect` (`v1.0.0`)
+# SUBMISSION — `thesis-chapter-architect` (`v2.0.0`)
 
 ## 好任务（Problem Worth Solving）
 
