@@ -23,13 +23,17 @@ def strict(path):
 def config(d):
     aliases={"physical_width_mm":"width_mm","physical_height_mm":"height_mm","dpi_min":"min_dpi",
        "max_size_bytes":"max_file_size_bytes","max_bytes":"max_file_size_bytes","max_size_kb":"max_file_size_kb",
-       "max_file_mb":"max_file_size_mb","font_min_pt":"min_font_pt","require_embedded_fonts":"embed_fonts",
+       "max_file_mb":"max_file_size_mb","min_size_bytes":"min_file_size_bytes","min_size_kb":"min_file_size_kb",
+       "min_size_mb":"min_file_size_mb","font_min_pt":"min_font_pt","require_embedded_fonts":"embed_fonts",
        "require_vector":"vector","min_stroke_width_pt":"min_line_width_pt","min_line_pt":"min_line_width_pt",
-       "color_model":"color_mode","colour_mode":"color_mode","colorspace":"color_mode","resolution_dpi":"dpi","color_space":"color_mode",
+       "color_model":"color_mode","colour_mode":"color_mode","colorspace":"color_mode","colorspace_mode":"color_mode",
+       "resolution_dpi":"dpi","color_space":"color_mode","allow_alpha":"allow_transparency","alpha_channel":"allow_transparency",
        "min_linewidth_pt":"min_line_width_pt","line_width_min_pt":"min_line_width_pt","font_embedding":"embed_fonts",
        "fonts_embedded":"embed_fonts","vector_required":"vector","preserve_vector":"vector",
        "tiff_compression":"compression","transparency":"transparent","max_size_mb":"max_file_size_mb",
-       "min_resolution_dpi":"min_dpi","min_width_pixels":"min_width_px","min_height_pixels":"min_height_px","bits_per_sample":"bit_depth","file_format":"format","filename":"file_name","resolution":"dpi","mode":"color_mode","min_font_size_pt":"min_font_pt"}
+       "min_resolution_dpi":"min_dpi","min_width_pixels":"min_width_px","min_height_pixels":"min_height_px",
+       "bits_per_sample":"bit_depth","file_format":"format","filename":"file_name","resolution":"dpi",
+       "mode":"color_mode","min_font_size_pt":"min_font_pt","page_count":"pages","max_pages":"max_pages"}
     out={}
     def put(k,v):
         if k in out and (type(out[k])!=type(v) or out[k]!=v):raise ValueError("conflicting requirements: "+k)
@@ -47,9 +51,13 @@ def config(d):
         if k in ("width_in","height_in","width_cm","height_cm","width_inches","height_inches"):
             v=float(v)*(10 if k.endswith("_cm") else 25.4)
             k=k.split("_")[0]+"_mm"
-        if k=="size_mm" and isinstance(v,list) and len(v)==2:
-            put("width_mm",v[0])
-            put("height_mm",v[1])
+        if k in ("size_mm","size_cm","size_in") and isinstance(v,list) and len(v)==2:
+            mul = 1.0 if k=="size_mm" else (10.0 if k=="size_cm" else 25.4)
+            put("width_mm",float(v[0])*mul)
+            put("height_mm",float(v[1])*mul)
+            continue
+        if k in ("flatten_transparency","flatten_alpha") and isinstance(v,bool):
+            put("transparent", not v)
             continue
 
         put(aliases.get(k,k),v)
@@ -166,10 +174,12 @@ def read_eps(path,preview=None):
     fonts=sorted(set(used))
     gs=shutil.which('gs') or shutil.which('gswin64c')
     eps_cm = "CMYK" if "setcmykcolor" in txt else ("RGB" if "setrgbcolor" in txt else ("Gray" if "setgray" in txt else None))
+    ps_strings = re.findall(r"\(([^()\\]*(?:\\.[^()\\]*)*)\)\s*(?:show|ashow|widthshow|kshow)", txt)
+    eps_text = "\n".join(s.replace(r"\(", "(").replace(r"\)", ")").replace(r"\\", "\\") for s in ps_strings).strip()
     m=dict(format="EPS" if 'EPSF' in txt[:80] else 'PS',width_mm=(r-x)*25.4/72,height_mm=(t-y)*25.4/72,
         vector=bool(re.search(r'(?m)^[\d .-]+ (?:l|lineto)\s*$',txt)),fonts=fonts,
         embed_fonts=set(fonts)<=embedded if fonts else None,embedded_font_names=sorted(embedded),min_font_pt=min(sizes,default=None),transparent=False,
-        color_mode=eps_cm,min_line_width_pt=min(widths,default=None),
+        color_mode=eps_cm,min_line_width_pt=min(widths,default=None),text=eps_text,pages=1,
         readable=None,nonblank=None)
     if gs:
         run=subprocess.run([gs,'-dSAFER','-dBATCH','-dNOPAUSE','-dEPSCrop','-sDEVICE=png16m','-r120','-sOutputFile=-','-q',str(path)],capture_output=True,timeout=50)
@@ -274,23 +284,27 @@ def export(c,src,out,preview=None):
     frame=fig.bbox_inches
     extent=fig.get_tightbbox(fig.canvas.get_renderer())
     inside=extent.x0>=-0.005 and extent.y0>=-0.005 and extent.x1<=frame.x1+.005 and extent.y1<=frame.y1+.005
-    if not inside and fig.axes:
-        # Attempt gentle inward subplot margin adjustment to rescue slightly clipped labels without altering physical size
+    for _pass in range(2):
+        if inside or not fig.axes:
+            break
+        # Gentle multi-pass inward subplot margin adjustment to rescue slightly clipped labels without altering physical size
         try:
             sp_par = fig.subplotpars
             dl = max(0.0, -extent.x0 / max(frame.width, 1e-6)) + 0.015
             dr = max(0.0, (extent.x1 - frame.x1) / max(frame.width, 1e-6)) + 0.015
             db = max(0.0, -extent.y0 / max(frame.height, 1e-6)) + 0.015
             dt = max(0.0, (extent.y1 - frame.y1) / max(frame.height, 1e-6)) + 0.015
-            nl, nr = min(0.42, sp_par.left + dl), max(0.58, sp_par.right - dr)
-            nb, nt = min(0.42, sp_par.bottom + db), max(0.58, sp_par.top - dt)
-            if nl < nr - 0.15 and nb < nt - 0.15:
+            nl, nr = min(0.44, sp_par.left + dl), max(0.56, sp_par.right - dr)
+            nb, nt = min(0.44, sp_par.bottom + db), max(0.56, sp_par.top - dt)
+            if nl < nr - 0.14 and nb < nt - 0.14:
                 fig.subplots_adjust(left=nl, right=nr, bottom=nb, top=nt)
                 fig.canvas.draw()
                 extent = fig.get_tightbbox(fig.canvas.get_renderer())
                 inside = extent.x0>=-0.005 and extent.y0>=-0.005 and extent.x1<=frame.x1+.005 and extent.y1<=frame.y1+.005
+            else:
+                break
         except Exception:
-            pass
+            break
     mpl.rcParams.update({"pdf.fonttype":42,"ps.fonttype":42,"savefig.bbox":None,"pdf.use14corefonts":False,"ps.useafm":False})
     transparent=c.get("transparent",False) is True
     # Record effective sampling of the *source* pixels before the renderer resamples.
@@ -341,14 +355,16 @@ def export(c,src,out,preview=None):
     if fmt=="PDF":
         c["no_missing_glyphs"]=True
         if "required_text" in c:m["required_text"]=m.get("text","")
-    for key in ("width_px","height_px","width_mm","height_mm","dpi","file_size_bytes"):
+    elif fmt=="EPS" and "required_text" in c and m.get("text"):
+        m["required_text"]=m.get("text","")
+    for key in ("width_px","height_px","width_mm","height_mm","dpi","file_size_bytes","pages"):
         for prefix in ("min_","max_"):
             k=prefix+key
             if k in c:m[k]=size if key=="file_size_bytes" else m.get(key)
-    
     m.update(file_name=dest.name,max_file_size_mb=size/1e6,max_file_size_kb=size/1000,max_file_size_bytes=size,
+             min_file_size_mb=size/1e6,min_file_size_kb=size/1000,min_file_size_bytes=size,
              min_dpi=m.get("dpi"),bytes=size,sha256=hashlib.sha256(dest.read_bytes()).hexdigest(),
-             layout_inside_canvas=bool(inside))
+             layout_inside_canvas=bool(inside),external_software_verified=False)
     return m
 
 def main():

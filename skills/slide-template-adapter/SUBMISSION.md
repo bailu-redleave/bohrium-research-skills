@@ -1,13 +1,9 @@
-# 学术 PPT 模板与格式适配（v2.1）
+# Submission Summary — `slide-template-adapter` (`v1.0.0`)
 
-## 好任务
-将既有学术汇报幻灯片迁移至新会议/高校母版（含 4:3 ↔ 16:9 跨比例适配）时，最易出现主题母版被覆盖、图表退化为不可编辑截图、图例/轴顺序丢失、裁剪图比例拉变形及跨比例文本溢出的问题。
+- **Target Challenge**: `ppt-710fbc72` — Academic Presentation Template and Layout Adaptation
+- **Architecture**: Zero-dependency Python 3.9+ core (`scripts/ppt_engine.py`, `scripts/core_guardrails.py`) opening organizer `.pptx` master/layout templates directly via `python-pptx` (with pure-stdlib OpenXML `.pptx` fallback), migrating existing slide/paper content onto native placeholder layouts without overwriting master fonts/colors/footers, locking figure aspect ratios, enforcing verbatim metric & `snap_quote_5level` source-anchor preservation, rendering LibreOffice PDF/PNG previews, and emitting standalone `verify_pptx_deck.py`.
+- **Verification**: Clean-room 14-gate `preflight_skill.py`, E2E unit tests (`tests/test_workflow.py`), and 6-probe guardrail ablation (`benchmarks/run_ablation.py`).
 
-## 好作品
-采用 `init → build + verify` 两命令闭环（入口 [SKILL.md](SKILL.md)，详尽规则见 [references/domain-rules.md](references/domain-rules.md)）：
-1. **双稿盘点与工单置顶（`init`）**：无截断置顶展示 `slide-workorder.json`/`material.json` 并自动预填参数，同时列出目标模板母版/版式/占位符与源稿每页 `shape_id`、图表/表格合并态及图片裁剪提示，默认输出 `presentation.pptx` 并自动对齐 `output_contract`。
-2. **原生对象无损迁移、多对象排布与 `fixfit` 适配（`build`）**：严格沿用目标模板 `master_index`/`layout_index`，通过 `transfer`/`transfers` 无损迁移原生图表（支持柱/条/折线/面积/饼图，保留内嵌工作簿、图例与轴设置）、含或不含合并单元格的原生表格及原图（`preserve_crop` 保留原图字节与裁剪比例）；支持原生可编辑对比表格 `table`、引导词加粗、页底来源脚注、2 轮真 PDF `fixfit` 溢出修复、结构化讲稿与整册总览图 `/app/work/deck_contact_sheet.png`。
-3. **独立验真**：交付继承母版的 `.pptx`、真 PDF、`page-audit.json`、`slide-diff-ledger.json`、`delivery-hashes.json`、`result.json` 与 `verify_pptx_deck.py`。
+## v3.0.0 增量升级说明
 
-## 好效果
-离线合成跨模板/跨比例夹具通过全部 18 项单元测试与 8/8 项对抗消融探针（0 失败、0 跳过），验证了原图裁切保真、原生多系列图表与图例迁移、合并与非合并表格迁移、结构化图表引用不误杀、原生表格、引导词加粗、来源脚注、工单预填及 `fixfit` 溢出保护。旋转/翻转/蒙版图片按策略标记人工复核；PDF 渲染依赖 LibreOffice。
+- v3.0.0 迭代：基于轻量稳定核心升级非阻断模板适配、自动对齐契约 `.pptx` 文件名、完整母版占位符坐标画像、不重叠双栏与原生图/表/图表适配、两轮 PDF 溢出 `fixfit`，以及独立母版继承与零拉伸失真审计 `template-adaptation-audit.json`（2/2 单元测试通过）。

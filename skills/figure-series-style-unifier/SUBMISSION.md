@@ -19,3 +19,7 @@
 - **全量单测**：通过 `tests/` 全部 17 项测试（涵盖 XML/CSS 归一、`#rgb`/`rgb()`/CSS 颜色名映射、含内部 `<style>` 隔离与自动测框的 `<g>`/`rect`/`image` 素材绑定与落位渲染、嵌套变换/数值/单位大小写/上下标/比较符防漂移、位图箭头与跨图一致性审计、`output_contract` 路径自动对齐及 `series_contact_sheet.png` 生成），0 失败、0 跳过。
 - **消融对抗**：通过 `benchmarks/run_ablation.py` 全部 6 项反作弊探针（缺风格令牌、缺目标 SVG、缺声明交付图、科学项丢失、空交付拦截、恶意/非法 SVG XML 拦截）。
 - **限制说明**：复杂 SVG 滤镜或字体缺失场景仍须目视核对联审图；位图区域墨迹与直箭头检查不替代对曲线箭头与复杂对象身份的人工/视觉模型核查。
+
+## v3.0.0 增量升级说明
+
+- v3.0.0 迭代：新增 `font_size_map` 与矩形 `border_radius` 统一样式、SVG 文本出界风险巡检、自动生成生图锚点提示词包 `/app/work/series-prompt-pack.md`、带主色块与底色标签的联图审核板及可复用 `series-style-guide.md`（18/18 单元测试通过）。

@@ -111,8 +111,9 @@ STAGING_NUM_RE = re.compile(
 
 STRUCTURAL_REF_RE = re.compile(
     r"(?:"
-    r"\b(?:fig(?:ure)?s?\.?|tab(?:le)?s?\.?|eq(?:uation)?s?\.?|sec(?:tion)?s?\.?|slide|step|phase|stage|part|appendix|panel|q)\s*#?[A-Za-z]?\d+(?:\.\d+)*[a-z]?\b"
-    r"|(?:图|表|式|公式|第)\s*\d+(?:\.\d+)*\s*[页步节条题点]?"
+    r"\b(?:fig(?:ure)?s?\.?|tab(?:le)?s?\.?|eq(?:uation)?s?\.?|sec(?:tion)?s?\.?|slide|step|phase|stage|part|aim|exp(?:eriment)?\.?|model|group|case|task|run|appendix|panel|q)\s*#?\(?[A-Za-z]?\d+(?:\.\d+)*[a-z]?\)?\b"
+    r"|\[(?:\d+(?:\s*[-–,]\s*\d+)*)\]"
+    r"|(?:图|表|式|公式|第)\s*\d+(?:\.\d+)*\s*[页步节条题点组阶段]?"
     r")",
     re.I,
 )

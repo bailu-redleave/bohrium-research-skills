@@ -468,11 +468,21 @@ def cmd_init(args: argparse.Namespace) -> int:
         {"type": "sqlite", "file": sqlite_dbs[0]["file"], "abs_path": sqlite_dbs[0]["abs_path"], "table": sqlite_dbs[0]["tables"][0]["table"], "sql": None}
         if (sqlite_dbs and sqlite_dbs[0]["tables"]) else {"type": "file", "file": None}
     )
+    starter_sql: list[dict[str, Any]] = []
+    if sqlite_dbs and sqlite_dbs[0]["tables"]:
+        tb0 = sqlite_dbs[0]["tables"][0]["table"]
+        q_tb = '"' + tb0.replace('"', '""') + '"'
+        starter_sql.append({
+            "id": "SQL1",
+            "file": sqlite_dbs[0]["file"],
+            "abs_path": sqlite_dbs[0]["abs_path"],
+            "sql": f"SELECT COUNT(*) AS total_rows FROM {q_tb}",
+        })
     starter = {
         "case_id": inv["case_id"],
         "status": map_status_to_enum("answered" if (tables or sqlite_dbs) else "insufficient_evidence", status_enum),
         "primary_source": src_cfg,
-        "sql_queries": [],
+        "sql_queries": starter_sql,
         "cleaning_steps": [
             {"op": "flag_outliers_iqr", "columns": [], "k": 1.5, "flag_col": "_is_outlier", "note": "Non-destructive outlier flagging for sensitivity analysis"}
         ],
@@ -1135,8 +1145,12 @@ def _try_mpl_group_and_box(title: str, y_label: str, raw_groups: dict[str, list[
         for patch, col in zip(bp["boxes"], cols):
             patch.set_facecolor(col)
             patch.set_alpha(0.55)
+        if sum(len(v) for v in data) <= 250:
+            for j_i, vals_i in enumerate(data):
+                sv = sorted(vals_i)
+                ax2.scatter([j_i + 0.22 * ((z * 0.618034) % 1 - 0.5) for z in range(len(sv))], sv, s=13, facecolor="white", edgecolor="#1e293b", linewidth=0.6, alpha=0.75, zorder=4)
         ax2.set_xticks(xs)
-        ax2.set_xticklabels([k[:14] for k in keys], fontsize=8)
+        ax2.set_xticklabels([f"{k[:14]}\n(n={len(raw_groups[k])})" for k in keys], fontsize=8)
         ax2.set_title("Distribution (Boxplot)", fontsize=10, fontweight="bold")
         ax2.spines["top"].set_visible(False)
         ax2.spines["right"].set_visible(False)
@@ -1177,8 +1191,19 @@ def _try_mpl_scatter(title: str, x_label: str, y_label: str, xs: list[float], ys
                 sl = sum((x - xm) * (y - ym) for x, y in zip(xs, ys)) / sxx
                 ic = ym - sl * xm
                 x0, x1 = min(xs), max(xs)
-                ax.plot([x0, x1], [sl * x0 + ic, sl * x1 + ic], color=PALETTE[1], linewidth=1.5)
-        ax.set_title(title + (f"\n{subtitle}" if subtitle else ""), fontsize=10, fontweight="bold")
+                grid_x = [x0 + (x1 - x0) * k / 40.0 for k in range(41)]
+                grid_y = [sl * gx + ic for gx in grid_x]
+                ax.plot(grid_x, grid_y, color=PALETTE[1], linewidth=1.5)
+                if len(xs) >= 4:
+                    sse = sum((y - (sl * x + ic)) ** 2 for x, y in zip(xs, ys))
+                    s_err = math.sqrt(max(0.0, sse / (len(xs) - 2)))
+                    tc = _t_crit_95(len(xs) - 2)
+                    band = [tc * s_err * math.sqrt(1.0 / len(xs) + ((gx - xm) ** 2) / sxx) for gx in grid_x]
+                    ax.fill_between(grid_x, [gy - bd for gy, bd in zip(grid_y, band)], [gy + bd for gy, bd in zip(grid_y, band)], color=PALETTE[1], alpha=0.14, linewidth=0)
+        if subtitle:
+            ax.text(0.02, 0.96, subtitle, transform=ax.transAxes, va="top", ha="left", fontsize=7.5,
+                    bbox={"boxstyle": "round,pad=0.3", "facecolor": "white", "edgecolor": "#CBD5E1", "alpha": 0.9})
+        ax.set_title(title, fontsize=10, fontweight="bold")
         ax.set_xlabel(x_label, fontsize=9)
         ax.set_ylabel(y_label, fontsize=9)
         ax.spines["top"].set_visible(False)
@@ -1214,12 +1239,13 @@ def _try_mpl_heatmap(title: str, labels: list[str], mat: list[list[Any]], out_di
         ax.set_yticks(range(m))
         ax.set_xticklabels([s[:14] for s in labels], rotation=42, ha="right", fontsize=7.5)
         ax.set_yticklabels([s[:14] for s in labels], fontsize=7.5)
-        if m <= 12:
+        if m <= 16:
+            f_sz = 7.0 if m <= 12 else 5.8
             for i in range(m):
                 for j in range(m):
                     v = clean_mat[i][j]
                     if math.isfinite(v):
-                        ax.text(j, i, f"{v:.2f}", ha="center", va="center", fontsize=7, color=("white" if v < 0.05 else "#101625"))
+                        ax.text(j, i, f"{v:.2f}", ha="center", va="center", fontsize=f_sz, color=("white" if v < 0.05 else "#101625"))
         ax.set_title(title, fontsize=10, fontweight="bold")
         fig.tight_layout()
         written = []
@@ -1730,6 +1756,15 @@ def cmd_run(args: argparse.Namespace) -> int:
         "n_cols": len(hdr),
         "n_outliers_flagged": sum(1 for r in recs if _as_flag(r.get("_is_outlier"))),
     }
+    for sq in sql_audit_out:
+        sq_id = sq.get("id", "SQL")
+        if "row_count" in sq:
+            metrics_reg[f"{sq_id}.row_count"] = sq["row_count"]
+        srows = sq.get("sample_rows") or []
+        if srows and isinstance(srows[0], dict):
+            for ck, cv in srows[0].items():
+                if isinstance(cv, (int, float)) and not isinstance(cv, bool):
+                    metrics_reg[f"{sq_id}.{ck}"] = cv
     analyses_out: list[dict[str, Any]] = []
     stats_rows: list[dict[str, Any]] = []
     hyp_pvals: list[tuple[str, float]] = []
@@ -2021,10 +2056,35 @@ def cmd_run(args: argparse.Namespace) -> int:
             w.writerow(row)
     artifacts.append("stats-summary.csv")
 
+    # Export comprehensive sensitivity-summary.csv (full vs without-IQR-outliers)
+    sens_rows: list[dict[str, Any]] = []
+    for a in analyses_out:
+        p_full = a.get("p_primary")
+        p_sens = a.get("sensitivity_without_outliers_p")
+        if p_full is not None and p_sens is not None:
+            sens_rows.append({
+                "id": a["id"],
+                "type": a.get("type", ""),
+                "p_full": p_full,
+                "p_without_outliers": p_sens,
+                "n_outliers_flagged": metrics_reg.get("n_outliers_flagged", 0),
+                "robust_alpha05": (float(p_full) < 0.05) == (float(p_sens) < 0.05),
+            })
+    with (output_dir / "sensitivity-summary.csv").open("w", encoding="utf-8", newline="") as fh:
+        sw = csv.DictWriter(fh, fieldnames=["id", "type", "p_full", "p_without_outliers", "n_outliers_flagged", "robust_alpha05"])
+        sw.writeheader()
+        for srow in sens_rows:
+            sw.writerow(srow)
+    artifacts.append("sensitivity-summary.csv")
+
     write_json_lf(output_dir / "metrics-registry.json", metrics_reg)
     artifacts.append("metrics-registry.json")
     chart_pngs = [output_dir / a for a in artifacts if a.endswith(".png")]
     overview_png = _render_charts_overview(chart_pngs, work_dir / "pipeline_charts_overview.png")
+    if len(chart_pngs) >= 2:
+        pub_comp = _render_charts_overview(chart_pngs, output_dir / "summary_figure.png")
+        if pub_comp and pub_comp not in artifacts:
+            artifacts.append(pub_comp)
     stage_checkpoints.append({"stage": 3, "name": "assumption_checked_statistics", "status": "ok", "analyses_run": len(analyses_out), "holm_tests": len(holm), "metrics_registered": len(metrics_reg)})
     stage_checkpoints.append({"stage": 4, "name": "publication_charts_and_exports", "status": "ok", "chart_files": sum(1 for a in artifacts if a.startswith("chart_")), "overview_sheet": overview_png})
 
@@ -2093,6 +2153,10 @@ def cmd_run(args: argparse.Namespace) -> int:
             for fn, ct in a["coef_table"].items():
                 vv = (a.get("vif") or {}).get(fn, "")
                 rep.append(f"| `{fn}` | {ct['coef']} | {ct['se']} | {ct['t']} | {ct['p']:.4g} | {ct['std_beta'] if ct['std_beta'] is not None else ''} | {vv} |")
+    if sens_rows:
+        rep.append("\n## Outlier Sensitivity Audit\n| ID | Type | p (Full) | p (Without IQR Outliers) | Flagged Outliers | Robust (alpha=0.05) |\n|---|---|---:|---:|---:|---|")
+        for srow in sens_rows:
+            rep.append(f"| `{srow['id']}` | `{srow['type']}` | `{float(srow['p_full']):.4g}` | `{float(srow['p_without_outliers']):.4g}` | {srow['n_outliers_flagged']} | `{srow['robust_alpha05']}` |")
     if rendered_narrative:
         rep.append("\n## Narrative Findings (Single-Source Backfilled)\n\n" + rendered_narrative)
     if warnings:

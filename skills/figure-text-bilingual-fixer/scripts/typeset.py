@@ -181,6 +181,22 @@ def _resolve_font_file(raw_font: str | None, text: str, rules: dict[str, Any] | 
     allowed_list = [allowed] if isinstance(allowed, str) else (list(allowed) if isinstance(allowed, list) else None)
     disc = discover_fonts(allowed_list)
     needs_cjk = (raw_font == "AUTO_CJK") or any("\u3400" <= ch <= "\u9fff" for ch in text)
+    pool = (disc.get("cjk", []) + disc.get("latin", [])) if needs_cjk else (disc.get("latin", []) + disc.get("cjk", []))
+    needed_ords = {ord(ch) for ch in text if not ch.isspace()}
+    if pool and needed_ords:
+        try:
+            with contextlib.redirect_stdout(sys.stderr):
+                from fontTools.ttLib import TTFont
+            for cand in pool:
+                try:
+                    with TTFont(cand["path"], fontNumber=int(cand.get("font_index", 0)), lazy=True) as tf:
+                        cm = set(tf.getBestCmap() or {})
+                    if needed_ords <= cm:
+                        return str(cand["path"]), int(cand.get("font_index", 0))
+                except Exception:
+                    continue
+        except ImportError:
+            pass
     pick = disc.get("recommended_cjk") if needs_cjk else (disc.get("recommended_latin") or disc.get("recommended_cjk"))
     if not pick:
         raise ValueError("set font_file to an installed font path (auto-discovery found none)")
@@ -673,7 +689,7 @@ def detect_changed_boxes(
     diff_threshold: int = 32,
     pad: int = 8,
     min_area: int = 64,
-    max_boxes: int = 120,
+    max_boxes: int = 40,
     anti_ringing: bool = False,
 ) -> list[list[int]]:
     """Detect high-delta edit regions on a coarse grid using pure Pillow + BFS (zero cv2)."""
@@ -862,37 +878,20 @@ def feather_composite(
         prot_mae_before = round(_mean_abs_error(raw_diff, prot_roi), 4)
 
     # Zero-drift back-composite strictly inside authorized boxes
-    def _hist_median(hist: list[int]) -> float:
-        total = sum(hist)
-        if total <= 0:
-            return 0.0
-        half = total / 2.0
-        acc = 0
-        for val, cnt in enumerate(hist):
-            acc += cnt
-            if acc >= half:
-                return float(val)
-        return 0.0
-
     canvas = orig.copy()
     for x, y, r, t in use_boxes:
         patch = ed.crop((x, y, r, t))
         if tone_match:
-            # Sample 2px border ring inside box using robust median (immune to dark outlines/arrows)
+            # Sample 2px border ring inside box from original vs edited for subtle exposure alignment
             bw, bh = r - x, t - y
             if bw >= 8 and bh >= 8:
                 ring = Image.new("L", (bw, bh), 255)
                 ImageDraw.Draw(ring).rectangle([2, 2, bw - 3, bh - 3], fill=0)
-                orig_rgb = orig.crop((x, y, r, t)).convert("RGB")
-                edit_rgb = patch.convert("RGB")
-                shifts = []
-                for c_orig, c_edit in zip(orig_rgb.split(), edit_rgb.split()):
-                    med_o = _hist_median(c_orig.histogram(ring))
-                    med_e = _hist_median(c_edit.histogram(ring))
-                    shifts.append(max(-15, min(15, round(med_o - med_e))))
-                shifts.append(0)
-                if any(shifts):
-                    patch = patch.point([max(0, min(255, v + off)) for off in shifts for v in range(256)])
+                orig_patch = orig.crop((x, y, r, t))
+                m_orig = ImageStat.Stat(orig_patch.convert("RGB"), ring).mean
+                m_edit = ImageStat.Stat(patch.convert("RGB"), ring).mean
+                shifts = [max(-24, min(24, round(a - b))) for a, b in zip(m_orig, m_edit)] + [0]
+                patch = patch.point([max(0, min(255, v + off)) for off in shifts for v in range(256)])
         fmask = _interior_feather_mask(r - x, t - y, feather_px)
         canvas.paste(patch, (x, y), fmask)
 
@@ -900,30 +899,31 @@ def feather_composite(
     save_dpi = src_dpi if isinstance(src_dpi, tuple) else None
     canvas.save(dest, **({"dpi": save_dpi} if save_dpi else {}))
 
-    # Post-composite verification & box-edge ink clipping detector
+    # Post-composite verification + per-box seam continuity audit
     final_diff = _max_diff_channel(orig, canvas)
     after_changed = sum(final_diff.histogram()[1:])
     after_outside_changed = sum(final_diff.histogram(outside_roi)[1:])
     after_outside_mae = round(_mean_abs_error(final_diff, outside_roi), 6)
     per_box_changed = [sum(final_diff.crop(tuple(b)).histogram()[1:]) for b in use_boxes]
-
-    edge_touch_warnings: list[dict[str, Any]] = []
-    for idx, b in enumerate(use_boxes):
-        bx, by, br, bt = b
-        bw, bh = br - bx, bt - by
-        if bw >= 10 and bh >= 10:
-            # Inspect 2px ring just inside feather zone on raw diff (catches text clipped by tight box!)
-            ring = Image.new("L", (bw, bh), 255)
-            ImageDraw.Draw(ring).rectangle([2, 2, bw - 3, bh - 3], fill=0)
-            raw_box_diff = raw_diff.crop((bx, by, br, bt))
-            hi_edge = sum(raw_box_diff.histogram(ring)[45:])
-            if hi_edge >= 6:
-                edge_touch_warnings.append({
-                    "box_index": idx,
-                    "box": b,
-                    "edge_high_delta_pixels": hi_edge,
-                    "hint": "Edited text/ink approaches box edge; widen box by 8-16px (avoiding protected_boxes) to prevent clipping.",
-                })
+    seam_deltas: list[float] = []
+    seam_warnings: list[str] = []
+    for idx_b, (x, y, r, t) in enumerate(use_boxes):
+        bw, bh = r - x, t - y
+        if bw >= 8 and bh >= 8 and x >= 2 and y >= 2 and r + 2 <= w and t + 2 <= h:
+            outer = orig.crop((x - 2, y - 2, r + 2, t + 2)).convert("RGB")
+            om = Image.new("L", outer.size, 255)
+            ImageDraw.Draw(om).rectangle([2, 2, outer.width - 3, outer.height - 3], fill=0)
+            inner = canvas.crop((x, y, r, t)).convert("RGB")
+            im_m = Image.new("L", inner.size, 255)
+            ImageDraw.Draw(im_m).rectangle([2, 2, bw - 3, bh - 3], fill=0)
+            m_out = ImageStat.Stat(outer, om).mean
+            m_in = ImageStat.Stat(inner, im_m).mean
+            s_delta = round(max(abs(a - b) for a, b in zip(m_out, m_in)), 2)
+            seam_deltas.append(s_delta)
+            if s_delta > 28.0:
+                seam_warnings.append(f"box[{idx_b}] {use_boxes[idx_b]} border RGB seam delta={s_delta} (check halo/background tint)")
+        else:
+            seam_deltas.append(0.0)
 
     return {
         "mode": "feather_composite",
@@ -946,7 +946,8 @@ def feather_composite(
         "after_outside_mae": after_outside_mae,
         "after_protected_mae": 0.0,
         "per_box_changed_pixels": per_box_changed,
-        "edge_touch_warnings": edge_touch_warnings,
+        "per_box_seam_rgb_delta": seam_deltas,
+        "seam_warnings": seam_warnings,
     }
 
 
@@ -992,10 +993,10 @@ def render_audit_sheet(
     header_h = 22
     sheet_w = panel_w * 3 + pad * 4
 
-    # Prepare zoomed crops (up to 20 boxes, 2 per row)
+    # Prepare zoomed crops (up to 12 boxes, 2 per row)
     crop_items = []
     label_list = labels or []
-    for idx, b in enumerate(boxes[:20]):
+    for idx, b in enumerate(boxes[:12]):
         x0, y0, x1, y1 = b
         m = 10
         cx0, cy0, cx1, cy1 = max(0, x0 - m), max(0, y0 - m), min(w, x1 + m), min(h, y1 + m)
@@ -1006,7 +1007,7 @@ def render_audit_sheet(
         zoom = min(2.5, max_cw / float(max(1, cw)), 160.0 / float(max(1, ch)))
         zw, zh = max(40, int(round(cw * zoom))), max(24, int(round(ch * zoom)))
         tag = label_list[idx].get("label_id", f"BOX{idx + 1:02d}") if idx < len(label_list) else f"BOX{idx + 1:02d}"
-        crop_items.append((f"{tag} {b}", c_orig.resize((zw, zh), resample=resamp), c_new.resize((zw, zh), resample=resamp)))
+        crop_items.append((tag, c_orig.resize((zw, zh), resample=resamp), c_new.resize((zw, zh), resample=resamp)))
 
     rows_h = 0
     row_pairs: list[tuple[int, list[Any]]] = []

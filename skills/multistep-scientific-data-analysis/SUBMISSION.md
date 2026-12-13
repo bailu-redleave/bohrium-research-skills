@@ -19,3 +19,7 @@
 - **全量单测**：通过 `tests/` 全部 25 项测试（覆盖多源同均值换序/错配对账、精确 DP 秩检验与 184,756 次穷举交叉核验、联表重复右键/缺失键守卫、常量组/稀疏列联表/平移回归、5 阶段检查点、`report-template.starter.md`、散点/热图/OLS 300-DPI PNG+PDF 渲染与非空 `answer_markdown` 回退），0 失败、0 跳过。
 - **消融对抗**：通过 `benchmarks/run_ablation.py` 全部 7 项反作弊探针（SQL 写操作拦截、未解析回填占位符拦截、危险派生表达式拦截、重复分析 ID 拦截、复跑字节级一致校验）。
 - **边界与限制**：核心统计与 SVG 输出零第三方依赖；300-DPI PNG/PDF 预览需 Matplotlib（可选 Pillow 拼合总览图），缺失时自动降级纯标准库 SVG 并如实披露。
+
+## v3.0.0 增量升级说明
+
+- v3.0.0 迭代：自动预填只读 SQLite 校验查询并回写入 `metrics-registry.json`、输出 `sensitivity-summary.csv` 与报告异常值敏感性表、升级 16 列全标注热图/散点 95% CI 带/箱线个体点叠加及多图拼版 `summary_figure.png`（26/26 单元测试通过）。

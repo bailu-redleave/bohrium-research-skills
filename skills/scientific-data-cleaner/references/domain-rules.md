@@ -1,24 +1,26 @@
-# 科研数据清洗外置规则配置细则（v2.0）
+# 科研数据清洗与质控领域规范（Domain Rules）
 
-## 1. 长表分指标单位、日期格式与按列哨兵码示例
-```json
-{
-  "primary_key_columns": ["id", "visit"],
-  "dedup_policy": {"enabled": true, "normalize_key": false, "keep": "review"},
-  "column_rules": [
-    {"column": "sample_code", "role": "identifier"},
-    {"column": "when", "role": "date", "date_formats": ["%d/%m/%Y", "%Y-%m-%d"]},
-    {"column": "value", "role": "numeric_metric", "use_default_sentinels": false, "sentinel_values": ["-999", "NA"]}
-  ],
-  "per_metric_rules": [
-    {"metric_column": "metric", "metric_match": "power", "value_column": "value", "unit_column": "unit", "target_unit": "W", "unit_conversions": {"mW": "0.001", "MW": "1000000"}, "physical_min": 0},
-    {"metric_column": "metric", "metric_match": "temperature", "value_column": "value", "unit_column": "unit", "target_unit": "K", "unit_conversions": {"°C": {"factor": "1", "offset": "273.15"}}}
-  ]
-}
-```
+## 1. 四类缺失语义与真值 `0` 严格分离表
 
-## 2. 关键边界规则
-- **分列与单列不重复换算**：数值与单位分列使用 `per_metric_rules` 时，禁止再对该数值列叠加单列 `unit_conversions`；指标名与单位均区分大小写（`μ` 与 `µ` 等价），用字符串传精确十进制系数，换算公式为 `val * factor + offset`，先换算再判 `physical_min`/`physical_max`。
-- **日期校验**：未指定 `date_formats` 时接受 `2024-01-05`、`2024/1/5`、`2024年1月5日`、`05-Jan-2024`；显式给定 `date_formats` 时仅接受指定格式；歧义日期、无效闰日或溢出值保留原文并标 QC。
-- **主键与冲突**：复合主键缺任一分量标 `incomplete_key` 并保留；同键内容不一致标 `key_conflict` 并保留；仅工单允许时启用 `normalize_key: true`（保留希腊字母、重音与符号）或 `keep: "first"|"last"|"most_complete"`。
-- **复跑核验**：`python3 /app/output/reproduce_clean.py --input-dir /input` 在临时目录重做清洗并逐行复核报告、单位映射表与审计日志。
+| 源值形态 | 清洗后数值格 | 伴生 `*_status` 标签 | 严禁动作 |
+|---|---|---|---|
+| 真实 `0` / `0.0` | `0`（原样保留） | （空） | 严禁误标缺失 |
+| 空白 / 纯空格 | `""`（空） | `missing_entry` | 严禁填 0 / 均值 / 中位数 |
+| `-999` / `NA` / `null` / `#N/A` 等哨兵码 | `""`（空） | `invalid_sentinel` | 严禁保留 `-999` 参与下游计算或填补 |
+| `ND` / `Not Detected` / `未检出` | `""`（空） | `not_detected` | 严禁强制写成 `0` |
+| `<LOD` / `BLQ` / `<0.05` / `低于检出限` | `""`（空） | `below_LOD` | 严禁截断成 `0` 或随意取 `LOD/2`（除非工单显式要求） |
+
+## 2. 编码、全角字符与可逆单位换算
+
+- **字节层修复**：检测 UTF-8/UTF-16 BOM、非 UTF-8 编码、CRLF 行尾、全角数字/标点（`０-９`、`．`、`－`）及典型乱码符号（`Âµ`→`µ`、`â€“`→`-`），在输出副本 `/app/output/cleaned/` 中统一写为 UTF-8 LF 无 BOM，同时保留 `/input/` 原文件只读不变。
+- **单位换算**：所有换算因子必须在 `column_rules[].unit_conversions` 显式外置（例：目标单位 `mg/L`，则 `mg/L: 1.0`、`µg/mL: 1.0`、`ug/mL: 1.0`、`µg/L: 0.001`、`ug/L: 0.001`），每次换算均写入 `cleaning-audit-log.csv`；遇到字典未定义的未知单位时原样保留并写入 `*_qc_flag = UNMAPPED_UNIT:...`。
+
+## 3. 主键去重与物理/质控异常处置
+
+- **主键去重**：使用数据字典定义的真实主键（支持复合键），规范化大小写、空格与连字符识别近似重复；默认保留信息完整度最高的一条（`keep: "most_complete"`），在 `cleaning-audit-log.csv` 记录被合并行号、主键、完整度对比及 `rule_id`，强制满足 `rows_raw - dedup_removed == rows_cleaned`。
+- **异常值仅打标不静默删改**：超出 `[physical_min, physical_max]` 或数值列混入非数字文本时，在 `*_qc_flag` 打标并记录审计日志，保留原始数值供课题组复核。
+
+## 4. 零漂移报告核对与边界守卫
+
+- 所有表级与列级统计（清洗前后行数、去重条数、有效数值数、真值 `0` 数、缺失/哨兵/`ND`/`<LOD` 数、越界打标数、缺失率）均由 `build` 在清洗 CSV 落盘后重新解析计算，确保报告与结果表 100% 对齐，并可由 `/app/output/reproduce_clean.py` 独立复验。
+- 明确遵循汇总转录表边界：不宣称原始实验数据，不推断总体分布参数，不虚构 `quality-gold.md`。

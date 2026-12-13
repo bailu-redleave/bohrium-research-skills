@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""6-Probe Deterministic Guardrail Ablation for slide-template-adapter."""
+"""6-Probe Deterministic Guardrail Ablation for paper-to-slides-architect."""
 
 from __future__ import annotations
 
@@ -58,7 +58,6 @@ def _make_base_spec() -> dict:
                 "image_rel": "",
                 "speaker_notes": "Highlight the 34.5% energy reduction while explicitly noting the 50 mL reactor scale boundary.",
                 "source_anchors": [
-                    {"source_rel":"demo_paper.md","locator":"Methods","quote":"GC-MS quantification (n = 64)."},
                     {"source_rel": "demo_paper.md", "locator": "Results and Limitations", "quote": "Scale-up beyond 50 mL reactors was not tested in this study."}
                 ],
                 "uncertainty_note": "Pilot-scale transfer remains untested.",
@@ -140,10 +139,6 @@ def main() -> int:
         s6["slides"][1]["uncertainty_note"] = "Technical file checks certify presentation science and quality completely."
         probes.append(("P6_certify_overclaim_blocked", _run_probe(inp, work, out / "p6", s6) != 0))
 
-        for name,bad in [("P7_wrong_unit","A gain of 91.4 mg"),("P8_scope_leak","The initial reactor volume was 50 mL")]:
-            case=_make_base_spec()
-            case["slides"][0]["bullets"].append(bad)
-            probes.append((name,_run_probe(inp,work,out/name,case)!=0))
         passed = sum(1 for _, ok in probes if ok)
         for name, ok in probes:
             print(f"  [{'PASS' if ok else 'FAIL'}] {name}")

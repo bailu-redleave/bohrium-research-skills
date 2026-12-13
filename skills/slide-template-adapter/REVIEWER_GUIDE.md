@@ -1,10 +1,5 @@
-# 核验步骤
+# Reviewer Guide — `slide-template-adapter` (`v1.0.0`)
 
-~~~bash
-python3 -B -m unittest discover -s tests -v
-python3 -B benchmarks/run_ablation.py
-~~~
-
-读取案例约定和原文，先对照 claim-source-map.json 的原文位置，再核对页级表、讲稿和图表内嵌工作簿。对每页检查编辑对象、母版与版式，最后以 PDF 实际渲染为准。隔离复制输出目录并改动其中的 PDF，再运行 verify_pptx_deck.py，预期提示文件已改变。
-
-不自动复刻任意源稿。复杂组合图、裁切图、合并表格、动画和特殊字体须单独核对。
+1. **Master & Layout Preservation** (`scripts/ppt_engine.py`): Inspects target `.pptx` slide layouts & placeholders via `init`, maps slides natively via `build`, and preserves theme styling/footers.
+2. **Fidelity & Overflow Guardrails**: Enforces slide-count targets, readability density caps, real `/input/` figures, verbatim metrics, and `snap_quote_5level` source anchors.
+3. **Verification**: Run `python3 tests/test_workflow.py` and `python3 benchmarks/run_ablation.py`.

@@ -68,10 +68,16 @@ def add_table(slide, area, root, cfg):
     gf = slide.shapes.add_table(nrows, ncols, x, y, w, row_h)
     gf.name = "Table | " + str(cfg.get("source_rel") or cfg.get("title") or "comparison")
     tbl = gf.table
-    col_w = max(1, w // ncols)
+    # Content-proportional column widths so dense text columns wrap cleanly without overflow
+    col_lens = [max(4, min(28, max([len(headers[ci])] + [len(r[ci]) for r in rows]))) for ci in range(ncols)]
+    tot_len = max(1, sum(col_lens))
+    widths_calc = [max(int(w * 0.08), int(w * (cl / tot_len))) for cl in col_lens]
+    diff_w = w - sum(widths_calc)
+    if widths_calc:
+        widths_calc[0] = max(1, widths_calc[0] + diff_w)
     for ci in range(ncols):
-        tbl.columns[ci].width = col_w
-    body_pt = 11.5 if ncols >= 5 or nrows >= 7 else 12.5
+        tbl.columns[ci].width = widths_calc[ci]
+    body_pt = 9.5 if (ncols >= 6 or nrows >= 8) else (11.0 if (ncols >= 5 or nrows >= 7) else 12.5)
     for ci, htxt in enumerate(headers):
         cell = tbl.cell(0, ci)
         cell.fill.solid()

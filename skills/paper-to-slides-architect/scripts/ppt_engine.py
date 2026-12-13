@@ -70,7 +70,7 @@ from core_guardrails import (
 
 import native_deck as native
 import evidence
-ENGINE_VERSION = "2.1.0"
+ENGINE_VERSION = "3.0.0"
 DEFAULT_PPTX_NAME = "academic-presentation.pptx"
 
 
@@ -1211,6 +1211,42 @@ def cmd_build(args: argparse.Namespace) -> int:
         sn_lines.append("")
     write_text_lf(output_dir / "speaker-notes.md", "\n".join(sn_lines))
 
+    # Export human-readable & CSV slide-to-source evidence map (directly auditable traceability)
+    em_md = [
+        f"# Slide-by-Slide Paper Evidence Map — {spec.get('deck_title', cid)}",
+        "",
+        "| Slide | Role | Seconds | Action Title | Source Locator(s) | Verbatim Anchor Excerpt | Uncertainty / Scope |",
+        "|---:|---|---:|---|---|---|---|",
+    ]
+    em_rows: list[dict[str, Any]] = []
+    for idx, sl in enumerate(slides_spec, 1):
+        if not isinstance(sl, dict):
+            continue
+        snum = sl.get("slide_number", idx)
+        ancs = [a for a in (sl.get("source_anchors") or []) if isinstance(a, dict)]
+        locs = "; ".join(f"{a.get('source_rel', '')} ({a.get('locator', '')})" for a in ancs)
+        quotes = " | ".join(str(a.get("quote", "")).strip()[:80] for a in ancs if a.get("quote"))
+        secs = sl.get("seconds", "")
+        em_md.append(
+            f"| {snum} | `{sl.get('narrative_role', '')}` | {secs} | {str(sl.get('title', '')).replace('|', '/')} | "
+            f"`{locs.replace('|', '/')}` | {quotes.replace('|', '/')} | {str(sl.get('uncertainty_note', '')).replace('|', '/')} |"
+        )
+        em_rows.append({
+            "slide_number": snum,
+            "narrative_role": sl.get("narrative_role", ""),
+            "planned_seconds": secs,
+            "title": sl.get("title", ""),
+            "source_locators": locs,
+            "verbatim_quotes": quotes,
+            "uncertainty_note": sl.get("uncertainty_note", ""),
+        })
+    write_text_lf(output_dir / "evidence-map.md", "\n".join(em_md) + "\n")
+    ebuf = io.StringIO()
+    ew = csv.DictWriter(ebuf, fieldnames=["slide_number", "narrative_role", "planned_seconds", "title", "source_locators", "verbatim_quotes", "uncertainty_note"])
+    ew.writeheader()
+    ew.writerows(em_rows)
+    write_text_lf(output_dir / "evidence-map.csv", ebuf.getvalue())
+
     write_json_lf(output_dir / "slide-diff-ledger.json", diffs)
     write_json_lf(output_dir / "deck-spec.snapshot.json", spec)
     write_text_lf(output_dir / "verify_pptx_deck.py", _render_verify_script(expected_min, pptx_name))
@@ -1251,6 +1287,8 @@ def cmd_build(args: argparse.Namespace) -> int:
         pptx_name,
         "page-audit.json",
         "claim-source-map.json",
+        "evidence-map.md",
+        "evidence-map.csv",
         "slide-plan-table.csv",
         "speaker-notes.md",
         "slide-diff-ledger.json",

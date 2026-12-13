@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end tests for academic-slide-editor (init -> build openable PPTX -> verify CLI)."""
+"""End-to-end tests for paper-to-slides-architect (init -> build openable PPTX -> verify CLI)."""
 
 from __future__ import annotations
 
@@ -107,7 +107,7 @@ class TestPaperToSlidesArchitect(unittest.TestCase):
             self.assertEqual(res["actual_slide_count"], 2)
 
             # Verify valid PPTX zip with 2 slides
-            pptx_p = out / "presentation.pptx"
+            pptx_p = out / "academic-presentation.pptx"
             self.assertTrue(pptx_p.is_file())
             with zipfile.ZipFile(pptx_p, "r") as zf:
                 self.assertIn("ppt/slides/slide1.xml", zf.namelist())

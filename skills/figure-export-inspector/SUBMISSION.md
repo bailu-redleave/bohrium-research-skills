@@ -17,3 +17,7 @@
 - **单元测试**：通过 `tests/` 全部 16 项离线测试（覆盖 TIFF/PDF/EPS、像素-毫米反推 DPI、旋转位图放置矩阵 DPI、`imshow` 低原生分辨率拦截、缺字/透明/越界、大小写敏感 `required_text` 词边界、冲突配置拒绝），0 失败、0 跳过。
 - **消融对抗**：通过 `benchmarks/run_ablation.py` 全部 8 项探针。
 - **已知限制**：EPS 完整栅格渲染及 PDF CMYK/Gray 转换依赖容器安装 Ghostscript，缺失时脚本如实记录限制，绝不伪造通过。
+
+## v3.0.0 增量升级说明
+
+- v3.0.0 迭代：扩展 `size_in`/`size_cm`/`flatten_transparency`/`min_file_size_*` 等配置别名、支持两轮物理尺寸不变的内缩防裁切、增强 EPS 文本提取与显式 `external_software_verified: false` 诚实标记（17/17 单元测试通过）。

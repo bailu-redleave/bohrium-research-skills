@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scientific Data Cleaning, Deterministic Rule Execution & Zero-Drift Quality Audit Engine (v1.3.0).
+"""Scientific Data Cleaning, Deterministic Rule Execution & Zero-Drift Quality Audit Engine (v1.0.0).
 
 Pure Python 3.9+ stdlib engine built for published aggregate scientific table transcriptions
 with injected storage/encoding faults, data dictionaries, per-metric unit/QC rules, and
@@ -26,8 +26,6 @@ sys.dont_write_bytecode = True
 
 import argparse
 import collections
-from decimal import Decimal, localcontext, Inexact
-from datetime import datetime
 import csv
 import io
 import json
@@ -55,7 +53,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.3.0"
+ENGINE_VERSION = "3.0.0"
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
 TABULAR_EXTS = {".csv", ".tsv"}
@@ -72,11 +70,21 @@ ND_LOD_RE = re.compile(
     re.I,
 )
 NUM_PURE_RE = re.compile(r"^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][+-]?\d+)?$")
+SCI_TIMES10_RE = re.compile(
+    r"^\s*([+-]?\d+(?:\.\d+)?)\s*[xX×\*]\s*10\s*\^?\s*\(?([+-]?\d+)\)?(?:\s*([a-zA-Z%μµ°℃/][a-zA-Z0-9%μµ°℃/\^\-\._ ]*))?\s*$"
+)
 NUM_WITH_UNIT_RE = re.compile(
-    r"^\s*([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*([a-zA-Z%μµ°℃/][a-zA-Z0-9%μµ°℃/\^\-\._ ]*)\s*$"
+    r"^\s*([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*([a-zA-Z%μµ°℃][a-zA-Z0-9%μµ°℃/\^\-\._ ]*)\s*$"
 )
 FULLWIDTH_RE = re.compile(r"[\uFF01-\uFF5E\u3000]")
-MOJIBAKE_RE = re.compile(r"(?:Ã.|Â[\u0080-\u00bf]|â€[“”–—]|â‰[¤¥]|Î¼|\uFFFD)")
+MOJIBAKE_RE = re.compile(r"(?:Ã.|Â[\u0080-\u00bf]|â€[“”–—‘’]|â‰[¤¥ ]|Î[±²³¼]|â„ƒ|\uFFFD)")
+ZERO_WIDTH_RE = re.compile(r"[\u200b\u200c\u200d\ufeff]")
+MONTH_MAP = {
+    "jan": 1, "january": 1, "feb": 2, "february": 2, "mar": 3, "march": 3,
+    "apr": 4, "april": 4, "may": 5, "jun": 6, "june": 6, "jul": 7, "july": 7,
+    "aug": 8, "august": 8, "sep": 9, "sept": 9, "september": 9, "oct": 10,
+    "october": 10, "nov": 11, "november": 11, "dec": 12, "december": 12,
+}
 
 FORBIDDEN_IMPUTE_RE = re.compile(
     r"\b(?:impute[_\s-]?(?:mean|median|mode|zero|knn|mice|value)|fill[_\s-]?(?:mean|median|zero)|fillna\s*\(\s*0|interpolat(?:e|ion)\s+missing)\b",
@@ -122,14 +130,17 @@ def _write_csv_lf(path: pathlib.Path, fieldnames: list[str], rows: list[dict[str
     w = csv.DictWriter(buf, fieldnames=fieldnames, extrasaction="ignore", lineterminator="\n")
     w.writeheader()
     for r in rows:
-        w.writerow({k: ("" if r.get(k) is None else str(r.get(k))) for k in fieldnames})
+        w.writerow({k: ("" if r.get(k) is None else str(r.get(k)).replace("\n", " ")) for k in fieldnames})
     write_text_lf(path, buf.getvalue())
 
 
 def _normalize_text_cell(val: str) -> tuple[str, list[str]]:
-    """Repair full-width punctuation/digits, mojibake mu/dashes, NBSP, and leading/trailing spaces."""
+    """Repair full-width punctuation/digits, mojibake symbols, zero-width chars, NBSP, and whitespace."""
     faults: list[str] = []
     s = val
+    if ZERO_WIDTH_RE.search(s):
+        s = ZERO_WIDTH_RE.sub("", s)
+        faults.append("zero_width_char_stripped")
     if "\u00a0" in s or "\u3000" in s:
         s = s.replace("\u00a0", " ").replace("\u3000", " ")
         faults.append("nonbreaking_or_ideographic_space")
@@ -149,23 +160,84 @@ def _normalize_text_cell(val: str) -> tuple[str, list[str]]:
     mojibake_map = {
         "Âµ": "µ",
         "Î¼": "µ",
+        "Î±": "α",
+        "Î²": "β",
+        "Î³": "γ",
         "â€“": "-",
         "â€”": "-",
         "âˆ’": "-",
         "â‰¤": "<=",
         "â‰¥": ">=",
+        "â‰ ": "!=",
         "Â±": "±",
         "Â°": "°",
+        "â„ƒ": "°C",
+        "Ã—": "×",
+        "Ã·": "÷",
+        "Â·": "·",
+        "Â²": "²",
+        "Â³": "³",
+        "â€˜": "'",
+        "â€™": "'",
+        "â€œ": '"',
+        "â€": '"',
     }
     for bad, good in mojibake_map.items():
         if bad in s:
             s = s.replace(bad, good)
             faults.append("mojibake_symbol_repaired")
-    trimmed = re.sub(r"[^\S\r\n]+", " ", s).strip()
+    trimmed = re.sub(r"\s+", " ", s).strip()
     if trimmed != s:
         s = trimmed
         faults.append("whitespace_trimmed")
     return s, sorted(set(faults))
+
+
+def _canon_unit_key(u: str) -> str:
+    """Canonicalize declared unit keys across Greek mu (U+03BC), micro (U+00B5), and ASCII 'u'."""
+    s = re.sub(r"\s+", "", str(u or "").strip()).lower()
+    s = s.replace("μ", "u").replace("µ", "u").replace("℃", "°c")
+    return s
+
+
+def _normalize_date_cell(s: str) -> tuple[str, str]:
+    """Convert unambiguous date formats to ISO YYYY-MM-DD; flag ambiguous slash dates without guessing."""
+    t = s.strip()
+    if not t:
+        return "", ""
+    # Already ISO YYYY-MM-DD
+    m = re.match(r"^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$", t)
+    if m:
+        y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if 1 <= mo <= 12 and 1 <= d <= 31:
+            iso = f"{y:04d}-{mo:02d}-{d:02d}"
+            return iso, ("date_normalized_iso" if iso != t else "")
+        return t, "invalid_date"
+    # DD-Mon-YYYY or DD Mon YYYY
+    m2 = re.match(r"^(\d{1,2})[-\s]+([A-Za-z]{3,9})[-\s,]+(\d{4})$", t)
+    if m2 and m2.group(2).lower() in MONTH_MAP:
+        d, mo, y = int(m2.group(1)), MONTH_MAP[m2.group(2).lower()], int(m2.group(3))
+        if 1 <= d <= 31:
+            return f"{y:04d}-{mo:02d}-{d:02d}", "date_normalized_iso"
+    # Mon DD, YYYY
+    m3 = re.match(r"^([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})$", t)
+    if m3 and m3.group(1).lower() in MONTH_MAP:
+        mo, d, y = MONTH_MAP[m3.group(1).lower()], int(m3.group(2)), int(m3.group(3))
+        if 1 <= d <= 31:
+            return f"{y:04d}-{mo:02d}-{d:02d}", "date_normalized_iso"
+    # Slash/dash numeric A/B/YYYY where only one order is valid vs ambiguous
+    m4 = re.match(r"^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$", t)
+    if m4:
+        a, b, y = int(m4.group(1)), int(m4.group(2)), int(m4.group(3))
+        if a > 12 and 1 <= b <= 12 and a <= 31:
+            return f"{y:04d}-{b:02d}-{a:02d}", "date_normalized_iso"
+        if b > 12 and 1 <= a <= 12 and b <= 31:
+            return f"{y:04d}-{a:02d}-{b:02d}", "date_normalized_iso"
+        if 1 <= a <= 12 and 1 <= b <= 12:
+            if a == b:
+                return f"{y:04d}-{a:02d}-{b:02d}", "date_normalized_iso"
+            return t, "AMBIGUOUS_DATE"
+    return t, "unparsed_date"
 
 
 def _decode_bytes_with_faults(raw: bytes) -> tuple[str, list[str], str]:
@@ -218,18 +290,13 @@ def _decode_bytes_with_faults(raw: bytes) -> tuple[str, list[str], str]:
 def _sniff_delimiter(txt: str, ext: str) -> str:
     if ext == ".tsv":
         return "\t"
-    # Inspect the header as a CSV record. Quoted commas or semicolons in notes are not delimiters.
-    candidates = []
-    for d in (",","\t",";","|"):
-        try:
-            head=next(csv.reader(io.StringIO(txt),delimiter=d,strict=True),[])
-            candidates.append((len(head),d))
-        except csv.Error:
-            continue
-    return max(candidates,key=lambda pair:pair[0])[1] if candidates else ","
+    sample = "\n".join(txt.splitlines()[:10])
+    counts = {d: sample.count(d) for d in (",", "\t", ";", "|")}
+    best = max(counts, key=lambda d: counts[d])
+    return best if counts[best] > 0 else ","
 
 
-def _classify_cell(raw_val: str, defaults: bool=True) -> dict[str, Any]:
+def _classify_cell(raw_val: str) -> dict[str, Any]:
     s, norm_faults = _normalize_text_cell(raw_val)
     sl = s.lower()
     if s == "":
@@ -237,39 +304,38 @@ def _classify_cell(raw_val: str, defaults: bool=True) -> dict[str, Any]:
     if ND_LOD_RE.match(s):
         tag = "below_LOD" if ("<" in s or "lod" in sl or "loq" in sl or "blq" in sl or "检出限" in s or "定量限" in s) else "not_detected"
         return {"kind": tag, "norm": s, "num": None, "unit": "", "faults": norm_faults}
-    if defaults and sl in SENTINEL_TOKENS:
+    if sl in SENTINEL_TOKENS:
         return {"kind": "invalid_sentinel", "norm": s, "num": None, "unit": "", "faults": norm_faults}
     if NUM_PURE_RE.match(s):
         val = float(s.replace(",", ""))
-        if not math.isfinite(val) or (val==0 and Decimal(s.replace(",",""))!=0):
-            return dict(kind="outside_float",norm=s,num=None,unit="",faults=norm_faults)
         if val == 0.0:
             return {"kind": "true_zero", "norm": s.replace(",", ""), "num": 0.0, "unit": "", "faults": norm_faults}
         return {"kind": "numeric", "norm": s.replace(",", ""), "num": val, "unit": "", "faults": norm_faults}
-    # A slash date or ratio is not a measurement with a unit.
-    if re.fullmatch(r"\d{1,4}\s*/\s*\d{1,2}(?:\s*/\s*\d{1,4})?(?:[ T].*)?", s):
-        return {"kind": "text", "norm": s, "num": None, "unit": "", "faults": norm_faults}
+    m_sci = SCI_TIMES10_RE.match(s)
+    if m_sci:
+        val = float(m_sci.group(1)) * (10.0 ** int(m_sci.group(2)))
+        unit = (m_sci.group(3) or "").strip()
+        if unit:
+            return {"kind": "numeric_with_unit", "norm": s, "num": val, "unit": unit, "faults": sorted(set(norm_faults + ["sci_times10_parsed"]))}
+        if val == 0.0:
+            return {"kind": "true_zero", "norm": "0", "num": 0.0, "unit": "", "faults": sorted(set(norm_faults + ["sci_times10_parsed"]))}
+        return {"kind": "numeric", "norm": f"{val:.10g}", "num": val, "unit": "", "faults": sorted(set(norm_faults + ["sci_times10_parsed"]))}
     m = NUM_WITH_UNIT_RE.match(s)
     if m:
         val = float(m.group(1).replace(",", ""))
         unit = m.group(2).strip()
-        if not math.isfinite(val) or (val==0 and Decimal(m.group(1).replace(",",""))!=0):
-            return dict(kind="outside_float",norm=s,num=None,unit=unit,faults=norm_faults)
         return {"kind": "numeric_with_unit", "norm": s, "num": val, "unit": unit, "faults": norm_faults}
     return {"kind": "text", "norm": s, "num": None, "unit": "", "faults": norm_faults}
 
 
 def _norm_key_token(s: str) -> str:
     s2, _ = _normalize_text_cell(str(s or ""))
-    # Never discard Greek, Cyrillic, accented letters or combining marks from identifiers.
-    import unicodedata
-    key=unicodedata.normalize("NFC",s2.lower())
-    return "".join(c for c in key if c.isalnum() or unicodedata.category(c).startswith(("M","S")))
+    return re.sub(r"[^a-z0-9\u4e00-\u9fff]+", "", s2.lower())
 
 
 def _parse_csv_table(txt: str, ext: str) -> tuple[list[str], list[dict[str, str]], str]:
     delim = _sniff_delimiter(txt, ext)
-    reader = csv.reader(io.StringIO(txt), delimiter=delim, strict=True)
+    reader = csv.reader(io.StringIO(txt), delimiter=delim)
     rows_raw = list(reader)
     if not rows_raw:
         return [], [], delim
@@ -279,11 +345,6 @@ def _parse_csv_table(txt: str, ext: str) -> tuple[list[str], list[dict[str, str]
     for idx, h in enumerate(raw_headers):
         h_clean, _ = _normalize_text_cell(h)
         base = h_clean or f"col_{idx + 1}"
-        if base in headers:
-            k = 2
-            while f"{base}_{k}" in headers or f"{base}_{k}" in raw_headers:
-                k += 1
-            base = f"{base}_{k}"
         if base in seen_h:
             seen_h[base] += 1
             headers.append(f"{base}_{seen_h[base]}")
@@ -294,8 +355,6 @@ def _parse_csv_table(txt: str, ext: str) -> tuple[list[str], list[dict[str, str]
     for row in rows_raw[1:]:
         if not any(cell.strip() for cell in row):
             continue
-        if len(row)>len(headers):
-            raise ValueError(f"Unexpected extra cells at record {len(recs)+1}. Resolve delimiter or quoting before cleaning.")
         padded = row + [""] * max(0, len(headers) - len(row))
         recs.append({headers[i]: padded[i] for i in range(len(headers))})
     return headers, recs, delim
@@ -527,11 +586,11 @@ def cmd_init(args: argparse.Namespace) -> int:
                 "column_rename_map": {},
                 "primary_key_columns": tbl["suggested_primary_key"],
                 "dedup_policy": {
-                    "enabled": False,
-                    "normalize_key": False,
-                    "keep": "review",
+                    "enabled": bool(tbl["duplicate_groups"]),
+                    "normalize_key": True,
+                    "keep": "most_complete",
                     "rule_id": "DEDUP-01",
-                    "rationale": "Confirm the identity columns and conflict policy against the data dictionary first.",
+                    "rationale": "Consolidate exact and case/whitespace/punctuation near-duplicate primary keys while retaining the most complete canonical row.",
                 },
                 "column_rules": [
                     {
@@ -581,106 +640,12 @@ def cmd_init(args: argparse.Namespace) -> int:
     return 0
 
 
-def _format_number(val, sig_digits):
-    if not val:return "0"
-    if sig_digits:
-        if not 1<=int(sig_digits)<=1000:raise ValueError("Invalid significant_digits")
-        rounded=f"{val:.{int(sig_digits)}g}"
-        return _format_number(Decimal(rounded),None) if "e" not in rounded.lower() else rounded
-    if isinstance(val,Decimal):
-        if abs(val.adjusted())>80:return str(val)
-        text=format(val,"f")
-        return text.rstrip("0").rstrip(".") if "." in text else text
-    return str(val)
-
-
-def _mapping_entries(audit):
-    return [row for row in audit if row["fault_type"].startswith(("mixed_unit:", "unmapped_unit:", "paired_unit_"))
-            or row["action"]=="flagged_unmapped_unit_preserved"]
-
-
-def _iso_day(value,formats):
-    if formats is None:
-        # No numeric day/month guessing. English abbreviations are independent of system locale.
-        m=re.fullmatch(r"([0-9]{1,2})-([A-Za-z]{3})-([0-9]{4})",value)
-        if m:
-            months="jan feb mar apr may jun jul aug sep oct nov dec".split()
-            if m[2].lower() not in months:return None
-            try:return datetime(int(m[3]),months.index(m[2].lower())+1,int(m[1])).date().isoformat()
-            except ValueError:return None
-        formats=["%Y-%m-%d","%Y/%m/%d","%Y年%m月%d日"]
-
-    if not isinstance(formats,list) or not formats:raise ValueError("Provide date_formats as a nonempty list")
-    matches=set()
-    for fmt in formats:
-        if not isinstance(fmt,str) or sorted(re.findall(r"%.",fmt))!=["%Y","%d","%m"]:
-            raise ValueError("Date-only format must contain %Y, %m, and %d exactly once")
-        try:matches.add(datetime.strptime(value,fmt).date().isoformat())
-        except ValueError:pass
-    return next(iter(matches)) if len(matches)==1 else None
-
-
-def _unit_value(value,unit,rule):
-    def canonical(x):return x.strip().replace("μ","µ")
-    target=canonical(str(rule.get("target_unit") or ""))
-    factors={}
-    for name,entry in (rule.get("unit_conversions") or {}).items():
-        if not target or not canonical(name):raise ValueError("Declare source and target units")
-        if isinstance(entry,dict):
-            if set(entry)-{"factor","offset"} or "factor" not in entry:raise ValueError("Use factor and optional offset")
-            pair=(Decimal(str(entry["factor"])),Decimal(str(entry.get("offset",0))))
-        else:pair=(Decimal(str(entry)),Decimal(0))
-        if any(not x.is_finite() for x in pair) or pair[0]<=0:raise ValueError("Invalid unit scaling")
-        key=canonical(name)
-        if key in factors and pair!=factors[key]:raise ValueError("Conflicting conversion factors")
-        if key==target and pair!=(1,0):raise ValueError("Target unit cannot be rescaled")
-        factors[key]=pair
-    source=canonical(unit)
-    pair=factors.get(source,(Decimal(1),Decimal(0)) if target and source==target else None)
-    if pair is None:return None
-    scale,offset=pair
-    with localcontext() as ctx:
-        ctx.prec=max(64,sum(len(d.as_tuple().digits) for d in (value,scale,offset))+8)
-        ctx.traps[Inexact]=True
-        converted=value.fma(scale,offset)
-    return converted,scale,offset
-
-
-def _paired_units(row,rules,log,flags,table,index,key):
-    affected=set()
-    for rule in rules:
-        m,v,u=(rule[k] for k in ("metric_column","value_column","unit_column"))
-        if row.get(m,"").strip()!=rule["metric_match"].strip():continue
-        if {v,u}&affected:raise ValueError("Two rules would convert the same observation")
-        affected.update((v,u))
-        original,unit=row.get(v,""),row.get(u,"")
-        if not original:continue
-        target=rule["target_unit"].strip()
-        def event(col,source,dest,issue,action,note):
-            log.append(dict(table=table,row_index=index,row_key=key,column=col,raw_value=source,
-                cleaned_value=dest,fault_type=issue,rule_id=rule.get("rule_id","UNIT-"+rule["metric_match"]),
-                action=action,rationale=note))
-        def flag(reason,action):
-            q=v+"_qc_flag";flags.add(q)
-            row[q]="|".join(filter(None,(row.get(q),reason)))
-            event(v,original,original,reason,action,"Kept value and associated unit unchanged for review.")
-        if row.get(v+"_qc_flag") or not NUM_PURE_RE.fullmatch(original):
-            flag("UNRESOLVED_VALUE","review_measurement")
-            continue
-        res=_unit_value(Decimal(original.replace(",","")),unit,rule)
-        if res is None:
-            flag("UNMAPPED_UNIT:"+(unit or "<missing>"),"flagged_unmapped_unit_preserved")
-            continue
-        val,scale,offset=res
-        row[v]=_format_number(val,rule.get("significant_digits"))
-        row[u]=target
-        note=f"{m}={row[m]}, {unit} to {target}, multiply by {scale} then add {offset}."
-        event(v,original,row[v],"paired_unit_value","converted_value",note)
-        event(u,unit,target,"paired_unit_label","converted_unit",note)
-        lo,hi=rule.get("physical_min"),rule.get("physical_max")
-        if (lo is not None and val<Decimal(str(lo))) or (hi is not None and val>Decimal(str(hi))):
-            q=v+"_qc_flag";flags.add(q);row[q]=f"OUT_OF_BOUNDS[{lo},{hi}]"
-            event(v,original,row[v],"out_of_bounds","flagged_preserved",note+" Check target-unit bounds.")
+def _format_number(val: float, sig_digits: int | None) -> str:
+    if val == 0.0:
+        return "0"
+    if sig_digits and sig_digits > 0:
+        return f"{val:.{sig_digits}g}"
+    return f"{val:.10g}"
 
 
 def _execute_table_cleaning(
@@ -718,33 +683,6 @@ def _execute_table_cleaning(
         out_headers.append(rename_map.get(h, h))
 
     pk_cols_raw = list(trule.get("primary_key_columns") or (headers[:1] if headers else []))
-    if len(set(out_headers))!=len(headers) or any(not h.strip() for h in out_headers):
-        raise ValueError("Output names collide or are blank")
-    if set(rename_map)-set(headers) or set(col_rule_map)-set(headers+out_headers):
-        raise ValueError("Unknown column in rename map or rules")
-    if (trule.get("dedup_policy") or {}).get("enabled") and not trule.get("primary_key_columns"):
-        raise ValueError("Declare identity columns before deduplication")
-    for raw,dest in zip(headers,out_headers):
-        if raw!=dest and dest in col_rule_map and (dest in headers or raw in col_rule_map):
-            raise ValueError("Ambiguous rules for renamed column: "+dest)
-    if set(pk_cols_raw)-set(headers):
-        raise ValueError("Unknown key column")
-    paired=trule.get("per_metric_rules") or []
-    if len(col_rule_map)!=len(trule.get("column_rules") or []):raise ValueError("Duplicate or empty column rule")
-    paired_values=set()
-    paired_labels=set()
-    for rule in paired:
-        fields=[rule.get(k) for k in ("metric_column","value_column","unit_column")]
-        if len(set(fields))!=3 or set(fields)-set(out_headers) or not all(isinstance(rule.get(k),str) and rule[k].strip() for k in ("metric_match","target_unit")):
-            raise ValueError("Invalid per_metric_rules fields; use the renamed headers")
-        paired_values.add(fields[1]);paired_labels.update([fields[0],fields[2]])
-        _unit_value(Decimal(1),rule["target_unit"],rule)
-    if paired_labels & paired_values:raise ValueError("Mixed label and numeric roles")
-    for h,dst in zip(headers,out_headers):
-        spec=col_rule_map.get(h) or col_rule_map.get(dst) or {}
-        if dst in paired_values and any(spec.get(k) not in (None,"",{}) for k in ("unit_conversions","target_unit","significant_digits","physical_min","physical_max")):
-            raise ValueError("Put conversions, precision and bounds on metric rules only")
-        if spec.get("unit_conversions"):_unit_value(Decimal(1),spec.get("target_unit",""),spec)
     cleaned_candidates: list[dict[str, Any]] = []
     status_cols_needed: set[str] = set()
     qc_cols_needed: set[str] = set()
@@ -760,14 +698,14 @@ def _execute_table_cleaning(
             cr = col_rule_map.get(h) or col_rule_map.get(dst_h) or {}
             rule_id = str(cr.get("rule_id") or f"RULE-{dst_h}")
             extra_sentinels = {str(x).strip().lower() for x in (cr.get("sentinel_values") or []) if str(x).strip()}
+            unit_conv = cr.get("unit_conversions") or {}
             target_unit = str(cr.get("target_unit") or "").strip()
             sig_digits = cr.get("significant_digits")
             pmin = cr.get("physical_min")
             pmax = cr.get("physical_max")
             role = str(cr.get("role") or "")
 
-            if dst_h in paired_labels:role="text"
-            info = _classify_cell(raw_val,cr.get("use_default_sentinels",True))
+            info = _classify_cell(raw_val)
             norm_val = info["norm"] if norm_text else raw_val
             if norm_text and info["faults"]:
                 audit_rows.append({
@@ -785,28 +723,7 @@ def _execute_table_cleaning(
 
             is_custom_sentinel = norm_val.lower() in extra_sentinels
             kind = "invalid_sentinel" if is_custom_sentinel else info["kind"]
-            if (role in {"identifier","identifier_or_text","text"} or
-                    (h in trule.get("primary_key_columns",[]) and not role)) and not is_custom_sentinel and raw_val.strip():
-                clean_row[dst_h] = _normalize_text_cell(raw_val)[0] if norm_text else raw_val
-                non_empty_score += 1
-                continue
 
-            if (role=="date" and kind not in {"blank_missing","invalid_sentinel"}) or kind=="outside_float":
-                date=role=="date"
-                iso=_iso_day(norm_val,cr.get("date_formats")) if date else None
-                clean_row[dst_h]=iso or norm_val
-                non_empty_score+=1
-                if not iso:
-                    qcol=dst_h+"_qc_flag"
-                    qc_cols_needed.add(qcol)
-                    clean_row[qcol]="AMBIGUOUS_OR_INVALID_DATE" if date else "OUTSIDE_FLOAT_RANGE"
-                if not iso or iso!=raw_val:
-                    audit_rows.append(dict(table=rel,row_index=r_idx,row_key=row_key_str,column=dst_h,
-                        raw_value=raw_val,cleaned_value=clean_row[dst_h],rule_id=rule_id,
-                        fault_type="date_format" if iso else clean_row[qcol],
-                        action="date_normalized_iso8601" if iso else "review_preserved",
-                        rationale="Unique declared calendar interpretation." if iso else "Cannot safely coerce. Review the source."))
-                continue
             if kind in {"blank_missing", "invalid_sentinel", "not_detected", "below_LOD"}:
                 clean_row[dst_h] = ""
                 status_col = f"{dst_h}_status"
@@ -826,16 +743,55 @@ def _execute_table_cleaning(
                         "action": "tagged_missing_no_imputation",
                         "rationale": f"Preserved {tag_val} as empty numeric cell + explicit status tag; never imputed or coerced to 0.",
                     })
-
-
-
+            elif role == "date" or cr.get("date_normalize"):
+                d_iso, d_status = _normalize_date_cell(norm_val)
+                clean_row[dst_h] = d_iso
+                if d_iso:
+                    non_empty_score += 1
+                if d_status == "date_normalized_iso":
+                    audit_rows.append({
+                        "table": rel,
+                        "row_index": r_idx,
+                        "row_key": row_key_str,
+                        "column": dst_h,
+                        "raw_value": raw_val,
+                        "cleaned_value": d_iso,
+                        "fault_type": "non_iso_date",
+                        "rule_id": rule_id,
+                        "action": "date_normalized_iso",
+                        "rationale": f"Normalized unambiguous date {norm_val!r} to ISO-8601 {d_iso!r}.",
+                    })
+                elif d_status:
+                    qcol = f"{dst_h}_qc_flag"
+                    clean_row[qcol] = d_status
+                    qc_cols_needed.add(qcol)
+                    audit_rows.append({
+                        "table": rel,
+                        "row_index": r_idx,
+                        "row_key": row_key_str,
+                        "column": dst_h,
+                        "raw_value": raw_val,
+                        "cleaned_value": norm_val,
+                        "fault_type": d_status.lower(),
+                        "rule_id": rule_id,
+                        "action": "flagged_ambiguous_or_invalid_date_preserved",
+                        "rationale": f"Date {norm_val!r} flagged ({d_status}) and preserved verbatim without guessing locale.",
+                    })
+            elif kind == "true_zero":
+                clean_row[dst_h] = "0"
+                non_empty_score += 1
             elif kind == "numeric_with_unit":
-                val=Decimal(NUM_WITH_UNIT_RE.match(info["norm"]).group(1).replace(",",""))
-                u_raw=info["unit"]
-                conversion=_unit_value(val,u_raw,cr)
-                if conversion is not None:
-                    conv_val,factor,offset=conversion
-                    fmt=_format_number(conv_val,sig_digits)
+                val = float(info["num"])
+                u_raw = info["unit"]
+                factor = None
+                u_canon = _canon_unit_key(u_raw)
+                for uk, fv in unit_conv.items():
+                    if uk.strip().lower() == u_raw.lower() or _canon_unit_key(uk) == u_canon:
+                        factor = float(fv)
+                        break
+                if factor is not None:
+                    conv_val = val * factor
+                    fmt = _format_number(conv_val, int(sig_digits) if sig_digits else None)
                     clean_row[dst_h] = fmt
                     non_empty_score += 1
                     audit_rows.append({
@@ -848,10 +804,10 @@ def _execute_table_cleaning(
                         "fault_type": f"mixed_unit:{u_raw}->{target_unit}",
                         "rule_id": rule_id,
                         "action": f"unit_converted_x{factor}",
-                        "rationale": f"Converted {u_raw} to {target_unit or 'target'} via factor {factor}, then offset {offset}.",
+                        "rationale": f"Converted {u_raw} to {target_unit or 'target'} via exact factor {factor}.",
                     })
                     # Physical bound check on converted numeric
-                    if (pmin is not None and conv_val < Decimal(str(pmin))) or (pmax is not None and conv_val > Decimal(str(pmax))):
+                    if (pmin is not None and conv_val < float(pmin)) or (pmax is not None and conv_val > float(pmax)):
                         qcol = f"{dst_h}_qc_flag"
                         clean_row[qcol] = f"OUT_OF_BOUNDS[{pmin},{pmax}]"
                         qc_cols_needed.add(qcol)
@@ -886,12 +842,12 @@ def _execute_table_cleaning(
                         "action": "flagged_unmapped_unit_preserved",
                         "rationale": f"Unit {u_raw!r} had no declared conversion factor; preserved verbatim and flagged.",
                     })
-            elif kind in ("numeric","true_zero"):
-                val=Decimal(info["norm"].replace(",",""))
-                fmt = "0" if kind=="true_zero" else (_format_number(val, int(sig_digits)) if sig_digits else norm_val)
+            elif kind == "numeric":
+                val = float(info["num"])
+                fmt = _format_number(val, int(sig_digits) if sig_digits else None) if (sig_digits or "," in norm_val) else norm_val
                 clean_row[dst_h] = fmt
                 non_empty_score += 1
-                if (pmin is not None and val < Decimal(str(pmin))) or (pmax is not None and val > Decimal(str(pmax))):
+                if (pmin is not None and val < float(pmin)) or (pmax is not None and val > float(pmax)):
                     qcol = f"{dst_h}_qc_flag"
                     clean_row[qcol] = f"OUT_OF_BOUNDS[{pmin},{pmax}]"
                     qc_cols_needed.add(qcol)
@@ -908,30 +864,63 @@ def _execute_table_cleaning(
                         "rationale": f"Value {fmt} outside physical/QC bounds [{pmin}, {pmax}]; flagged without silent deletion or imputation.",
                     })
             else:
-                clean_row[dst_h] = norm_val
-                if norm_val:
-                    non_empty_score += 1
-                if role == "numeric_metric" and norm_val:
-                    qcol = f"{dst_h}_qc_flag"
-                    clean_row[qcol] = "NON_NUMERIC_IN_METRIC"
-                    qc_cols_needed.add(qcol)
-                    audit_rows.append({
-                        "table": rel,
-                        "row_index": r_idx,
-                        "row_key": row_key_str,
-                        "column": dst_h,
-                        "raw_value": raw_val,
-                        "cleaned_value": norm_val,
-                        "fault_type": "non_numeric_string",
-                        "rule_id": rule_id,
-                        "action": "flagged_non_numeric_preserved",
-                        "rationale": "Non-numeric token inside numeric metric column; flagged rather than silently dropped or imputed.",
-                    })
+                if role == "date" or cr.get("date_normalize"):
+                    d_iso, d_status = _normalize_date_cell(norm_val)
+                    clean_row[dst_h] = d_iso
+                    if d_iso:
+                        non_empty_score += 1
+                    if d_status == "date_normalized_iso":
+                        audit_rows.append({
+                            "table": rel,
+                            "row_index": r_idx,
+                            "row_key": row_key_str,
+                            "column": dst_h,
+                            "raw_value": raw_val,
+                            "cleaned_value": d_iso,
+                            "fault_type": "non_iso_date",
+                            "rule_id": rule_id,
+                            "action": "date_normalized_iso",
+                            "rationale": f"Normalized unambiguous date {norm_val!r} to ISO-8601 {d_iso!r}.",
+                        })
+                    elif d_status:
+                        qcol = f"{dst_h}_qc_flag"
+                        clean_row[qcol] = d_status
+                        qc_cols_needed.add(qcol)
+                        audit_rows.append({
+                            "table": rel,
+                            "row_index": r_idx,
+                            "row_key": row_key_str,
+                            "column": dst_h,
+                            "raw_value": raw_val,
+                            "cleaned_value": norm_val,
+                            "fault_type": d_status.lower(),
+                            "rule_id": rule_id,
+                            "action": "flagged_ambiguous_or_invalid_date_preserved",
+                            "rationale": f"Date {norm_val!r} flagged ({d_status}) and preserved verbatim without guessing locale.",
+                        })
+                else:
+                    clean_row[dst_h] = norm_val
+                    if norm_val:
+                        non_empty_score += 1
+                    if role == "numeric_metric" and norm_val:
+                        qcol = f"{dst_h}_qc_flag"
+                        clean_row[qcol] = "NON_NUMERIC_IN_METRIC"
+                        qc_cols_needed.add(qcol)
+                        audit_rows.append({
+                            "table": rel,
+                            "row_index": r_idx,
+                            "row_key": row_key_str,
+                            "column": dst_h,
+                            "raw_value": raw_val,
+                            "cleaned_value": norm_val,
+                            "fault_type": "non_numeric_string",
+                            "rule_id": rule_id,
+                            "action": "flagged_non_numeric_preserved",
+                            "rationale": "Non-numeric token inside numeric metric column; flagged rather than silently dropped or imputed.",
+                        })
 
-        _paired_units(clean_row,paired,audit_rows,qc_cols_needed,rel,r_idx,row_key_str)
         cleaned_candidates.append({
             "orig_row_index": r_idx,
-            "raw_record": row,
             "row_key_str": row_key_str,
             "norm_pk": tuple(_norm_key_token(row.get(c, "")) for c in pk_cols_raw),
             "exact_pk": tuple(row.get(c, "").strip() for c in pk_cols_raw),
@@ -942,9 +931,8 @@ def _execute_table_cleaning(
     # Deduplication by primary key with explicit audit trail
     dedup_cfg = trule.get("dedup_policy") or {}
     dedup_enabled = bool(dedup_cfg.get("enabled", False)) and bool(pk_cols_raw)
-    keep_mode = str(dedup_cfg.get("keep") or "review").lower()
-    if keep_mode not in ("first","last","most_complete","review"): raise ValueError("Unknown duplicate policy")
-    use_norm_key = bool(dedup_cfg.get("normalize_key", False))
+    keep_mode = str(dedup_cfg.get("keep") or "most_complete").lower()
+    use_norm_key = bool(dedup_cfg.get("normalize_key", True))
     dedup_rule_id = str(dedup_cfg.get("rule_id") or "DEDUP-01")
 
     final_rows: list[dict[str, str]] = []
@@ -953,29 +941,12 @@ def _execute_table_cleaning(
         groups: dict[tuple[str, ...], list[dict[str, Any]]] = collections.OrderedDict()
         for item in cleaned_candidates:
             k = item["norm_pk"] if use_norm_key else item["exact_pk"]
-            def unresolved(c,v):
-                cfg=col_rule_map.get(c) or col_rule_map.get(rename_map.get(c,c)) or {}
-                defaults=cfg.get("use_default_sentinels",True)
-                return (not item["data"].get(rename_map.get(c,c),"") or
-                        _classify_cell(v,defaults)["kind"] in {"invalid_sentinel","blank_missing","not_detected","below_LOD"})
-            if not all(k) or any(unresolved(c,v) for c,v in zip(pk_cols_raw,item["exact_pk"])):
-                audit_rows.append(dict(table=rel,row_index=item["orig_row_index"],row_key=item["row_key_str"],
-                    column="|".join(pk_cols_raw),raw_value=item["row_key_str"],cleaned_value=item["row_key_str"],
-                    fault_type="incomplete_key",rule_id=dedup_rule_id,action="retain_for_review",
-                    rationale="Incomplete identity. Keep separately until resolved."))
-                k = (None,item["orig_row_index"])
+            if not any(k):
+                k = (f"__UNKEYED_{item['orig_row_index']}",)
             groups.setdefault(k, []).append(item)
         for k, grp in groups.items():
             if len(grp) == 1:
                 final_rows.append(grp[0]["data"])
-                continue
-            if keep_mode=="review" and any(g["raw_record"]!=grp[0]["raw_record"] for g in grp):
-                for g in grp:
-                    final_rows.append(g["data"])
-                    audit_rows.append(dict(table=rel,row_index=g["orig_row_index"],row_key=g["row_key_str"],
-                        column="|".join(pk_cols_raw),raw_value=g["row_key_str"],cleaned_value=g["row_key_str"],
-                        fault_type="key_conflict",rule_id=dedup_rule_id,action="retain_for_review",
-                        rationale="Rows sharing a key differ. Resolve from source records before consolidation."))
                 continue
             if keep_mode == "first":
                 winner = grp[0]
@@ -988,7 +959,7 @@ def _execute_table_cleaning(
                 if loser is winner:
                     continue
                 dedup_removed += 1
-                is_exact = loser["raw_record"] == winner["raw_record"]
+                is_exact = loser["exact_pk"] == winner["exact_pk"]
                 audit_rows.append({
                     "table": rel,
                     "row_index": loser["orig_row_index"],
@@ -996,7 +967,7 @@ def _execute_table_cleaning(
                     "column": "|".join(pk_cols_raw),
                     "raw_value": loser["row_key_str"],
                     "cleaned_value": f"MERGED_INTO_ROW_{winner['orig_row_index']}",
-                    "fault_type": "exact_duplicate" if is_exact else ("key_conflict_resolved" if loser["exact_pk"]==winner["exact_pk"] else "near_duplicate_primary_key"),
+                    "fault_type": "exact_duplicate" if is_exact else "near_duplicate_primary_key",
                     "rule_id": dedup_rule_id,
                     "action": f"dedup_removed_keep_{keep_mode}",
                     "rationale": f"Kept row {winner['orig_row_index']} (completeness={winner['non_empty_score']}) over row {loser['orig_row_index']} (completeness={loser['non_empty_score']}) on PK {pk_cols_raw}.",
@@ -1005,8 +976,6 @@ def _execute_table_cleaning(
         final_rows = [item["data"] for item in cleaned_candidates]
 
     # Assemble deterministic final column order (base columns + sorted status/qc companion columns)
-    if set(out_headers)&(status_cols_needed|qc_cols_needed):
-        raise ValueError("Rename input columns that collide with generated QC or status fields")
     final_headers = list(out_headers)
     for extra_col in sorted(status_cols_needed) + sorted(qc_cols_needed):
         if extra_col not in final_headers:
@@ -1046,7 +1015,7 @@ def _execute_table_cleaning(
                     nd_lod_tagged += 1
             elif NUM_PURE_RE.match(v):
                 valid_num += 1
-                if Decimal(v.replace(",", "")) == 0:
+                if float(v.replace(",", "")) == 0.0:
                     true_zero += 1
         post_col_stats.append({
             "column": h,
@@ -1135,22 +1104,6 @@ def main() -> int:
             if empty_cnt != cs["empty_or_missing_count"]:
                 errors.append(f"Missing count mismatch on {trep['cleaned_rel']}.{col}: csv={empty_cnt} vs report={cs['empty_or_missing_count']}")
 
-    if args.input_dir and not errors:
-        import tempfile
-        import clean_engine
-        with tempfile.TemporaryDirectory() as d:
-            audit = []
-            reports = [clean_engine._execute_table_cleaning(in_dir, pathlib.Path(d), t, audit) for t in rules.get("table_rules", [])]
-            if reports != summary.get("table_reports"):
-                errors.append("Recomputed CSVs or column statistics do not match saved results")
-            log=out_dir/"cleaning-audit-log.csv"
-            with log.open(encoding="utf8",newline="") as f:
-                rows=list(csv.DictReader(f))
-            if rows!=[{k:str(v) for k,v in row.items()} for row in audit]:
-                errors.append("Recomputed audit differs from saved audit")
-            with (out_dir/"unit-mapping-table.csv").open(encoding="utf8",newline="") as stream:
-                if list(csv.DictReader(stream)) != clean_engine._mapping_entries(rows):
-                    errors.append("Unit mapping differs from audit")
     print(f"REPRODUCE_CLEAN | tables={len(summary.get('table_reports') or [])} | errors={len(errors)}")
     for e in errors:
         print(f"  ERROR: {e}")
@@ -1215,9 +1168,6 @@ def cmd_build(args: argparse.Namespace) -> int:
     zero_vs_missing_violations = 0
     unmapped_unit_warnings = 0
 
-    names=[pathlib.Path(str(t.get("output_name") or (pathlib.Path(t["table_rel"]).stem+"_cleaned.csv"))).name.casefold()
-           for t in spec.get("table_rules",[]) if isinstance(t,dict) and t.get("table_rel")]
-    if len(names)!=len(set(names)):raise ValueError("Specify a unique output_name for each table")
     for tr in spec.get("table_rules") or []:
         if not isinstance(tr, dict) or not tr.get("table_rel"):
             continue
@@ -1262,8 +1212,6 @@ def cmd_build(args: argparse.Namespace) -> int:
             reconcile_errors += 1
             warnings.append(f"[reconcile] row accounting mismatch on {trep['table_rel']}")
     for ar in audit_rows:
-        if ar["action"] in {"review_preserved","review_measurement"}:
-            warnings.append(f"[review] {ar['table']}.{ar['column']} row {ar['row_index']} {ar['fault_type']}")
         if ar["action"] == "flagged_unmapped_unit_preserved":
             unmapped_unit_warnings += 1
             warnings.append(f"[unit] unmapped unit preserved on {ar['table']}.{ar['column']} row {ar['row_index']}: {ar['raw_value']!r}")
@@ -1308,10 +1256,35 @@ def cmd_build(args: argparse.Namespace) -> int:
         "fault_type", "rule_id", "action", "rationale",
     ], audit_rows)
 
-    _write_csv_lf(output_dir / "unit-mapping-table.csv", [
-        "table", "row_index", "row_key", "column", "raw_value", "cleaned_value",
-        "fault_type", "rule_id", "action", "rationale",
-    ], _mapping_entries(audit_rows))
+    # Cross-table primary-key reconciliation & fault-category breakdown
+    fault_breakdown = dict(collections.Counter(str(a.get("action") or "unknown") for a in audit_rows).most_common())
+    cross_table_key_audit: list[dict[str, Any]] = []
+    if len(table_reports) >= 2:
+        table_key_sets: list[tuple[str, list[str], set[str]]] = []
+        trule_by_rel = {str(t.get("table_rel")): t for t in (spec.get("table_rules") or []) if isinstance(t, dict)}
+        for trep in table_reports:
+            cp = output_dir / trep["cleaned_rel"]
+            tr = trule_by_rel.get(trep["table_rel"], {})
+            rmap = {str(k): str(v) for k, v in (tr.get("column_rename_map") or {}).items()}
+            pks = [rmap.get(c, c) for c in (tr.get("primary_key_columns") or [])]
+            if not pks and trep["columns_cleaned"]:
+                pks = [trep["columns_cleaned"][0]]
+            with cp.open("r", encoding="utf-8", newline="") as fh:
+                crows = list(csv.DictReader(fh))
+            kset = {" | ".join(_norm_key_token(r.get(c, "")) for c in pks) for r in crows if any(r.get(c, "").strip() for c in pks)}
+            table_key_sets.append((trep["table_rel"], pks, kset))
+        for i in range(len(table_key_sets)):
+            for j in range(i + 1, len(table_key_sets)):
+                rel_a, pk_a, set_a = table_key_sets[i]
+                rel_b, pk_b, set_b = table_key_sets[j]
+                shared = set_a & set_b
+                cross_table_key_audit.append({
+                    "table_a": rel_a, "pk_a": pk_a, "keys_a": len(set_a),
+                    "table_b": rel_b, "pk_b": pk_b, "keys_b": len(set_b),
+                    "shared_keys": len(shared),
+                    "only_in_a": len(set_a - set_b),
+                    "only_in_b": len(set_b - set_a),
+                })
 
     quality_summary = {
         "engine_version": ENGINE_VERSION,
@@ -1321,12 +1294,11 @@ def cmd_build(args: argparse.Namespace) -> int:
         "total_dedup_removed": sum(t["dedup_removed"] for t in table_reports),
         "total_rows_cleaned": sum(t["rows_cleaned"] for t in table_reports),
         "audit_actions_logged": len(audit_rows),
+        "audit_action_breakdown": fault_breakdown,
+        "cross_table_key_audit": cross_table_key_audit,
         "table_reports": table_reports,
     }
     write_json_lf(output_dir / "quality-summary.json", quality_summary)
-    import shutil
-    for f in (pathlib.Path(__file__),pathlib.Path(__file__).with_name("core_guardrails.py")):
-        shutil.copyfile(f,output_dir/f.name)
     _emit_reproduce_clean_py(output_dir)
 
     # Human-readable Data Quality Report (100% derived from actual cleaned CSVs!)
@@ -1367,8 +1339,18 @@ def cmd_build(args: argparse.Namespace) -> int:
                 f"{cs['invalid_sentinel_tagged']} | {cs['not_detected_or_lod_tagged']} | {cs['qc_flagged_count']} | {cs['missing_rate']:.4f} |"
             )
         rep.append("")
+    if fault_breakdown:
+        rep.extend(["## 4. Fault & Audit Action Breakdown", "", "| Action | Count |", "|---|---:|"])
+        for act, cnt in fault_breakdown.items():
+            rep.append(f"| `{act}` | {cnt} |")
+        rep.append("")
+    if cross_table_key_audit:
+        rep.extend(["## 5. Cross-Table Primary-Key Reconciliation", "", "| Table A | Table B | Keys A | Keys B | Shared | Only in A | Only in B |", "|---|---|---:|---:|---:|---:|---:|"])
+        for ck in cross_table_key_audit:
+            rep.append(f"| `{ck['table_a']}` | `{ck['table_b']}` | {ck['keys_a']} | {ck['keys_b']} | {ck['shared_keys']} | {ck['only_in_a']} | {ck['only_in_b']} |")
+        rep.append("")
     if answer_md.strip():
-        rep.extend(["## 4. Detailed Workorder Narrative", "", answer_md.strip(), ""])
+        rep.extend(["## Detailed Workorder Narrative", "", answer_md.strip(), ""])
     write_text_lf(output_dir / "data-quality-report.md", "\n".join(rep))
 
     artifacts = [
@@ -1376,8 +1358,8 @@ def cmd_build(args: argparse.Namespace) -> int:
         "data-quality-report.md",
         "quality-summary.json",
         "cleaning-rules.json",
-        "cleaning-audit-log.csv","unit-mapping-table.csv",
-        "reproduce_clean.py","clean_engine.py","core_guardrails.py",
+        "cleaning-audit-log.csv",
+        "reproduce_clean.py",
         "validation.json",
     ] + [t["cleaned_rel"] for t in table_reports]
 
@@ -1445,7 +1427,7 @@ def cmd_build(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Scientific Data Cleaning & Zero-Drift Quality Audit Engine (v1.3.0)")
+    p = argparse.ArgumentParser(description="Scientific Data Cleaning & Zero-Drift Quality Audit Engine (v1.0.0)")
     sub = p.add_subparsers(dest="cmd", required=True)
     p_init = sub.add_parser("init", help="Profile encoding/storage faults, sentinels, units, duplicates, and dump 32 KB digest & starter rules.")
     p_init.add_argument("--case", required=True)

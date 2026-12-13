@@ -46,7 +46,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "2.1.0"
+ENGINE_VERSION = "3.0.0"
 HEX_RE = re.compile(r"#[0-9A-Fa-f]{3,6}\b")
 RGB_RE = re.compile(r"rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)", re.I)
 
@@ -535,6 +535,34 @@ def cmd_init(args: argparse.Namespace) -> int:
         "contract_fields": {},
     }
     write_json_lf(work_dir / "series-spec.starter.json", starter)
+    # Emit ready-to-use Track B anchor-locked series prompt pack for image-model generation & panel additions
+    pal_list = sorted(target_palette) or ["#0072B2", "#D55E00", "#009E73"]
+    ref_dim = ""
+    ref_bg = "#FFFFFF"
+    if rasters and raster_profiles.get(rasters[0]):
+        rp0 = raster_profiles[rasters[0]]
+        ref_dim = f"{rp0.get('size')} (aspect={rp0.get('aspect_ratio')})"
+        ref_bg = str(rp0.get("border_bg_hex") or "#FFFFFF")
+    prompt_pack = [
+        f"# G01 Anchor-Locked Series Generation & Addition Prompt Pack — `{cid}`",
+        "",
+        "Use this locked specification whenever generating Panel 2..N or adding/replacing a figure with an AI image model:",
+        f"- **Locked Palette Hexes**: `{', '.join(pal_list)}`",
+        f"- **Locked Background Hex**: `{ref_bg}`" + (f" | **Reference Size/Aspect**: `{ref_dim}`" if ref_dim else ""),
+        f"- **Canonical Font Family**: `{starter['style_tokens'].get('font_family', 'DejaVu Sans, Arial, sans-serif')}`",
+        f"- **Designated Reusable Assets (`assets_map`)**: `{json.dumps(assets_map or {}, ensure_ascii=False)[:1200]}`",
+        f"- **Mandatory Term Canon (`term_map`, {len(term_map)} entries)**: `{json.dumps(dict(list(term_map.items())[:25]), ensure_ascii=False)}`",
+        "",
+        "## Reusable Image-Model Prompt Skeleton",
+        "```text",
+        "STYLE ANCHOR: Match the exact visual style, line weight, flat/shaded rendering texture, typography, white/solid background (" + ref_bg + "), and color palette (" + ", ".join(pal_list[:6]) + ") of the attached Anchor Figure (Panel 1).",
+        "REUSABLE OBJECT ASSETS: Reuse the exact icons/object appearances from the attached asset references without redesigning shapes, colors, or counts.",
+        "SCIENTIFIC FIDELITY: Preserve every stage order, arrow direction, object count, numeric value, unit case (mW!=MW, mg!=Mg), and label verbatim.",
+        "FORBIDDEN DRIFT: Do not alter background tint, aspect ratio, arrow polarity, or introduce off-palette accent colors.",
+        "```",
+        "",
+    ]
+    write_text_lf(work_dir / "series-prompt-pack.md", "\n".join(prompt_pack))
     write_early_checkpoint(
         output_dir / "result.json",
         work_dir,
@@ -587,10 +615,16 @@ def harmonize(raw: str, style: dict[str, Any], colors: dict[str, str], terms: di
     root = ET.fromstring(raw)
     palette = {_norm_color(k): v for k, v in colors.items()}
     family = style["font_family"]
+    size_map = {str(k).strip().removesuffix("px"): str(v).strip() for k, v in (style.get("font_size_map") or {}).items()} if isinstance(style.get("font_size_map"), dict) else {}
+    border_r = style.get("border_radius")
 
     def token(key: str, val: str) -> str:
         if key == "font-family":
             return family
+        if key == "font-size" and size_map:
+            bare = val.strip().removesuffix("px")
+            if bare in size_map:
+                return size_map[bare]
         if key in {"fill", "stroke", "stop-color", "color"}:
             return palette.get(_norm_color(val), val)
         if key == "stroke-width" and style.get("stroke_width") and val != "0":
@@ -599,7 +633,7 @@ def harmonize(raw: str, style: dict[str, Any], colors: dict[str, str], terms: di
 
     def css(s: str) -> str:
         return re.sub(
-            r"(?<![\w-])(fill|stroke|stop-color|color|font-family|stroke-width)\s*:\s*([^;}]+)",
+            r"(?<![\w-])(fill|stroke|stop-color|color|font-family|font-size|stroke-width)\s*:\s*([^;}]+)",
             lambda m: m[1] + ":" + token(m[1], m[2].strip()),
             s,
         )
@@ -627,9 +661,51 @@ def harmonize(raw: str, style: dict[str, Any], colors: dict[str, str], terms: di
                 child.tail = term(child.tail)
             if tag == "text":
                 el.set("font-family", family)
+        if tag == "rect" and border_r is not None and (el.get("rx") or el.get("ry")):
+            el.set("rx", str(border_r))
+            el.set("ry", str(border_r))
         for key, val in list(el.attrib.items()):
             el.set(key, css(val) if key == "style" else token(key, val))
     return ET.tostring(root, encoding="unicode")
+
+
+def _audit_svg_text_bounds(svg_path: pathlib.Path) -> list[dict[str, Any]]:
+    """Heuristic check for SVG <text> labels risking horizontal/vertical clipping outside viewBox."""
+    clips: list[dict[str, Any]] = []
+    try:
+        root = ET.fromstring(svg_path.read_text(encoding="utf-8-sig"))
+        vb = root.get("viewBox")
+        if not vb:
+            return []
+        vx, vy, vw, vh = [float(x) for x in vb.replace(",", " ").split()[:4]]
+        for el in root.iter():
+            if el.tag.split("}")[-1] != "text":
+                continue
+            txt = "".join(el.itertext()).strip()
+            if not txt:
+                continue
+            x = _parse_num(el.get("x"))
+            y = _parse_num(el.get("y"))
+            if x is None or y is None:
+                continue
+            fs = _parse_num(el.get("font-size")) or 12.0
+            if not el.get("font-size") and el.get("style"):
+                mfs = re.search(r"font-size\s*:\s*([0-9.]+)", el.get("style") or "")
+                if mfs:
+                    fs = float(mfs.group(1))
+            est_w = sum(fs * (0.95 if ord(ch) > 127 else 0.56) for ch in txt)
+            anchor = (el.get("text-anchor") or "start").strip().lower()
+            if anchor == "middle":
+                lx, rx = x - est_w / 2.0, x + est_w / 2.0
+            elif anchor == "end":
+                lx, rx = x - est_w, x
+            else:
+                lx, rx = x, x + est_w
+            if lx < vx - 2.0 or rx > vx + vw + 2.0 or y - fs < vy - 2.0 or y > vy + vh + 2.0:
+                clips.append({"text": txt[:40], "x": round(x, 1), "y": round(y, 1), "est_x_span": [round(lx, 1), round(rx, 1)], "viewBox": [vx, vy, vw, vh]})
+    except Exception:
+        return []
+    return clips
 
 
 def render(svg: str, png: pathlib.Path) -> str:
@@ -867,24 +943,34 @@ def render_contact_sheet(raster_paths: list[pathlib.Path], dest: pathlib.Path) -
                 white = Image.new("RGBA", rgba.size, "white")
                 rgb = Image.alpha_composite(white, rgba).convert("RGB")
                 rgb.thumbnail((max_w, max_h), resample=resamp)
-                thumbs.append((f"{p.name} ({orig_w}x{orig_h})", rgb))
+                thumbs.append((f"{p.name} ({orig_w}x{orig_h})", rgb, _profile_raster(p)))
         except Exception:
             continue
     if not thumbs:
         return None
     cols = min(3, len(thumbs))
     rows = (len(thumbs) + cols - 1) // cols
-    pad, hdr = 12, 22
-    cw = max(im.width for _, im in thumbs)
-    ch = max(im.height for _, im in thumbs)
+    pad, hdr = 12, 26
+    cw = max(im.width for _, im, _ in thumbs)
+    ch = max(im.height for _, im, _ in thumbs)
     sheet = Image.new("RGB", (cols * (cw + pad) + pad, rows * (ch + hdr + pad) + pad), (245, 247, 250))
     draw = ImageDraw.Draw(sheet)
     font = ImageFont.load_default()
-    for i, (name, im) in enumerate(thumbs):
+    for i, (name, im, rprof) in enumerate(thumbs):
         r, c = divmod(i, cols)
         x = pad + c * (cw + pad)
         y = pad + r * (ch + hdr + pad)
-        draw.text((x, y + 3), f"{i + 1}. {name}", fill=(15, 23, 42), font=font)
+        bg_hx = rprof.get("border_bg_hex", "")
+        draw.text((x, y + 4), f"{i + 1}. {name} bg={bg_hx}", fill=(15, 23, 42), font=font)
+        # Draw top-3 dominant palette swatches on top-right of panel header
+        swatches = [hx for hx in (rprof.get("dominant_colors") or []) if isinstance(hx, str) and len(hx) == 7][:3]
+        for si, shx in enumerate(swatches):
+            try:
+                rgb_sw = (int(shx[1:3], 16), int(shx[3:5], 16), int(shx[5:7], 16))
+                sx = x + im.width - 14 * (len(swatches) - si)
+                draw.rectangle([sx, y + 4, sx + 11, y + 15], fill=rgb_sw, outline=(100, 116, 139))
+            except Exception:
+                pass
         sheet.paste(im, (x, y + hdr))
         draw.rectangle([x, y + hdr, x + im.width - 1, y + hdr + im.height - 1], outline=(148, 163, 184), width=1)
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -900,7 +986,7 @@ def panel_check(before: str, after: str, required: list[str]) -> dict[str, Any]:
             (
                 el.tag,
                 tuple(
-                    el.get(k)
+                    (None if (el.tag.split("}")[-1] == "rect" and k in ("rx", "ry")) else el.get(k))
                     for k in (
                         "id", "d", "points", "x1", "y1", "x2", "y2", "x", "y",
                         "width", "height", "cx", "cy", "rx", "ry", "r",
@@ -1054,6 +1140,7 @@ def cmd_build(args: argparse.Namespace) -> int:
     off_font_panels: list[str] = []
     off_palette_after: dict[str, list[str]] = {}
     remaining_terms: dict[str, list[str]] = {}
+    text_clip_warnings: dict[str, list[dict[str, Any]]] = {}
     allowed_palette = _extract_palette_hexes(st) | {_norm_color(v) for v in color_map.values() if isinstance(v, str)} | {"#ffffff", "#000000"}
     canon_font = str(st.get("font_family") or "").strip()
     for sname in all_delivered_svgs:
@@ -1063,6 +1150,9 @@ def cmd_build(args: argparse.Namespace) -> int:
         cols = prof.get("colors", [])
         svg_fonts_after[sname] = fnts
         svg_colors_after[sname] = cols
+        clips = _audit_svg_text_bounds(sf)
+        if clips:
+            text_clip_warnings[sname] = clips[:10]
         if canon_font and any(f != canon_font for f in fnts):
             off_font_panels.append(sname)
         if len(allowed_palette) > 2:
@@ -1094,6 +1184,8 @@ def cmd_build(args: argparse.Namespace) -> int:
         warnings.append(f"off_palette_colors_remaining: {off_palette_after}")
     if remaining_terms:
         warnings.append(f"non_canonical_terms_remaining: {remaining_terms}")
+    if text_clip_warnings:
+        warnings.append(f"svg_text_boundary_clip_risk: {list(text_clip_warnings.keys())}")
 
     raster_consistency = _raster_series_consistency(raster_for_sheet)
     if raster_consistency.get("aspect_ratio_spread", 0.0) > 0.12:
@@ -1109,6 +1201,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         "svg_colors_by_panel": svg_colors_after,
         "off_palette_colors_by_panel": off_palette_after,
         "remaining_source_terms": remaining_terms,
+        "text_clip_warnings": text_clip_warnings,
         "raster_series_consistency": raster_consistency,
         "render_backends": render_backends,
     }
@@ -1144,6 +1237,39 @@ def cmd_build(args: argparse.Namespace) -> int:
     }
     write_json_lf(output_dir / "unified-style-config.json", style_cfg_payload)
     write_json_lf(output_dir / "assets-mapping.json", assets_map_payload)
+    # Emit human-readable reusable series-style-guide.md for future figure additions/replacements
+    guide_lines = [
+        f"# Reusable Scientific Figure Series Style Guide — `{cid}`",
+        "",
+        f"- **Engine**: `figure-series-style-unifier v{ENGINE_VERSION}`",
+        f"- **Canonical Font Family**: `{canon_font}`",
+        f"- **Delivered Figures**: `{', '.join(delivered)}`",
+        "",
+        "## 1. Visual Style Tokens",
+        "```json",
+        json.dumps(st, ensure_ascii=False, indent=2),
+        "```",
+        "",
+        "## 2. Color Remapping & Canonical Terminology",
+        f"- **Color Remapping**: `{json.dumps(color_map, ensure_ascii=False)}`",
+        f"- **Term Canon**: `{json.dumps(term_map, ensure_ascii=False)}`",
+        "",
+        "## 3. Reusable Asset-to-Stage Mapping",
+        "```json",
+        json.dumps(spec.get("assets_map", {}), ensure_ascii=False, indent=2),
+        "```",
+        "",
+        "## 4. Cross-Panel Consistency Scorecard",
+        f"- Uniform font family: `{consistency_audit['uniform_font_family']}` | Off-palette panels: `{list(off_palette_after.keys())}` | Remaining old terms: `{list(remaining_terms.keys())}` | Text-clip risks: `{list(text_clip_warnings.keys())}`",
+        f"- Raster consistency: `aspect_spread={raster_consistency.get('aspect_ratio_spread', 0.0)}`, `max_bg_rgb_delta={raster_consistency.get('max_bg_rgb_delta', 0)}`",
+        "",
+        "## 5. Adding or Replacing a Panel",
+        "1. Keep `unified-style-config.json` and `assets-mapping.json` unchanged.",
+        "2. For SVG panels, register the new SVG in `target_svgs` & `asset_bindings` and re-run `series_style_engine.py build`.",
+        "3. For image-model panels, attach Panel 1 as Style Anchor + all referenced assets and follow `/app/work/series-prompt-pack.md`.",
+        "",
+    ]
+    write_text_lf(output_dir / "series-style-guide.md", "\n".join(guide_lines))
     write_text_lf(output_dir / "verify_series_style.py", _render_verify_script())
 
     base_result: dict[str, Any] = {

@@ -40,10 +40,12 @@ sys.dont_write_bytecode = True
 import argparse
 import csv
 import datetime
+import hashlib
 import io
 import json
 import math
 import pathlib
+import random
 import re
 import sqlite3
 import statistics
@@ -68,7 +70,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "2.1.0"
+ENGINE_VERSION = "3.0.0"
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
 TEXT_EXTS = {".md", ".txt", ".json", ".jsonl", ".yaml", ".yml"}
@@ -600,6 +602,106 @@ def _spearman_probability(rx, ry, asymptotic):
                 extreme_permutations=tail, permutations=total)
 
 
+def _iqr_inliers(vals: list[float]) -> list[float]:
+    if len(vals) < 4:
+        return list(vals)
+    q1, _, q3 = _quantiles(sorted(vals))
+    iqr = q3 - q1
+    lo, hi = q1 - 1.5 * iqr, q3 + 1.5 * iqr
+    return [v for v in vals if lo <= v <= hi]
+
+
+def _bootstrap_median_diff_ci(xa: list[float], xb: list[float], n_boot: int = 600, seed: int = 42) -> list[float] | None:
+    if len(xa) < 3 or len(xb) < 3 or len(xa) + len(xb) > 5000:
+        return None
+    rng = random.Random(seed)
+    na, nb = len(xa), len(xb)
+    diffs = []
+    for _ in range(n_boot):
+        sa = [xa[rng.randrange(na)] for _ in range(na)]
+        sb = [xb[rng.randrange(nb)] for _ in range(nb)]
+        diffs.append(statistics.median(sa) - statistics.median(sb))
+    diffs.sort()
+    lo_i = max(0, int(0.025 * (n_boot - 1)))
+    hi_i = min(n_boot - 1, int(0.975 * (n_boot - 1)))
+    return [round(diffs[lo_i], 6), round(diffs[hi_i], 6)]
+
+
+def _bootstrap_spearman_ci(xs: list[float], ys: list[float], n_boot: int = 400, seed: int = 42) -> list[float] | None:
+    n = len(xs)
+    if n < 6 or n > 2000:
+        return None
+    rng = random.Random(seed)
+    rhos = []
+    for _ in range(n_boot):
+        idxs = [rng.randrange(n) for _ in range(n)]
+        bx = [xs[i] for i in idxs]
+        by = [ys[i] for i in idxs]
+        rx, _ = _average_ranks(bx)
+        ry, _ = _average_ranks(by)
+        mrx, mry = statistics.fmean(rx), statistics.fmean(ry)
+        srx = sum((a - mrx) ** 2 for a in rx)
+        sry = sum((b - mry) ** 2 for b in ry)
+        if srx > 0 and sry > 0:
+            rhos.append(max(-1.0, min(1.0, sum((a - mrx) * (b - mry) for a, b in zip(rx, ry)) / math.sqrt(srx * sry))))
+    if len(rhos) < 20:
+        return None
+    rhos.sort()
+    lo_i = max(0, int(0.025 * (len(rhos) - 1)))
+    hi_i = min(len(rhos) - 1, int(0.975 * (len(rhos) - 1)))
+    return [round(rhos[lo_i], 6), round(rhos[hi_i], 6)]
+
+
+def _compute_csv_sqlite_parity(input_dir: pathlib.Path, profiles: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    csv_ps = [p for p in profiles if not p.get("table_name")]
+    sql_ps = [p for p in profiles if p.get("table_name")]
+    if not csv_ps or not sql_ps:
+        return []
+    parity: list[dict[str, Any]] = []
+    def _row_multiset_sha(cols_in: list[str], rows_in: list[dict[str, Any]]) -> str:
+        norm_cols = [c.strip().lower() for c in cols_in]
+        sig_rows = []
+        for r in rows_in:
+            parts = []
+            for c in cols_in:
+                v = r.get(c)
+                fv = _to_float(v)
+                parts.append(f"{fv:.8g}" if fv is not None else str("" if v is None else v).strip())
+            sig_rows.append("\t".join(parts))
+        sig_rows.sort()
+        h = hashlib.sha256()
+        h.update(("|".join(norm_cols) + "\n").encode("utf-8"))
+        for sr in sig_rows:
+            h.update((sr + "\n").encode("utf-8"))
+        return h.hexdigest()[:16]
+    for cp in csv_ps:
+        c_cols, c_rows, c_err = _load_table_rows(input_dir, cp["source_rel"])
+        if c_err:
+            continue
+        c_norm_cols = {c.strip().lower() for c in c_cols}
+        c_sha = _row_multiset_sha(c_cols, c_rows)
+        for sp in sql_ps:
+            s_cols, s_rows, s_err = _load_table_rows(input_dir, sp["source_rel"], sp["table_name"])
+            if s_err:
+                continue
+            s_norm_cols = {c.strip().lower() for c in s_cols}
+            if c_norm_cols == s_norm_cols or len(c_rows) == len(s_rows):
+                s_sha = _row_multiset_sha(s_cols, s_rows)
+                parity.append({
+                    "csv_source": cp["source_rel"],
+                    "sqlite_source": sp["source_rel"],
+                    "sqlite_table": sp["table_name"],
+                    "csv_rows": len(c_rows),
+                    "sqlite_rows": len(s_rows),
+                    "row_count_match": len(c_rows) == len(s_rows),
+                    "column_set_match": c_norm_cols == s_norm_cols,
+                    "row_multiset_match": c_sha == s_sha,
+                    "csv_hash": c_sha,
+                    "sqlite_hash": s_sha,
+                })
+    return parity
+
+
 def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[dict[str, Any], list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
@@ -826,6 +928,40 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
         recommended = "welch_t" if (ma["normality_assessment"] == "approx_normal" and mb["normality_assessment"] == "approx_normal") else "mann_whitney_u"
         if method!="auto":recommended=method
         primary_p = p_welch if recommended == "welch_t" else p_mwu
+        median_diff = statistics.median(xa) - statistics.median(xb)
+        boot_med_ci = _bootstrap_median_diff_ci(xa, xb)
+        sens_2g: dict[str, Any] | None = None
+        xa_in, xb_in = _iqr_inliers(xa), _iqr_inliers(xb)
+        n_out_removed = (len(xa) - len(xa_in)) + (len(xb) - len(xb_in))
+        if n_out_removed > 0 and len(xa_in) >= 2 and len(xb_in) >= 2:
+            va_i, vb_i = statistics.variance(xa_in), statistics.variance(xb_in)
+            md_i = statistics.fmean(xa_in) - statistics.fmean(xb_in)
+            se_i = math.sqrt(va_i / len(xa_in) + vb_i / len(xb_in))
+            if se_i > 0:
+                df_num_i = (va_i / len(xa_in) + vb_i / len(xb_in)) ** 2
+                df_den_i = ((va_i / len(xa_in)) ** 2) / (len(xa_in) - 1) + ((vb_i / len(xb_in)) ** 2) / (len(xb_in) - 1)
+                p_w_i = _t_sf_two_sided(md_i / se_i, df_num_i / df_den_i if df_den_i > 0 else float(len(xa_in) + len(xb_in) - 2))
+            else:
+                p_w_i = 1.0 if md_i == 0 else 0.0
+            rk_i, ts_i = _average_ranks(xa_in + xb_in)
+            n1_i, n2_i = len(xa_in), len(xb_in)
+            nt_i = n1_i + n2_i
+            u1_i = sum(rk_i[:n1_i]) - n1_i * (n1_i + 1) / 2.0
+            var_u_i = (n1_i * n2_i / 12.0) * ((nt_i + 1.0) - ts_i / (nt_i * (nt_i - 1.0))) if nt_i > 1 else 0.0
+            p_m_i = _exact_rank_tail(rk_i, n1_i)
+            if p_m_i is None:
+                p_m_i = _norm_sf_two_sided((u1_i - n1_i * n2_i / 2.0) / math.sqrt(var_u_i) if var_u_i > 0 else 0.0)
+            p_sens = p_w_i if recommended == "welch_t" else p_m_i
+            sens_2g = {
+                "outliers_excluded": n_out_removed,
+                "n_trimmed": len(xa_in) + len(xb_in),
+                "mean_diff_trimmed": round(md_i, 6),
+                "p_welch_trimmed": p_w_i,
+                "p_mwu_trimmed": p_m_i,
+                "primary_p_trimmed": p_sens,
+                "direction_consistent": (md_i * mean_diff >= 0),
+                "significance_robust_alpha05": ((primary_p < 0.05) == (p_sens < 0.05)),
+            }
         res.update({
             "y_col": y_col,
             "group_col": g_col,
@@ -836,7 +972,8 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
             "variance_ratio": round(var_ratio, 4) if math.isfinite(var_ratio) else "inf",
             "recommended_test": recommended,
             "welch_t": None if se_diff==0 else {"t_stat": round(t_stat, 6), "df": round(df_welch, 4), "p_value": p_welch, "mean_diff": mean_diff, "ci95_diff": diff_ci, "cohen_d": round(cohen_d, 6), "hedges_g": round(hedges_g, 6)},
-            "mann_whitney_u": {"method":"conditional_exact" if exact is not None else "normal_tie_corrected", "u_a":u1,"u_stat": round(min(u1, u2), 4), "z_stat": round(z_u, 6), "p_value": p_mwu, "rank_biserial_r": round(rank_biserial, 6)},
+            "mann_whitney_u": {"method":"conditional_exact" if exact is not None else "normal_tie_corrected", "u_a":u1,"u_stat": round(min(u1, u2), 4), "z_stat": round(z_u, 6), "p_value": p_mwu, "rank_biserial_r": round(rank_biserial, 6), "median_diff": round(median_diff, 6), "bootstrap_ci95_median_diff": boot_med_ci},
+            "sensitivity_without_iqr_outliers": sens_2g,
             "primary_p_value": primary_p,
             "primary_effect_size": (f"rank_biserial_r={rank_biserial:.4f}" if not se_diff else f"Hedges_g={hedges_g:.4f}; rank_biserial_r={rank_biserial:.4f}"),
             "inferential": True,
@@ -959,6 +1096,33 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
                     raw_pw[idx_i][adj_key] = rmax
             pairwise_posthoc = raw_pw
 
+        sens_mg: dict[str, Any] | None = None
+        trimmed_g = {g: _iqr_inliers(v) for g, v in valid_groups.items()}
+        n_trimmed_mg = sum(len(v) for v in trimmed_g.values())
+        if n_trimmed_mg < N and all(len(v) >= 2 for v in trimmed_g.values()):
+            all_t = [x for v in trimmed_g.values() for x in v]
+            if min(all_t) < max(all_t):
+                rk_t, ts_t = _average_ranks(all_t)
+                idx_t, h_sum_t = 0, 0.0
+                for gn in trimmed_g:
+                    ng_t = len(trimmed_g[gn])
+                    rg_t = sum(rk_t[idx_t: idx_t + ng_t])
+                    h_sum_t += (rg_t ** 2) / ng_t
+                    idx_t += ng_t
+                h_raw_t = (12.0 / (n_trimmed_mg * (n_trimmed_mg + 1.0))) * h_sum_t - 3.0 * (n_trimmed_mg + 1.0)
+                dt_t = 1.0 - ts_t / (n_trimmed_mg ** 3 - n_trimmed_mg) if n_trimmed_mg > 1 else 1.0
+                p_kw_t = _chi2_sf(h_raw_t / dt_t if dt_t > 0 else h_raw_t, k - 1)
+                w_t = _welch_anova(list(trimmed_g.values()))
+                p_sens_mg = (w_t["p_value"] if (recommended == "welch_anova" and w_t) else p_kw_t)
+                sens_mg = {
+                    "outliers_excluded": N - n_trimmed_mg,
+                    "n_trimmed": n_trimmed_mg,
+                    "p_kw_trimmed": p_kw_t,
+                    "p_welch_trimmed": w_t["p_value"] if w_t else None,
+                    "primary_p_trimmed": p_sens_mg,
+                    "significance_robust_alpha05": ((primary_p < 0.05) == (p_sens_mg < 0.05)) if primary_p is not None else None,
+                }
+
         res.update({
             "y_col": y_col,
             "group_col": g_col,
@@ -970,6 +1134,7 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
             "one_way_anova": None if not ms_w else {"f_stat": f_stat, "df_between": df_b, "df_within": df_w, "p_value": p_anova, "eta_squared": round(eta_sq, 6), "omega_squared": round(omega_sq, 6)},
             "kruskal_wallis": {"h_stat": round(h_stat, 6), "df": k - 1, "p_value": p_kw, "epsilon_squared": round(eps_sq, 6)},
             "pairwise_posthoc": pairwise_posthoc,
+            "sensitivity_without_iqr_outliers": sens_mg,
             "primary_p_value": primary_p,
             "primary_effect_size": f"eta_sq={eta_sq:.4f}; omega_sq={omega_sq:.4f}; kw_eps_sq={eps_sq:.4f}",
             "inferential": True,
@@ -1024,6 +1189,40 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
         if method!="auto":recommended=method
         if recommended=="spearman" and 8<n<=500:
             warnings.append(aid+": approximate Spearman p; check by permutation before interpreting a small sample")
+        boot_rho_ci = _bootstrap_spearman_ci(xs, ys)
+        sens_corr: dict[str, Any] | None = None
+        if n >= 8:
+            qx1, _, qx3 = _quantiles(sorted(xs))
+            qy1, _, qy3 = _quantiles(sorted(ys))
+            iqx, iqy = qx3 - qx1, qy3 - qy1
+            in_pairs = [(a, b) for a, b in pairs if (qx1 - 1.5 * iqx <= a <= qx3 + 1.5 * iqx) and (qy1 - 1.5 * iqy <= b <= qy3 + 1.5 * iqy)]
+            if len(in_pairs) < n and len(in_pairs) >= 4:
+                ixs, iys = [p[0] for p in in_pairs], [p[1] for p in in_pairs]
+                imx, imy = statistics.fmean(ixs), statistics.fmean(iys)
+                isxx = sum((a - imx) ** 2 for a in ixs)
+                isyy = sum((b - imy) ** 2 for b in iys)
+                if isxx > 0 and isyy > 0:
+                    ir_p = max(-1.0, min(1.0, sum((a - imx) * (b - imy) for a, b in in_pairs) / math.sqrt(isxx * isyy)))
+                    it_p = ir_p * math.sqrt((len(in_pairs) - 2) / max(1e-15, 1.0 - ir_p * ir_p))
+                    ip_p = _t_sf_two_sided(it_p, len(in_pairs) - 2)
+                    irx, _ = _average_ranks(ixs)
+                    iry, _ = _average_ranks(iys)
+                    imrx, imry = statistics.fmean(irx), statistics.fmean(iry)
+                    isrx, isry = sum((a - imrx) ** 2 for a in irx), sum((b - imry) ** 2 for b in iry)
+                    irho = max(-1.0, min(1.0, sum((a - imrx) * (b - imry) for a, b in zip(irx, iry)) / math.sqrt(isrx * isry))) if (isrx > 0 and isry > 0) else 0.0
+                    it_s = irho * math.sqrt((len(in_pairs) - 2) / max(1e-15, 1.0 - irho * irho))
+                    ip_s = _t_sf_two_sided(it_s, len(in_pairs) - 2)
+                    p_orig = p_p if recommended == "pearson" else p_s
+                    p_trim = ip_p if recommended == "pearson" else ip_s
+                    sens_corr = {
+                        "outliers_excluded": n - len(in_pairs),
+                        "n_trimmed": len(in_pairs),
+                        "pearson_r_trimmed": round(ir_p, 6),
+                        "spearman_rho_trimmed": round(irho, 6),
+                        "primary_p_trimmed": p_trim,
+                        "direction_consistent": ((ir_p * r_p) >= 0),
+                        "significance_robust_alpha05": ((p_orig < 0.05) == (p_trim < 0.05)),
+                    }
         res.update(n_included=n,excluded_rows=len(rows)-n)
         res.update({
             "x_col": x_col,
@@ -1031,7 +1230,8 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
             "n_pairs": n,
             "recommended_test": recommended,
             "pearson": {"r": r_p, "r_squared": r_p * r_p, "ci95": ci_r, "t_stat": round(t_p, 6), "df": n - 2, "p_value": p_p},
-            "spearman": {"rho": rho, **rank_test, **({"t_stat":t_s,"df":n-2} if n>8 else {})},
+            "spearman": {"rho": rho, "bootstrap_ci95": boot_rho_ci, **rank_test, **({"t_stat":t_s,"df":n-2} if n>8 else {})},
+            "sensitivity_without_iqr_outliers": sens_corr,
             "primary_p_value": p_p if recommended == "pearson" else p_s,
             "primary_effect_size": f"Pearson_r={r_p:.4f} (95pct CI {ci_r}); Spearman_rho={rho:.4f}",
             "inferential": True,
@@ -1299,6 +1499,7 @@ def cmd_init(args: argparse.Namespace) -> int:
             unreadable.append(rec)
 
     cid = str(case_obj.get("case_id", "UNKNOWN_CASE"))
+    source_parity = _compute_csv_sqlite_parity(input_dir, profiles)
     m_index = {
         "engine_version": ENGINE_VERSION,
         "case_id": cid,
@@ -1306,11 +1507,12 @@ def cmd_init(args: argparse.Namespace) -> int:
         "files_count": len(inventory),
         "tables_profiled": len(profiles),
         "scipy_available": try_import_optional("scipy.stats") is not None,
+        "source_parity": source_parity,
         "inventory": inventory,
         "unreadable_files": unreadable,
     }
     write_json_lf(work_dir / "material-index.json", m_index)
-    write_json_lf(work_dir / "data-profile.json", {"case_id": cid, "profiles": profiles})
+    write_json_lf(work_dir / "data-profile.json", {"case_id": cid, "source_parity": source_parity, "profiles": profiles})
 
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=["source_rel", "kind", "ext", "bytes", "readable", "row_count", "issue"])
@@ -1332,6 +1534,12 @@ def cmd_init(args: argparse.Namespace) -> int:
     ]
     if task_md.strip():
         digest.extend(["## `/input/task.md` Excerpt", task_md.strip()[:1600], ""])
+
+    if source_parity:
+        digest.append("## CSV-vs-SQLite Source Parity Audit\n")
+        for sp in source_parity:
+            digest.append(f"- `{sp['csv_source']}` vs `{sp['sqlite_source']}[{sp['sqlite_table']}]`: rows={sp['csv_rows']}/{sp['sqlite_rows']}, row_match=`{sp['row_count_match']}`, col_match=`{sp['column_set_match']}`, multiset_match=`{sp['row_multiset_match']}`")
+        digest.append("")
 
     digest.append("## Dataset Profiles (Exact Row Counts, Duplicates, Skewness, Outliers & Missingness)\n")
     for pr in profiles:
@@ -1586,6 +1794,33 @@ def cmd_build(args: argparse.Namespace) -> int:
         })
     write_text_lf(output_dir / "statistical-results.csv", csv_buf.getvalue())
 
+    sens_buf = io.StringIO()
+    sw = csv.DictWriter(
+        sens_buf,
+        fieldnames=[
+            "analysis_id", "analysis_type", "recommended_test", "levene_p",
+            "primary_p_value", "p_value_holm", "outliers_excluded",
+            "primary_p_trimmed", "significance_robust_alpha05", "status",
+        ],
+    )
+    sw.writeheader()
+    for r in computed_results:
+        sn = r.get("sensitivity_without_iqr_outliers") or {}
+        lv = r.get("levene_median") or {}
+        sw.writerow({
+            "analysis_id": r.get("analysis_id", ""),
+            "analysis_type": r.get("analysis_type", ""),
+            "recommended_test": r.get("recommended_test", r.get("analysis_type", "")),
+            "levene_p": lv.get("p_value", ""),
+            "primary_p_value": r.get("primary_p_value", ""),
+            "p_value_holm": r.get("p_value_holm", ""),
+            "outliers_excluded": sn.get("outliers_excluded", 0) if sn else 0,
+            "primary_p_trimmed": sn.get("primary_p_trimmed", "") if sn else "",
+            "significance_robust_alpha05": sn.get("significance_robust_alpha05", "") if sn else "",
+            "status": r.get("status", ""),
+        })
+    write_text_lf(output_dir / "statistical-assumptions-and-sensitivity.csv", sens_buf.getvalue())
+
     # Export statistical-report.md
     md_lines = [
         f"# Statistical Analysis & Interpretation Report — `{cid}`",
@@ -1623,7 +1858,15 @@ def cmd_build(args: argparse.Namespace) -> int:
         if "ci95_diff" in r:
             md_lines.append(f"- {r['contrast']} mean difference {r['mean_diff']:.8g}, paired 95% CI {r['ci95_diff']}, df {r['df']}")
         if "spearman" in r:
-            md_lines.append(f"- Spearman rho {r['spearman']['rho']:.8g} ({r['spearman']['method']}). The Fisher interval applies to Pearson r only.")
+            bci = r["spearman"].get("bootstrap_ci95")
+            bci_txt = f"; bootstrap 95% CI {bci}" if bci else ""
+            md_lines.append(f"- Spearman rho {r['spearman']['rho']:.8g} ({r['spearman']['method']}{bci_txt}). The Fisher interval applies to Pearson r only.")
+        if r.get("mann_whitney_u") and r["mann_whitney_u"].get("bootstrap_ci95_median_diff"):
+            mw = r["mann_whitney_u"]
+            md_lines.append(f"- Non-parametric median difference {mw['median_diff']} (bootstrap 95% CI {mw['bootstrap_ci95_median_diff']}).")
+        if r.get("sensitivity_without_iqr_outliers"):
+            sn = r["sensitivity_without_iqr_outliers"]
+            md_lines.append(f"- IQR outlier sensitivity (`outliers_excluded={sn['outliers_excluded']}`, `n_trimmed={sn['n_trimmed']}`): trimmed p=`{sn['primary_p_trimmed']}`, robust_at_0.05=`{sn['significance_robust_alpha05']}`.")
         if r.get("recommended_test")=="welch_anova" and r.get("welch_anova"):
             wa = r["welch_anova"]
             md_lines.append(f"- Welch F({wa['df_between']}, {wa['df_within']:.6g}) = {wa['f_stat']:.8g}. Eta and omega describe the ordinary ANOVA decomposition.")
@@ -1670,6 +1913,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         "engine_version": ENGINE_VERSION,
         "generated_at_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "dataset_provenance_notes": spec.get("dataset_provenance_notes", ""),
+        "source_parity": m_index.get("source_parity", []),
         "input_files": [
             {"source_rel": it["source_rel"], "sha256": it["sha256"], "row_count": it.get("row_count", 0), "readable": it.get("readable", True)}
             for it in m_index.get("inventory", [])
@@ -1705,6 +1949,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         "deliverables": [
             "result.json",
             "statistical-results.csv",
+            "statistical-assumptions-and-sensitivity.csv",
             "statistical-report.md",
             "data-provenance-audit.json",
             "stats-spec.snapshot.json",
