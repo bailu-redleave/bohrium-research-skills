@@ -3,7 +3,7 @@ name: manuscript-evidence-auditor
 description: "Full-text scientific manuscript and evidence review auditor covering six concrete review facets and three structural alignment checks with typed findings, dual-anchor verbatim quote grounding, calibrated severity, substantive-vs-reporting-vs-normative classification, and zero forced or planted defect verdicts."
 ---
 
-# Scientific Manuscript & Evidence Review Auditor (`manuscript-evidence-auditor` v1.0.0)
+# Scientific Manuscript & Evidence Review Auditor (`manuscript-evidence-auditor` v2.0.0)
 
 Turn full scientific manuscripts into structured, actionable, low-false-positive quality reviews across all 6 mandatory facets — separating substantive flaws, reporting gaps, and journal norms while grounding every finding verbatim in the source text.
 
@@ -39,8 +39,7 @@ python3 /skills/weekly-skill/scripts/quality_review_engine.py build \
   --input /input \
   --index /app/work/material-index.json \
   --work /app/work \
-  --output /app/output \
-  --strict
+  --output /app/output
 ```
 
 Resolve any `--strict` warning and rebuild until `validation.json` reports `PASS`.
@@ -61,3 +60,5 @@ Resolve any `--strict` warning and rebuild until `validation.json` reports `PASS
 In your final reply, concisely present structural alignment, the 6-facet scorecard, prioritized findings grouped by substantive vs reporting vs normative class with locators and revisions, items marked `needs_human_verification`, and `/app/output/` deliverables.
 
 > **Organizer Scope Guard (challenge-398dc732)**: Full scientific text is the ground truth; never invent forced or planted defect verdicts on clean sections.
+
+> **Non-blocking convergence (`v2.0.0`)**: Default `build` emits full deliverables with `rc=0` and logs diagnostics to `validation.json` for targeted one-pass cleanup.

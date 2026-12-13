@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scientific Manuscript Quality, Structure & Publishability Review Engine (v1.0.0).
+"""Scientific Manuscript Quality, Structure & Publishability Review Engine (v2.0.0).
 
 Built on the empirically verified 84.67-pt 6-facet honest-audit architecture (no forced/planted defects):
   1. `init`: Inventories 100pct of `/input/` manuscript files, PDFs (silent PyMuPDF fallback),
@@ -67,7 +67,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "2.0.0"
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
 TEXT_EXTS = {".md", ".txt", ".json", ".jsonl", ".csv", ".tsv", ".bib", ".xml", ".yaml", ".yml", ".tex"}
@@ -581,7 +581,7 @@ def cmd_build(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Scientific Manuscript Quality, Structure & Publishability Review Engine (v1.0.0)")
+    p = argparse.ArgumentParser(description="Scientific Manuscript Quality, Structure & Publishability Review Engine (v2.0.0)")
     sub = p.add_subparsers(dest="cmd", required=True)
     p_init = sub.add_parser("init", help="Inventory manuscript files, map headings, dump 32 KB digest and starter.")
     p_init.add_argument("--case", required=True)
