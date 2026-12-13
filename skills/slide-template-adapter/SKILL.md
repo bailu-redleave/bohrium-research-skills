@@ -1,63 +1,42 @@
 ---
 name: slide-template-adapter
-description: Academic presentation template and master/layout adaptation engine supporting real `.pptx` master/layout templates and starting decks (via python-pptx with pure-stdlib OpenXML fallback), placeholder-slot mapping without destroying master themes/fonts/footers, aspect-ratio-locked real figure migration, verbatim numeric and source-anchor preservation (`snap_quote_5level`), anti-overflow slide density checks, headless LibreOffice PDF/PNG visual-QA previews, and standalone `verify_pptx_deck.py`.
+description: Adapt existing academic PPTX decks onto a target organizer template while preserving target slide masters, layouts, aspect ratio, native editable charts/tables, bounded image crops (preserve_crop), speaker notes, usable-seconds pacing, and automatic PDF fixfit overflow protection.
+license: MIT
+metadata:
+  version: "2.0.0"
+  compatibility: "Python 3.9+ with python-pptx, Pillow (optional PyMuPDF / LibreOffice)"
 ---
 
-# Academic Presentation Template & Layout Adapter (`v1.0.0`)
+# 学术 PPT 模板与格式适配引擎（Slide Template Adapter v2.0）
 
-Adapt existing academic slides or research materials into a target organizer `.pptx` master/layout template — preserving 100% of master fonts, color themes, headers/footers, and native placeholder geometry while mapping every title, bullet, real figure, and speaker note losslessly and verifying rendered PDF/PNG previews for zero clipping or overflow.
+> 预算护栏：**64 请求 / 900 秒 / 16,384 tokens**。按 **盘点源稿与目标母版 (`init`) → 映射版式与无损迁移对象 → 构建、自动 `fixfit` 防溢出与逐页复核 (`build`)** 两命令闭环；详尽字段字典（`transfer`、`preserve_crop`、`claim_links`、结构化讲稿与 `fixfit`）见 [references/domain-rules.md](./references/domain-rules.md)。
 
-## Fast 2-Step Workflow
+## 硬红线
+1. **严格继承目标母版与版式**：以 `mode: "from_template"` + `template_rel` 打开目标模板，仅选用模板真实 `master_index` / `layout_index` / 占位符（`body_idx`、`media_idx`），严禁覆盖主题配色、页眉页脚、Logo 或强行改写画布比例。
+2. **原生对象无损迁移**：通过 `transfer: {"slide": k, "shape_id": id}` 从 `starting_deck_rel` 迁移原生图表（保留内嵌工作簿、图例位置与轴顺序）、无合并单元格表格与原图（裁剪图复核后显式设 `preserve_crop: true`）；旋转/翻转/蒙版图或组合图先核查再处理，不以静态截图冒充可编辑图表。
+3. **证据保真与防溢出**：逐页保留源稿数值、单位（`mW`≠`MW`）、不等号方向与 `source_anchors[]`；跨比例（如 4:3 → 16:9）迁移后必须查真 PDF 预览并由 `fixfit` 自动收敛文本溢出，严禁拉伸图片或文字出界。
 
-### Step 1: Inspect Target Template Masters, Starting Deck & Sources (`init`)
-
-```bash
-python3 /skills/weekly-skill/scripts/ppt_engine.py init \
-  --case /input/case.json \
-  --input /input \
-  --work /app/work \
-  --output /app/output
-```
-
-Read `/app/work/corpus-digest.md` (32 KB) and `/app/work/pptx-inventory.json`. Map the target `.pptx` template's exact `slide_layouts[]` (indices, names, placeholder slots), the starting deck's slide inventory (if supplied), source papers/figures, and `/input/case.json` fixed audience/time/slide-count constraints.
-
-### Step 2: Populate Template-Adaptation Spec & Render Adapted `.pptx` (`build`)
-
-Update `/app/work/deck-spec.starter.json` -> `/app/work/deck-spec.json`:
-- **`mode: "from_template"`** with **`template_rel`** set to the target organizer `.pptx` template (and **`starting_deck_rel`** noted in provenance when migrating an existing deck), plus fixed `audience`, `time_budget_minutes`, and `slide_count_target`.
-- **`slides[]`**: Map each slide cleanly onto a real `layout_index` from `pptx-inventory.json`:
-  - `slide_number`, `layout_index`, `narrative_role`, `title`, concise `bullets[]` (`<= 6` bullets, `<= 140` words / `<= 280` CJK chars so text fits native template placeholders without overflow),
-  - `image_rel` (real `/input/` figure files inserted aspect-ratio-locked; never dummy placeholders),
-  - `verified_metrics[]` (preserved verbatim from source), `speaker_notes`, `source_anchors[]` (`snap_quote_5level`), and `uncertainty_note`.
-- **`contract_fields`**: Populate any extra keys required by `/input/case.json`.
-
-Optionally write `/app/work/answer.md`, then run:
+## 第 1 步：盘点目标模板版式与源稿对象清单（`init`）
 
 ```bash
-python3 /skills/weekly-skill/scripts/ppt_engine.py build \
-  --spec /app/work/deck-spec.json \
-  --answer-file /app/work/answer.md \
-  --case /input/case.json \
-  --input /input \
-  --index /app/work/material-index.json \
-  --work /app/work \
-  --output /app/output \
-  --strict
+S=/skills/weekly-skill/scripts/ppt_engine.py
+python3 "$S" init --case /input/case.json --input /input --work /app/work --output /app/output
+cp /app/work/deck-spec.starter.json /app/work/deck-spec.json
 ```
 
-Inspect rendered `/app/output/academic-presentation-slide*.png` previews visually to verify template fidelity, footer preservation, and zero text/figure overlap; fix any `--strict` error until `validation.json` reports `PASS`.
+只首次复制规格（勿覆盖修订）。阅读 `/app/work/corpus-digest.md` 与 `/app/work/pptx-inventory.json`，完整比对目标模板画布尺寸、全部母版 `layouts` 与占位符 `idx`，以及源稿每页的 `shape_id`、图表/表格/图片对象和讲稿，核对 `/input/case.json` `output_contract` 要求的输出 `.pptx` 文件名。
 
-## Non-Negotiable Template-Adaptation Rules
+## 第 2 步：编排模板映射与对象迁移规格（`deck-spec.json`）
+- 顶层填写 `mode: "from_template"`、`template_rel`（目标模板）、`starting_deck_rel`（待适配源稿）、`slide_count_target` 与 `time_budget_minutes`；
+- 逐页绑定目标模板的 `layout_index`（可选 `layout_name` 双锁），正文放入非保留占位符或安全 `body_box`，媒体通过 `transfer`（或 `chart`/`image_rel`/`pdf_crop`）落入 `media_idx` / `media_box`；多系列图若原图无图例，确认直接标注后再设 `transfer.direct_labels: true`；
+- 完整迁移并优化每页 `speaker_notes`（支持字符串或 `transition`/`emphasis`/`backup` 结构化对象）、`seconds`（按 `usable_seconds` 控时）与 `source_anchors[]`，并在 `omitted_items`/`exceptions` 如实记录跨比例需人工复核项。
 
-1. **Zero Master/Theme Destruction**: Open the actual target `.pptx` template and use its native slide layouts and placeholders without overriding master fonts, colors, or footers.
-2. **Lossless Metric & Content Migration**: Preserve every figure number, unit, sample size, and citation verbatim (`verified_metrics[]` + `source_anchors[]`); never drop footnotes/caveats silently.
-3. **Overflow & Aspect-Ratio Safety**: Enforce bullet/word caps for native slots and lock image aspect ratios; never insert placeholder boxes.
-4. **Honest Technical vs Scientific Boundary**: Technical file checks verify openability and template structure only; they do not certify presentation science or quality.
+## 第 3 步：构建、自动 `fixfit` 溢出修复与视觉复核（`build`）
 
-## Deliverables Under `/app/output/`
+```bash
+python3 "$S" build --spec /app/work/deck-spec.json --index /app/work/material-index.json \
+  --case /input/case.json --input /input --work /app/work --output /app/output
+python3 /app/output/verify_pptx_deck.py /app/output /input
+```
 
-- `academic-presentation.pptx` (adapted editable `.pptx`), plus rendered `academic-presentation.pdf` & `academic-presentation-slide*.png`
-- `result.json`, `slide-plan-table.csv`, `speaker-notes.md`, `slide-diff-ledger.json`, `input-provenance-audit.json`, `operations-log.json`, `validation.json`
-- Standalone `verify_pptx_deck.py`
-
-In your final reply, concisely summarize template master/layout mapping, preserved styling and adapted slide count, lossless metric/figure verification, rendered preview inspection, and `/app/output/` deliverables.
+脚本自动生成继承目标母版的 `.pptx`、导出真 PDF 并以 PyMuPDF 检查缺字、越界与图表数据一致性；**若跨比例适配导致文本溢出，自动执行最多 2 轮 `fixfit` 定点缩字收行距并重渲 PDF**。逐页目视检查渲染图确认图例、坐标轴、裁切与页序无误，按 `validation.json` 修正至 `BUILD PASS` 后简洁汇报适配结果与 `/app/output/` 清单。

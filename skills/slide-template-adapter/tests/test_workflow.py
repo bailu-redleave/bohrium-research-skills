@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end tests for paper-to-slides-architect (init -> build openable PPTX -> verify CLI)."""
+"""End-to-end tests for slide-template-adapter (init -> build openable PPTX -> verify CLI)."""
 
 from __future__ import annotations
 
