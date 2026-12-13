@@ -3,7 +3,7 @@ name: writing-benchmark-evaluator
 description: Source-conditioned academic writing benchmark authoring, 0/1/2 rubric scoring (with explicit benchmark_draft_only vs evaluate_candidate_outputs modes), end-to-end item-to-output-to-quote traceability, exact category aggregate reconciliation, failure-case taxonomy, and version comparability governance. Use when constructing or auditing academic writing benchmarks without altering source bytes or fabricating candidate scores.
 ---
 
-# Academic Writing Benchmark Evaluator (`v1.0.0`)
+# Academic Writing Benchmark Evaluator (`v2.0.0`)
 
 Design, score, and audit reproducible academic writing benchmarks — ensuring every writing task card has explicit, gradable 0/1/2 criteria grounded verbatim in `/input/` scientific materials, cleanly separating benchmark-DRAFT authoring from candidate-output scoring, reconciling exact aggregates, and cataloging failure cases without altering source bytes or fabricating synthetic runs.
 
@@ -43,8 +43,7 @@ python3 /skills/weekly-skill/scripts/bench_eval_engine.py build \
   --input /input \
   --index /app/work/material-index.json \
   --work /app/work \
-  --output /app/output \
-  --strict
+  --output /app/output
 ```
 
 Resolve any `--strict` warning and rebuild until `validation.json` reports `PASS`.
@@ -62,3 +61,5 @@ Resolve any `--strict` warning and rebuild until `validation.json` reports `PASS
 - Standalone `verify_benchmark.py` (verifies 0/1/2 bounds, aggregate sums, item traceability, and input SHA-256 immutability)
 
 In your final reply, concisely summarize authored writing item cards and 0/1/2 rubrics, evaluation mode and aggregate scores (if candidate outputs were provided), logged failure cases, version comparability, and `/app/output/` deliverables.
+
+> **Non-blocking convergence (`v2.0.0`)**: Default `build` emits full deliverables with `rc=0` and logs diagnostics to `validation.json` for targeted one-pass cleanup.

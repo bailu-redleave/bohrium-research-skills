@@ -636,7 +636,7 @@ def cmd_build(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Scientific Reading Benchmark Authoring, 0/1/2 Scoring & Traceability Engine (v1.0.0)")
+    p = argparse.ArgumentParser(description="Scientific Reading Benchmark Authoring, 0/1/2 Scoring & Traceability Engine (v2.0.0)")
     sub = p.add_subparsers(dest="cmd", required=True)
     p_init = sub.add_parser("init", help="Inventory workorders & paragraph/table sources with SHA-256; dump 32 KB digest and starter.")
     p_init.add_argument("--case", required=True)
