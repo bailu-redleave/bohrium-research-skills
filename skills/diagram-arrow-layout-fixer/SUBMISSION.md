@@ -1,4 +1,4 @@
-# SUBMISSION — `diagram-arrow-layout-fixer` (`v1.0.0`)
+# SUBMISSION — `diagram-arrow-layout-fixer` (`v2.0.0`)
 
 ## 好任务
 
@@ -18,3 +18,5 @@
 2. **6 探针护栏消融**（`benchmarks/run_ablation.py`）：实测 `6/6` 拦截率（精准拦截单条反向箭头、拦截遗漏关系边、拦截缺失 `figure.png`、拦截空 `verified_edges[]`、拦截缺失版面说明、验证独立脚本拦截缺失 `changes.md`）。
 3. **14 项预检**（`preflight_skill.py`）：纯文本资源合规、零 `.pyc` 泄漏、`--help` 冒烟与全测试通过。
 4. **已知限制**：自动脚本校验结构化关系清单与产物完整性，最终位图中的微弱箭头遮挡与视觉美观度仍需结合目视复核确认。
+
+- **v2.0.0 升级**：新增双轨确定性拓扑分层渲染器 `scripts/render_diagram.py`（从 `relations.json` 直接生成竖排/横排矢量图与高分 PNG，数学杜绝反向/漏边）及默认非阻断构建。

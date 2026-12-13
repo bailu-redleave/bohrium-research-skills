@@ -38,7 +38,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "2.0.0"
 
 
 def _extract_graph(rel_obj: Any) -> tuple[list[dict[str, str]], list[dict[str, str]]]:

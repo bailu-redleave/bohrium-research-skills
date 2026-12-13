@@ -1,35 +1,50 @@
 ---
 name: diagram-arrow-layout-fixer
-description: "Scientific relation diagram arrow-direction correction and layout-restructuring engine (G02, challenge-1233bebf). Parses /input/relations.json to build an authoritative node/directed-edge checklist, blocks reversed or dropped arrows, guides clean horizontal-to-vertical (or target-orientation) diagram regeneration with zero label overlap, and delivers figure.png, changes.md, and contract-adapted result.json."
+description: Dual-track scientific relation diagram arrow-direction correction and layout restructuring engine (G02). Combines deterministic topological layered SVG+PNG rendering (`render_diagram.py`, mathematically zero reversed/dropped arrows in vertical TB or horizontal LR layouts) with image-model guided editing, relations.json anti-reversal verification, and non-blocking delivery.
+license: MIT
+metadata:
+  version: "2.0.0"
+  compatibility: "Python 3.9+ with Pillow (optional cairosvg / rsvg-convert)"
 ---
 
-# 科研绘图｜G02 关系图的箭头校正与版面重排 (`diagram-arrow-layout-fixer` v1.0.0)
+# 科研绘图｜G02 关系图的箭头校正与版面重排（v2.0）
 
-围绕科研流程图、机制图与框架图，先从 `/input/relations.json` 提取 100% 权威节点与有向边清单，再指导生图/绘图工具完成箭头方向校正与清晰无遮挡版面重排（如横排转竖排），确保每一条箭头端点与方向与科学关系严格一致并交付 `figure.png`、`changes.md` 与合规 `result.json`。
+> 预算护栏：**64 请求 / 900 秒 / 16,384 tokens**。按 **盘点关系清单 (`init`) → 双轨重绘/校正（优先确定性拓扑矢量渲染保证零反向箭头） → 目视核验与非阻断交付 (`build`)** 3 步闭环。
 
-## 快速两步工作流
+## 四条硬红线
+1. **零反向、零错连、零漏边**：每一条箭头必须 100% 严格遵循 `/input/relations.json` 的 `source --> target`（尤其是汇聚/分叉/反馈边）。
+2. **版面重排清晰无遮挡**：严格落实目标方向（竖排 `vertical` / 横排 `horizontal`），节点、标签与连线无重叠。
+3. **科学内容零篡改**：不删减节点或关系标签，不捏造未给定关系。
+4. **实际交付完整**：按 `/input/case.json` 的 `output_contract` 交付真实 `/app/output/figure.png`、`changes.md`、`result.json` 及 `verify_relation_layout.py`。
 
-### 第一步：解析权威节点与有向箭头清单 (`init`)
-
-```bash
-python3 /skills/weekly-skill/scripts/relation_layout_guard.py init   --case /input/case.json   --input /input   --work /app/work   --output /app/output
-```
-
-阅读 `/app/work/corpus-digest.md`，逐条核对 `relations.json` 中的节点、`source --> target` 箭头方向（尤其是多路汇聚/分支箭头！）及 `task.md` 的目标版式要求（竖排/横排/分层）。
-
-### 第二步：按清单生成校正后图稿并执行箭头方向防反向核验 (`build`)
-
-1. 将权威有向边清单和目标版式（如从上至下竖排分层、留足文字与连线间距、避免跨线交错遮挡）作为硬约束，调用沙箱生图模型或矢量绘图工具生成清晰可读的 `/app/output/figure.png`。
-2. 目视逐条复核 `/app/output/figure.png` 中每条箭头的起终点与箭头指向是否 100% 符合 `relations.json`，并填写 `/app/work/layout-spec.json`。
-3. 运行确定性防反向与完整性校验：
+## 第 1 步：解析权威节点与有向边清单（`init`）
 
 ```bash
-python3 /skills/weekly-skill/scripts/relation_layout_guard.py build   --spec /app/work/layout-spec.json   --case /input/case.json   --input /input   --work /app/work   --output /app/output   --strict
+S=/skills/weekly-skill/scripts
+python3 "$S/relation_layout_guard.py" init --case /input/case.json --input /input --work /app/work --output /app/output
+cp /app/work/layout-spec.starter.json /app/work/layout-spec.json
 ```
 
-## 四条不可违背的 G02 红线
+阅读 `/app/work/corpus-digest.md` 及 `environment/resources.yaml`，逐条核对 `relations.json` 的每条 `source --> target` 箭头与目标版式方向。
 
-1. **零反向、零错连、零漏边**：每条有向边严格对照 `relations.json`，脚本自动拦截反向箭头与遗漏边。
-2. **版面重排清晰无遮挡**：满足目标版面方向，节点、文字标签与连线间距充足。
-3. **科学内容完整保真**：不删减任何节点或关系标签，不捏造未给关系。
-4. **交付三件套**：`/app/output/figure.png`、`changes.md`、`result.json` 及 `verify_relation_layout.py`。
+## 第 2 步：双轨校正箭头与重排版面
+
+### 轨道 A（优先：流程图/机制框图/框架图 — 数学保证零反向零漏边！）
+直接用确定性拓扑分层渲染器由 `relations.json` 生成纯净矢量 `figure.svg` 并高分栅格化为 `/app/output/figure.png`：
+```bash
+python3 "$S/render_diagram.py" --relations /input/relations.json \
+  --out-svg /app/output/figure.svg --out-png /app/output/figure.png --orientation vertical
+```
+（目标为横排时改 `--orientation horizontal`；需要更丰富样式时可基于此 SVG 进一步精修配色与中文标签再栅格化。）
+
+### 轨道 B（需保留复杂手绘插画/图标时 — 生图模型辅助重绘）
+将 `relations.json` 全部 `source --> target` 逐条写入生图约束与目标版式（竖排/横排），生成图后**逐条目视核对每一根箭头的箭头尖端方向**，发现任一反向立即返修或回退轨道 A 确定性绘制。
+
+## 第 3 步：防反向校验与非阻断交付（`build`）
+
+完善 `/app/work/layout-spec.json`（核对 `target_orientation`、`verified_nodes`、`verified_edges`、`arrow_corrections`、`layout_changes_summary`），运行默认非阻断校验（`rc=0`，问题写入 `validation.json` 供定点修正后重跑至 `BUILD PASS`）：
+```bash
+python3 "$S/relation_layout_guard.py" build --spec /app/work/layout-spec.json \
+  --case /input/case.json --input /input --work /app/work --output /app/output
+python3 /app/output/verify_relation_layout.py /app/output
+```
