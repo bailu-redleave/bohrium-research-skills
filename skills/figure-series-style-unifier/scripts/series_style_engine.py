@@ -46,9 +46,22 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "2.0.0"
+ENGINE_VERSION = "2.1.0"
 HEX_RE = re.compile(r"#[0-9A-Fa-f]{3,6}\b")
 RGB_RE = re.compile(r"rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)", re.I)
+
+CSS_NAMED_COLORS = {
+    "black": "#000000", "white": "#ffffff", "red": "#ff0000", "green": "#008000",
+    "blue": "#0000ff", "yellow": "#ffff00", "cyan": "#00ffff", "magenta": "#ff00ff",
+    "orange": "#ffa500", "purple": "#800080", "gray": "#808080", "grey": "#808080",
+    "lightgray": "#d3d3d3", "lightgrey": "#d3d3d3", "darkgray": "#a9a9a9", "darkgrey": "#a9a9a9",
+    "silver": "#c0c0c0", "navy": "#000080", "teal": "#008080", "maroon": "#800000",
+    "olive": "#808000", "brown": "#a52a2a", "pink": "#ffc0cb", "gold": "#ffd700",
+    "coral": "#ff7f50", "tomato": "#ff6347", "crimson": "#dc143c", "steelblue": "#4682b4",
+    "cornflowerblue": "#6495ed", "royalblue": "#4169e1", "skyblue": "#87ceeb",
+    "forestgreen": "#228b22", "seagreen": "#2e8b57", "slategray": "#708090",
+    "slategrey": "#708090", "indigo": "#4b0082", "violet": "#ee82ee",
+}
 
 
 def _safe_rel(p: pathlib.Path, root: pathlib.Path) -> str:
@@ -60,6 +73,8 @@ def _safe_rel(p: pathlib.Path, root: pathlib.Path) -> str:
 
 def _norm_color(val: str) -> str:
     s = val.strip().lower()
+    if s in CSS_NAMED_COLORS:
+        return CSS_NAMED_COLORS[s]
     if re.fullmatch(r"#[0-9a-f]{3}", s):
         return f"#{s[1]*2}{s[2]*2}{s[3]*2}"
     m = RGB_RE.fullmatch(s)
@@ -67,6 +82,197 @@ def _norm_color(val: str) -> str:
         r, g, b = (max(0, min(255, int(m.group(i)))) for i in (1, 2, 3))
         return f"#{r:02x}{g:02x}{b:02x}"
     return s
+
+
+def _extract_palette_hexes(obj: Any) -> set[str]:
+    """Recursively collect all normalized hex colors from style_tokens / style.json."""
+    out: set[str] = set()
+    if isinstance(obj, str):
+        for m in HEX_RE.findall(obj):
+            out.add(_norm_color(m))
+        for m in RGB_RE.finditer(obj):
+            out.add(_norm_color(m.group(0)))
+        if obj.strip().lower() in CSS_NAMED_COLORS:
+            out.add(CSS_NAMED_COLORS[obj.strip().lower()])
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            out.update(_extract_palette_hexes(v))
+    elif isinstance(obj, list):
+        for v in obj:
+            out.update(_extract_palette_hexes(v))
+    return out
+
+
+def _parse_num(raw: str | None, default: float = 0.0) -> float:
+    if raw is None:
+        return default
+    m = re.match(r"^\s*([-+]?\d+(?:\.\d+)?)", str(raw))
+    return float(m.group(1)) if m else default
+
+
+def _svg_element_bbox(el: ET.Element) -> list[float] | None:
+    """Estimate [x, y, w, h] for an SVG shape or composite <g> from child geometry."""
+    xs: list[float] = []
+    ys: list[float] = []
+
+    def _collect(node: ET.Element) -> None:
+        t = node.tag.split("}")[-1]
+        if t in ("rect", "image"):
+            x, y = _parse_num(node.get("x")), _parse_num(node.get("y"))
+            w, h = _parse_num(node.get("width")), _parse_num(node.get("height"))
+            if w > 0 and h > 0:
+                xs.extend((x, x + w)); ys.extend((y, y + h))
+        elif t == "circle":
+            cx, cy, r = _parse_num(node.get("cx")), _parse_num(node.get("cy")), _parse_num(node.get("r"))
+            if r > 0:
+                xs.extend((cx - r, cx + r)); ys.extend((cy - r, cy + r))
+        elif t == "ellipse":
+            cx, cy = _parse_num(node.get("cx")), _parse_num(node.get("cy"))
+            rx, ry = _parse_num(node.get("rx")), _parse_num(node.get("ry"))
+            if rx > 0 and ry > 0:
+                xs.extend((cx - rx, cx + rx)); ys.extend((cy - ry, cy + ry))
+        elif t == "line":
+            xs.extend((_parse_num(node.get("x1")), _parse_num(node.get("x2"))))
+            ys.extend((_parse_num(node.get("y1")), _parse_num(node.get("y2"))))
+        elif t in ("polygon", "polyline"):
+            nums = [float(n) for n in re.findall(r"[-+]?\d+(?:\.\d+)?", node.get("points") or "")]
+            xs.extend(nums[0::2]); ys.extend(nums[1::2])
+        elif t == "path":
+            # Parse absolute M/L/C/Q/S/T coordinate pairs when present
+            d = node.get("d") or ""
+            toks = re.findall(r"[A-Za-z]|[-+]?\d+(?:\.\d+)?", d)
+            cx = cy = 0.0
+            i, cmd = 0, ""
+            while i < len(toks):
+                if toks[i].isalpha():
+                    cmd = toks[i]; i += 1
+                    continue
+                if cmd in ("M", "L", "T") and i + 1 < len(toks):
+                    cx, cy = float(toks[i]), float(toks[i + 1]); xs.append(cx); ys.append(cy); i += 2
+                elif cmd in ("m", "l", "t") and i + 1 < len(toks):
+                    cx += float(toks[i]); cy += float(toks[i + 1]); xs.append(cx); ys.append(cy); i += 2
+                elif cmd == "H":
+                    cx = float(toks[i]); xs.append(cx); ys.append(cy); i += 1
+                elif cmd == "h":
+                    cx += float(toks[i]); xs.append(cx); ys.append(cy); i += 1
+                elif cmd == "V":
+                    cy = float(toks[i]); xs.append(cx); ys.append(cy); i += 1
+                elif cmd == "v":
+                    cy += float(toks[i]); xs.append(cx); ys.append(cy); i += 1
+                elif cmd in ("C", "S", "Q") and i + 1 < len(toks):
+                    x_v, y_v = float(toks[i]), float(toks[i + 1]); xs.append(x_v); ys.append(y_v); cx, cy = x_v, y_v; i += 2
+                else:
+                    i += 1
+        elif t == "g":
+            for ch in node:
+                if ch.tag.split("}")[-1] != "text":
+                    _collect(ch)
+
+    _collect(el)
+    if not xs or not ys:
+        return None
+    x0, x1 = min(xs), max(xs)
+    y0, y1 = min(ys), max(ys)
+    if x1 <= x0 or y1 <= y0:
+        return None
+    return [round(x0, 2), round(y0, 2), round(x1 - x0, 2), round(y1 - y0, 2)]
+
+
+def _profile_raster(path: pathlib.Path) -> dict[str, Any]:
+    """Profile raster dimensions, aspect ratio, border background hex, and dominant palette colors."""
+    try:
+        with contextlib.redirect_stdout(sys.stderr):
+            from PIL import Image
+    except ImportError:
+        return {"available": False}
+    try:
+        with Image.open(path) as raw:
+            raw.load()
+            rgba = raw.convert("RGBA")
+            rgb = Image.alpha_composite(Image.new("RGBA", rgba.size, "white"), rgba).convert("RGB")
+        w, h = rgb.size
+        pts = [
+            rgb.getpixel((0, 0)), rgb.getpixel((max(0, w - 1), 0)),
+            rgb.getpixel((0, max(0, h - 1))), rgb.getpixel((max(0, w - 1), max(0, h - 1))),
+            rgb.getpixel((w // 2, 0)), rgb.getpixel((w // 2, max(0, h - 1))),
+        ]
+        br = sorted(p[0] for p in pts)[len(pts) // 2]
+        bg = sorted(p[1] for p in pts)[len(pts) // 2]
+        bb = sorted(p[2] for p in pts)[len(pts) // 2]
+        border_hex = f"#{br:02x}{bg:02x}{bb:02x}"
+        small = rgb.resize((96, max(16, int(round(96 * h / float(max(1, w)))))), resample=getattr(Image, "Resampling", Image).BOX)
+        quant = small.quantize(colors=10).convert("RGB")
+        raw_cols = quant.getcolors(maxcolors=256) or []
+        raw_cols.sort(key=lambda t: t[0], reverse=True)
+        dom = []
+        for cnt, (r, g, b) in raw_cols:
+            hx = f"#{r:02x}{g:02x}{b:02x}"
+            if hx not in dom:
+                dom.append(hx)
+        return {
+            "size": [w, h],
+            "aspect_ratio": round(w / float(max(1, h)), 4),
+            "border_bg_hex": border_hex,
+            "border_bg_rgb": [br, bg, bb],
+            "dominant_colors": dom[:8],
+        }
+    except Exception as exc:
+        return {"error": str(exc)}
+
+
+def _raster_series_consistency(paths: list[pathlib.Path]) -> dict[str, Any]:
+    """Quantify cross-panel consistency across raster outputs (aspect ratio, background, palette similarity)."""
+    if not paths:
+        return {}
+    profiles = {p.name: _profile_raster(p) for p in paths}
+    valid = {k: v for k, v in profiles.items() if "size" in v}
+    if not valid:
+        return {"panels": profiles}
+    ratios = [v["aspect_ratio"] for v in valid.values()]
+    ar_spread = round(max(ratios) - min(ratios), 4) if len(ratios) > 1 else 0.0
+    bgs = [v["border_bg_rgb"] for v in valid.values()]
+    max_bg_delta = 0
+    for i in range(len(bgs)):
+        for j in range(i + 1, len(bgs)):
+            d = max(abs(bgs[i][c] - bgs[j][c]) for c in range(3))
+            if d > max_bg_delta:
+                max_bg_delta = d
+    # Quantized coarse RGB color-histogram cosine similarity (excluding near-white background)
+    sim_min = None
+    try:
+        with contextlib.redirect_stdout(sys.stderr):
+            from PIL import Image
+        import math
+        vecs: list[list[float]] = []
+        for name in valid:
+            p = next(x for x in paths if x.name == name)
+            with Image.open(p) as raw:
+                rgba = raw.convert("RGBA")
+                rgb = Image.alpha_composite(Image.new("RGBA", rgba.size, "white"), rgba).convert("RGB").resize((64, 64))
+            bins = [0.0] * 64
+            data = rgb.get_flattened_data() if hasattr(rgb, "get_flattened_data") else rgb.getdata()
+            for r, g, b in data:
+                if r > 240 and g > 240 and b > 240:
+                    continue
+                idx = ((r >> 6) << 4) | ((g >> 6) << 2) | (b >> 6)
+                bins[idx] += 1.0
+            norm = math.sqrt(sum(v * v for v in bins))
+            if norm > 0:
+                vecs.append([v / norm for v in bins])
+        if len(vecs) >= 2:
+            sims = [sum(a * b for a, b in zip(vecs[i], vecs[j])) for i in range(len(vecs)) for j in range(i + 1, len(vecs))]
+            sim_min = round(min(sims), 4)
+    except Exception:
+        pass
+    return {
+        "panel_count": len(valid),
+        "dimensions_by_panel": {k: v["size"] for k, v in valid.items()},
+        "aspect_ratio_spread": ar_spread,
+        "border_bg_hex_by_panel": {k: v["border_bg_hex"] for k, v in valid.items()},
+        "max_bg_rgb_delta": max_bg_delta,
+        "min_palette_cosine_similarity": sim_min,
+        "dominant_colors_by_panel": {k: v["dominant_colors"][:5] for k, v in valid.items()},
+    }
 
 
 def _probe_environment(input_dir: pathlib.Path) -> dict[str, Any]:
@@ -100,6 +306,7 @@ def _profile_svg(path: pathlib.Path) -> dict[str, Any]:
         return {"parse_error": str(exc)}
     colors: set[str] = set()
     fonts: set[str] = set()
+    stroke_widths: set[str] = set()
     slots: list[dict[str, Any]] = []
     texts: list[str] = []
     has_markers = False
@@ -111,27 +318,43 @@ def _profile_svg(path: pathlib.Path) -> dict[str, Any]:
             t = "".join(el.itertext()).strip()
             if t:
                 texts.append(t)
-        if tag in ("rect", "image") and el.get("id") and len(el) == 0 and el.get("width") and el.get("height"):
-            slots.append({"id": el.get("id"), "tag": tag, "x": el.get("x", "0"), "y": el.get("y", "0"), "w": el.get("width"), "h": el.get("height")})
+        el_id = el.get("id")
+        if el_id:
+            if tag in ("rect", "image") and len(el) == 0 and el.get("width") and el.get("height"):
+                slots.append({"id": el_id, "tag": tag, "x": el.get("x", "0"), "y": el.get("y", "0"), "w": el.get("width"), "h": el.get("height")})
+            elif tag in ("circle", "ellipse"):
+                bb = _svg_element_bbox(el)
+                if bb:
+                    slots.append({"id": el_id, "tag": tag, "slot_box": bb})
+            elif tag == "g" and any(k in el_id.lower() for k in ("icon", "asset", "slot", "glyph", "tube", "incub", "reader", "equip", "symbol")):
+                has_txt = any(ch.tag.split("}")[-1] == "text" for ch in el.iter())
+                bb = _svg_element_bbox(el)
+                if bb and not has_txt:
+                    slots.append({"id": el_id, "tag": "g", "allow_group_replace": True, "slot_box": bb})
         for k, v in el.attrib.items():
             kl = k.split("}")[-1]
-            if kl in ("fill", "stroke", "stop-color", "color") and v.strip().lower() not in ("none", "transparent", "currentcolor"):
+            if kl in ("fill", "stroke", "stop-color", "color") and v.strip().lower() not in ("none", "transparent", "currentcolor") and not v.strip().startswith("url("):
                 colors.add(_norm_color(v))
             elif kl == "font-family" and v.strip():
                 fonts.add(v.strip())
+            elif kl == "stroke-width" and v.strip():
+                stroke_widths.add(v.strip())
             elif kl == "style":
-                for mk, mv in re.findall(r"(fill|stroke|font-family)\s*:\s*([^;]+)", v):
+                for mk, mv in re.findall(r"(fill|stroke|font-family|stroke-width)\s*:\s*([^;]+)", v):
                     if mk == "font-family":
                         fonts.add(mv.strip())
-                    elif mv.strip().lower() not in ("none", "transparent"):
+                    elif mk == "stroke-width":
+                        stroke_widths.add(mv.strip())
+                    elif mv.strip().lower() not in ("none", "transparent") and not mv.strip().startswith("url("):
                         colors.add(_norm_color(mv))
     return {
         "viewBox": root.get("viewBox"),
         "width": root.get("width"),
         "height": root.get("height"),
-        "colors": sorted(colors)[:24],
+        "colors": sorted(colors)[:30],
         "fonts": sorted(fonts)[:12],
-        "slots": slots[:20],
+        "stroke_widths": sorted(stroke_widths)[:12],
+        "slots": slots[:24],
         "text_count": len(texts),
         "texts_sample": texts[:20],
         "has_markers_or_masks": has_markers,
@@ -169,6 +392,7 @@ def cmd_init(args: argparse.Namespace) -> int:
 
     svgs, rasters, configs = [], [], []
     svg_profiles: dict[str, Any] = {}
+    raster_profiles: dict[str, Any] = {}
     style_obj: dict[str, Any] = {}
     assets_map: dict[str, Any] = {}
     terms_rows: list[dict[str, str]] = []
@@ -186,6 +410,7 @@ def cmd_init(args: argparse.Namespace) -> int:
             svg_profiles[rel] = _profile_svg(p)
         elif ext in {".png", ".jpg", ".jpeg", ".webp"}:
             rasters.append(rel)
+            raster_profiles[rel] = _profile_raster(p)
         elif ext == ".json":
             configs.append(rel)
             try:
@@ -214,15 +439,28 @@ def cmd_init(args: argparse.Namespace) -> int:
     if not main_svgs:
         main_svgs = [s for s in svgs if pathlib.Path(s).name not in asset_files] or svgs
 
+    target_palette = _extract_palette_hexes(style_obj)
+    off_palette_by_svg: dict[str, list[str]] = {}
+    if target_palette:
+        neutrals = {"#ffffff", "#000000", "#fefefe", "#fafafa"}
+        for srel in main_svgs:
+            cols = svg_profiles.get(srel, {}).get("colors", [])
+            off = [c for c in cols if c.startswith("#") and c not in target_palette and c not in neutrals]
+            if off:
+                off_palette_by_svg[srel] = off
+
     idx = {
         "engine_version": ENGINE_VERSION,
         "case_id": cid,
         "svg_files": svgs,
         "main_svgs_detected": main_svgs,
         "raster_files": rasters,
+        "raster_profiles": raster_profiles,
         "config_files": configs,
         "svg_profiles": svg_profiles,
         "style_detected": style_obj,
+        "target_palette_hexes": sorted(target_palette),
+        "off_palette_by_svg": off_palette_by_svg,
         "assets_map_detected": assets_map,
         "terms_count": len(terms_rows),
         "term_map_detected": term_map,
@@ -234,7 +472,7 @@ def cmd_init(args: argparse.Namespace) -> int:
     digest = [
         f"# G01 系列图素材与风格统一清单 — `{cid}`",
         "",
-        f"- **主 SVG 候选**: `{main_svgs}` | **全部 SVG**: `{len(svgs)}` | **位图**: `{rasters}` | **术语映射**: `{len(term_map)}`",
+        f"- **推荐主轨**: `{'Track A (SVG 矢量统一)' if main_svgs else 'Track B (位图/生图模型统一)'}` | **主 SVG**: `{main_svgs}` | **位图**: `{rasters}` | **术语映射**: `{len(term_map)}`",
         f"- **运行环境**: `resources.yaml={env_info['resources_yaml_path'] or 'not_found'}` | packages=`{env_info['packages']}` | cli=`{env_info['cli_tools']}`",
         "",
     ]
@@ -248,17 +486,32 @@ def cmd_init(args: argparse.Namespace) -> int:
         "",
         "## 2. 风格、素材与术语配置",
         "```json",
-        json.dumps({"style": style_obj, "assets_map": assets_map, "term_map": term_map}, ensure_ascii=False, indent=2)[:4000],
+        json.dumps({"style": style_obj, "target_palette_hexes": sorted(target_palette), "assets_map": assets_map, "term_map": term_map}, ensure_ascii=False, indent=2)[:4000],
         "```",
         "",
-        "## 3. 各 SVG 面板自动画像（色值 / 字体 / 图标槽位 / 标签）",
     ]
-    for srel in svgs[:16]:
-        pr = svg_profiles.get(srel, {})
-        digest.append(
-            f"- `{srel}`: viewBox=`{pr.get('viewBox')}` | fonts=`{pr.get('fonts')}` | colors=`{pr.get('colors')}` | "
-            f"slots=`{[x['id'] for x in pr.get('slots', [])]}` | texts={pr.get('texts_sample', [])[:8]}"
-        )
+    if svgs:
+        digest.append("## 3. 各 SVG 面板自动画像与色板偏差")
+        for srel in svgs[:16]:
+            pr = svg_profiles.get(srel, {})
+            off_c = off_palette_by_svg.get(srel, [])
+            digest.append(
+                f"- `{srel}`: viewBox=`{pr.get('viewBox')}` | fonts=`{pr.get('fonts')}` | strokes=`{pr.get('stroke_widths')}` | "
+                f"colors=`{pr.get('colors')}` | off_palette=`{off_c}` | slots=`{pr.get('slots', [])}` | texts={pr.get('texts_sample', [])[:8]}"
+            )
+        digest.append("")
+    if rasters:
+        digest.append("## 4. 输入位图尺寸与主色板画像（供 Track B 锚定风格锁）")
+        for rrel in rasters[:16]:
+            rp = raster_profiles.get(rrel, {})
+            digest.append(
+                f"- `{rrel}`: size=`{rp.get('size')}` | aspect=`{rp.get('aspect_ratio')}` | "
+                f"border_bg=`{rp.get('border_bg_hex')}` | dominant=`{rp.get('dominant_colors', [])[:6]}`"
+            )
+        digest.append("")
+    task_p = input_dir / "task.md"
+    if task_p.is_file():
+        digest += ["## 5. `task.md` 指令", task_p.read_text(encoding="utf-8", errors="replace")[:3500]]
     write_text_lf(work_dir / "corpus-digest.md", "\n".join(digest))
 
     starter = {
@@ -460,17 +713,28 @@ def bind(raw: str, bindings: list[dict[str, Any]], root: pathlib.Path) -> tuple[
             raise ValueError("expected one target: " + key)
         parent, old = nodes[0]
         otag = old.tag.split("}")[-1]
-        is_group_slot = otag == "g" and b.get("allow_group_replace") is True and isinstance(b.get("slot_box"), list) and len(b["slot_box"]) == 4
-        if not is_group_slot:
+        is_group_slot = otag == "g" and b.get("allow_group_replace") is True
+        if is_group_slot:
+            if any(ch.tag.split("}")[-1] == "text" for ch in old.iter()):
+                raise ValueError("cannot replace group slot containing text labels: " + key)
+            sbox = b.get("slot_box") if isinstance(b.get("slot_box"), list) and len(b["slot_box"]) == 4 else _svg_element_bbox(old)
+            if not sbox:
+                raise ValueError("group slot requires slot_box or measurable child geometry: " + key)
+            x, y, w, h = (float(v) for v in sbox)
+            slot_rec = [str(v) for v in sbox]
+        elif otag in ("circle", "ellipse"):
+            sbox = b.get("slot_box") if isinstance(b.get("slot_box"), list) and len(b["slot_box"]) == 4 else _svg_element_bbox(old)
+            if not sbox:
+                raise ValueError("shape slot has no dimensions: " + key)
+            x, y, w, h = (float(v) for v in sbox)
+            slot_rec = [str(v) for v in sbox]
+        else:
             if otag not in ("rect", "image") or len(old):
                 raise ValueError("bind a dedicated image/rect slot only")
             if any(k not in old.attrib for k in ("width", "height")):
                 raise ValueError("asset slot has no dimensions")
             x, y, w, h = (float(old.get(k, "0").strip().removesuffix("px")) for k in ("x", "y", "width", "height"))
             slot_rec = [old.get(k, "0") for k in ("x", "y", "width", "height")]
-        else:
-            x, y, w, h = (float(v) for v in b["slot_box"])
-            slot_rec = [str(v) for v in b["slot_box"]]
 
         asset = local_file(root, b["asset"])
         icon = safe_svg(asset.read_text(encoding="utf-8-sig"))
@@ -483,11 +747,21 @@ def bind(raw: str, bindings: list[dict[str, Any]], root: pathlib.Path) -> tuple[
         ids = {e.get("id"): prefix + e.get("id") for e in icon.iter() if e.get("id")}
         if icon.get("id"):
             ids[icon.get("id")] = key
+        # Collect & isolate CSS classes inside asset <style> blocks instead of failing on Illustrator/Inkscape icons
+        scoped_classes: set[str] = set()
+        for e in icon.iter():
+            if e.tag.split("}")[-1] == "style" and e.text:
+                def _scope_cls(m: re.Match[str]) -> str:
+                    cname = m.group(1)
+                    scoped_classes.add(cname)
+                    return "." + prefix + cname
+                e.text = re.sub(r"\.([A-Za-z_][A-Za-z0-9_-]*)", _scope_cls, e.text)
+                e.text = re.sub(r"url\(#([^)]+)\)", lambda m: "url(#" + ids.get(m[1], m[1]) + ")", e.text)
         for e in icon.iter():
             if e.get("id"):
                 e.set("id", ids[e.get("id")])
-            if e.tag.split("}")[-1] == "style":
-                raise ValueError("inline asset CSS before binding")
+            if scoped_classes and e.get("class"):
+                e.set("class", " ".join((prefix + c) if c in scoped_classes else c for c in e.get("class", "").split()))
             for k, v in list(e.attrib.items()):
                 if k.endswith("href") and v.startswith("#"):
                     v = "#" + ids.get(v[1:], v[1:])
@@ -584,15 +858,16 @@ def render_contact_sheet(raster_paths: list[pathlib.Path], dest: pathlib.Path) -
         return None
     thumbs = []
     resamp = getattr(Image, "Resampling", Image).LANCZOS
-    max_w, max_h = 460, 360
-    for p in raster_paths[:8]:
+    max_w, max_h = 520, 400
+    for p in raster_paths[:12]:
         try:
             with Image.open(p) as raw:
+                orig_w, orig_h = raw.size
                 rgba = raw.convert("RGBA")
                 white = Image.new("RGBA", rgba.size, "white")
                 rgb = Image.alpha_composite(white, rgba).convert("RGB")
                 rgb.thumbnail((max_w, max_h), resample=resamp)
-                thumbs.append((p.name, rgb))
+                thumbs.append((f"{p.name} ({orig_w}x{orig_h})", rgb))
         except Exception:
             continue
     if not thumbs:
@@ -760,53 +1035,115 @@ def cmd_build(args: argparse.Namespace) -> int:
     if not delivered:
         errors.append("No unified series figures delivered under /app/output/.")
 
-    # Cross-panel consistency audit across processed SVGs
+    # Cross-panel consistency audit across ALL delivered SVGs (including newly authored/replaced panels) + rasters
+    all_delivered_svgs = [df for df in delivered if df.lower().endswith(".svg") and (output_dir / df).is_file()]
+    # Auto-render PNG previews for newly authored/replaced delivered SVGs so they appear on the contact sheet
+    if spec.get("png_previews", True):
+        for sname in all_delivered_svgs:
+            if sname not in processed_svgs:
+                png = (output_dir / sname).with_suffix(".png")
+                if not png.is_file():
+                    try:
+                        render_backends[png.name] = render((output_dir / sname).read_text(encoding="utf-8-sig"), png)
+                        raster_for_sheet.append(png)
+                    except Exception:
+                        pass
+
     svg_fonts_after: dict[str, list[str]] = {}
     svg_colors_after: dict[str, list[str]] = {}
-    for sname in processed_svgs:
+    off_font_panels: list[str] = []
+    off_palette_after: dict[str, list[str]] = {}
+    remaining_terms: dict[str, list[str]] = {}
+    allowed_palette = _extract_palette_hexes(st) | {_norm_color(v) for v in color_map.values() if isinstance(v, str)} | {"#ffffff", "#000000"}
+    canon_font = str(st.get("font_family") or "").strip()
+    for sname in all_delivered_svgs:
         sf = output_dir / sname
-        if sf.is_file():
-            prof = _profile_svg(sf)
-            svg_fonts_after[sname] = prof.get("fonts", [])
-            svg_colors_after[sname] = prof.get("colors", [])
+        prof = _profile_svg(sf)
+        fnts = prof.get("fonts", [])
+        cols = prof.get("colors", [])
+        svg_fonts_after[sname] = fnts
+        svg_colors_after[sname] = cols
+        if canon_font and any(f != canon_font for f in fnts):
+            off_font_panels.append(sname)
+        if len(allowed_palette) > 2:
+            off_c = [c for c in cols if c.startswith("#") and c not in allowed_palette]
+            if off_c:
+                off_palette_after[sname] = off_c
+        if term_map:
+            raw_txt = " ".join(prof.get("texts_sample", []))
+            try:
+                root_s = ET.fromstring(sf.read_text(encoding="utf-8-sig"))
+                raw_txt = "\n".join("".join(el.itertext()) for el in root_s.iter() if el.tag.split("}")[-1] == "text")
+            except Exception:
+                pass
+            leaked = [
+                k for k in term_map
+                if k and re.search(
+                    (r"(?<![A-Za-z0-9_])" if k[0].isascii() and k[0].isalnum() else "")
+                    + re.escape(k)
+                    + (r"(?![A-Za-z0-9_])" if k[-1].isascii() and k[-1].isalnum() else ""),
+                    raw_txt,
+                )
+            ]
+            if leaked:
+                remaining_terms[sname] = leaked
+
+    if off_font_panels:
+        warnings.append(f"off_font_panels_detected: {off_font_panels} (expected `{canon_font}`)")
+    if off_palette_after:
+        warnings.append(f"off_palette_colors_remaining: {off_palette_after}")
+    if remaining_terms:
+        warnings.append(f"non_canonical_terms_remaining: {remaining_terms}")
+
+    raster_consistency = _raster_series_consistency(raster_for_sheet)
+    if raster_consistency.get("aspect_ratio_spread", 0.0) > 0.12:
+        warnings.append(f"raster_aspect_ratio_drift: spread={raster_consistency['aspect_ratio_spread']} across {raster_consistency.get('dimensions_by_panel')}")
+    if raster_consistency.get("max_bg_rgb_delta", 0) > 20:
+        warnings.append(f"raster_background_drift: max_bg_rgb_delta={raster_consistency['max_bg_rgb_delta']} ({raster_consistency.get('border_bg_hex_by_panel')})")
+
     consistency_audit = {
-        "canonical_font_family": st.get("font_family"),
+        "canonical_font_family": canon_font,
+        "uniform_font_family": len(off_font_panels) == 0,
+        "off_font_panels": off_font_panels,
         "svg_fonts_by_panel": svg_fonts_after,
         "svg_colors_by_panel": svg_colors_after,
+        "off_palette_colors_by_panel": off_palette_after,
+        "remaining_source_terms": remaining_terms,
+        "raster_series_consistency": raster_consistency,
         "render_backends": render_backends,
     }
     contact_meta = render_contact_sheet(raster_for_sheet, work_dir / "series_contact_sheet.png")
 
-    combined_svg_txt = "\n".join((output_dir / f).read_text(encoding="utf-8", errors="replace") for f in processed_svgs if (output_dir / f).is_file())
+    combined_svg_txt = "\n".join((output_dir / f).read_text(encoding="utf-8", errors="replace") for f in all_delivered_svgs if (output_dir / f).is_file())
     for item in spec.get("preserved_scientific_items", []) or []:
         s = str(item).strip()
         if s and combined_svg_txt and s not in combined_svg_txt and s not in _html.unescape(combined_svg_txt):
             errors.append(f"preserved_scientific_item_lost: `{s}`")
 
-    write_json_lf(
-        output_dir / "unified-style-config.json",
-        {
-            "case_id": cid,
-            "engine_version": ENGINE_VERSION,
-            "style_tokens": st,
-            "raster_checks": checks,
-            "color_remapping": color_map,
-            "term_replacements": term_map,
-            "consistency_audit": consistency_audit,
+    style_cfg_payload = {
+        "case_id": cid,
+        "engine_version": ENGINE_VERSION,
+        "style_tokens": st,
+        "raster_checks": checks,
+        "color_remapping": color_map,
+        "term_replacements": term_map,
+        "consistency_audit": consistency_audit,
+        "reuse_recipe": {
+            "description": "Apply identical style_tokens, color_remapping, term_replacements, and asset_bindings to any newly added or replaced figure.",
+            "cli_command": "python3 /skills/weekly-skill/scripts/series_style_engine.py build --spec /app/work/series-spec.json --case /input/case.json --input /input --work /app/work --output /app/output",
         },
-    )
-    write_json_lf(
-        output_dir / "assets-mapping.json",
-        {
-            "case_id": cid,
-            "engine_version": ENGINE_VERSION,
-            "assets_map": spec.get("assets_map", {}),
-            "asset_bindings": bindings,
-            "panels": panels,
-            "contact_sheet": contact_meta,
-            "output_sha256": digests,
-        },
-    )
+    }
+    assets_map_payload = {
+        "case_id": cid,
+        "engine_version": ENGINE_VERSION,
+        "assets_map": spec.get("assets_map", {}),
+        "asset_bindings": bindings,
+        "panels": panels,
+        "contact_sheet": contact_meta,
+        "output_sha256": digests,
+    }
+    write_json_lf(output_dir / "unified-style-config.json", style_cfg_payload)
+    write_json_lf(output_dir / "assets-mapping.json", assets_map_payload)
     write_text_lf(output_dir / "verify_series_style.py", _render_verify_script())
 
     base_result: dict[str, Any] = {
@@ -826,8 +1163,18 @@ def cmd_build(args: argparse.Namespace) -> int:
         for k, v in contract.items():
             if isinstance(v, dict) and v.get("type") == "path":
                 rel = v.get("value") or base_result.get(k)
-                if isinstance(rel, str) and rel and not pathlib.Path(rel).is_absolute() and ".." not in pathlib.Path(rel).parts and (output_dir / rel).is_file():
-                    base_result[k] = rel
+                if isinstance(rel, str) and rel and not pathlib.Path(rel).is_absolute() and ".." not in pathlib.Path(rel).parts:
+                    target_p = output_dir / rel
+                    if not target_p.is_file() and target_p.suffix.lower() == ".json":
+                        kl = k.lower()
+                        if any(tok in kl for tok in ("style", "config", "theme", "token")):
+                            write_json_lf(target_p, style_cfg_payload)
+                        elif any(tok in kl for tok in ("asset", "map", "icon")):
+                            write_json_lf(target_p, assets_map_payload)
+                    if target_p.is_file():
+                        base_result[k] = rel
+                    elif v.get("required", True):
+                        errors.append("missing contract path: " + k)
                 elif v.get("required", True):
                     errors.append("missing contract path: " + k)
     if errors:

@@ -1,4 +1,4 @@
-# 科研绘图·系列图的素材与风格统一（v2.0）
+# 科研绘图·系列图的素材与风格统一（v2.1）
 
 ## 好任务
 
@@ -7,15 +7,15 @@
 ## 好作品
 
 采用 `init → 选轨统一 → build + 联图目视复核` 闭环架构（入口 [SKILL.md](SKILL.md)，详尽规则见 [references/domain-rules.md](references/domain-rules.md)）：
-1. **自动画像与建账（`init`）**：扫描全部输入 SVG、位图、`style.json`、`assets_map.json`、`terms.csv` 与 `environment/resources.yaml`，自动提取每张 SVG 的 `viewBox`、色板、字体、图标槽位 ID 和标签列表，并自动将 `terms.csv` 预填为 `term_replacements`。
+1. **自动画像与偏差诊断（`init`）**：扫描全部输入 SVG、位图、`style.json`、`assets_map.json`、`terms.csv` 与 `environment/resources.yaml`，自动提取每张 SVG 的 `viewBox`、色板、偏差色值 `off_palette`、字体、线宽与图标槽位（含自动测框的 `<g>`/`circle`），提取每张输入位图的尺寸、宽高比、边缘底色与主色板，并自动预填 `terms.csv`。
 2. **双轨统一引擎（`scripts/series_style_engine.py`）**：
-   - **SVG 轨**：支持 `#rgb`/`#rrggbb`/`rgb()` 色值归一、整词术语替换、带 ID 隔离与 SHA-256 追溯的素材槽位绑定（支持 `rect`/`image` 与显式 `<g>` 占位组）、`<marker>` 感知的多后端 PNG 渲染，以及逐标签数值/单位大小写/比较符/上下标/变换矩阵硬核验。
-   - **生图模型轨**：提供跨图风格锁提示词规范、位图非空/尺寸/区域墨迹/直箭头方向检查，并与 SVG 轨共享跨面板联审拼版图 `series_contact_sheet.png` 与 `consistency_audit`。
-3. **非阻断交付与独立验真（`build` + `verify_series_style.py`）**：默认非阻断输出统一成图、`unified-style-config.json`、`assets-mapping.json`、`validation.json`、`result.json` 与独立复核脚本。
+   - **SVG 轨**：支持 `#rgb`/`#rrggbb`/`rgb()`/CSS 颜色名统一、整词术语替换、带 ID 与 `<style>` 类名隔离的素材槽位绑定（支持 `rect`/`image`/`circle`/`ellipse` 与自动测框 `<g>` 占位组）、`<marker>` 感知的多后端 PNG 渲染（含增补/替换 SVG 自动补渲染），以及逐标签数值/单位大小写/比较符/上下标/变换矩阵硬核验。
+   - **生图模型轨**：明确锚点首图锁定 + 全素材共同传入协议，提供跨图量化一致性审计（`aspect_ratio_spread`、`max_bg_rgb_delta`、量化调色板余弦相似度）、位图非空/区域墨迹/直箭头检查，并与 SVG 轨共享跨图联审拼版图 `series_contact_sheet.png`。
+3. **非阻断交付、契约路径对齐与独立验真（`build` + `verify_series_style.py`）**：输出统一成图、含 `reuse_recipe` 与 `consistency_audit` 的 `unified-style-config.json`、`assets-mapping.json`（并自动对齐 `output_contract` 指定的 JSON 路径）、`validation.json`、`result.json` 与独立复核脚本。
 
 ## 好效果
 
 全部验证基于本地合成 SVG 与合成位图离线完成（未接触平台隐藏素材，不编造线上分数）：
-- **全量单测**：通过 `tests/` 全部测试（涵盖 XML/CSS 归一、`#rgb`/`rgb()` 颜色映射、`<g>` 占位组与 `rect`/`image` 素材绑定与真实落位渲染、嵌套变换/数值/单位大小写/上下标/比较符防漂移、位图箭头方向检测、`init` 自动 SVG 画像与 `terms.csv` 导入及 `series_contact_sheet.png` 联图生成），0 失败、0 跳过。
+- **全量单测**：通过 `tests/` 全部 17 项测试（涵盖 XML/CSS 归一、`#rgb`/`rgb()`/CSS 颜色名映射、含内部 `<style>` 隔离与自动测框的 `<g>`/`rect`/`image` 素材绑定与落位渲染、嵌套变换/数值/单位大小写/上下标/比较符防漂移、位图箭头与跨图一致性审计、`output_contract` 路径自动对齐及 `series_contact_sheet.png` 生成），0 失败、0 跳过。
 - **消融对抗**：通过 `benchmarks/run_ablation.py` 全部 6 项反作弊探针（缺风格令牌、缺目标 SVG、缺声明交付图、科学项丢失、空交付拦截、恶意/非法 SVG XML 拦截）。
 - **限制说明**：复杂 SVG 滤镜或字体缺失场景仍须目视核对联审图；位图区域墨迹与直箭头检查不替代对曲线箭头与复杂对象身份的人工/视觉模型核查。
