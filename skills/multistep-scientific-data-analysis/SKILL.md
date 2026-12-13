@@ -3,11 +3,11 @@ name: multistep-scientific-data-analysis
 description: Reproducible 5-stage scientific data analysis orchestrator for CSV/TSV/JSON tables and read-only SQLite databases. Performs immutable input snapshotting, full-column profiling, CSV-vs-SQLite parity auditing, non-silent cleaning & join ledgers with AST-safe derived columns, assumption-checked parametric/non-parametric statistics (Welch t, exact DP Mann-Whitney U, Welch/one-way ANOVA, Kruskal-Wallis + Holm post-hoc, exact 2x2 Fisher, OLS with SE/CI/VIF/5-fold CV, correlation heatmaps), editable SVG/300-DPI PNG charts, single-source {{metric_key}} report backfill, and reproduce_pipeline.py delivery.
 license: MIT
 metadata:
-  version: "2.3.0"
-  compatibility: "Python 3.9+ stdlib core (incl. sqlite3); optional NumPy/SciPy/Matplotlib"
+  version: "2.4.0"
+  compatibility: "Python 3.9+ stdlib core (incl. sqlite3); optional NumPy/SciPy/Matplotlib/Pillow"
 ---
 
-# 多步骤科研数据分析编排引擎（Multistep Scientific Data Analysis v2.3）
+# 多步骤科研数据分析编排引擎（Multistep Scientific Data Analysis v2.4）
 
 > 预算护栏：**64 请求 / 900 秒 / 16,384 tokens**。坚持 **2 命令闭环（`init` 全列画像 → 编写 `pipeline-spec.json` 与 `report-template.md` → `run` 执行、出图、同源回填与终验）**；详尽联表基数、精确秩检验、事后校正与占位符速查见 [references/stats-and-cleaning-rules.md](./references/stats-and-cleaning-rules.md)。
 
@@ -22,7 +22,7 @@ python3 "$SKILL_ROOT/scripts/pipeline_engine.py" init \
   --case /input/case.json --input /input --work /app/work --output /app/output
 ```
 
-自动完成：登记 `/input/` SHA-256、只读 URI 体检 SQLite 全部表并计算 `source_parity`（含 `row_multiset_match` 逐行哈希比对）、全列不截断输出 `/app/work/case-brief.md` 与 `data-inventory.json`、生成预填 `pipeline-spec.starter.json` 及早期 `partial` 检查点（含 `.checkpoint_sha`）。
+自动完成：登记 `/input/` SHA-256、只读 URI 体检 SQLite 全部表并计算 `source_parity`（含 `row_multiset_match` 逐行哈希比对）、全列不截断输出 `/app/work/case-brief.md`（含针对当前数据的 5 阶段分析蓝图）与 `data-inventory.json`、生成预填 `pipeline-spec.starter.json`、同源回填模板 `report-template.starter.md` 及早期 `partial` 检查点（含 `.checkpoint_sha`）。
 
 ## 第 2 步：编排声明式流水线与同源回填模板
 基于 `pipeline-spec.starter.json` 编写 `/app/work/pipeline-spec.json` 与 `/app/work/report-template.md`（用 `{{metric_key}}` / `{{A1.r2:.4f}}` 同源回填，杜绝手抄漂移），严格遵守 6 条红线：
@@ -34,8 +34,8 @@ python3 "$SKILL_ROOT/scripts/pipeline_engine.py" init \
    - `correlation` / `corr_matrix`：Pearson $r$ & Spearman $\rho$（$n\le 8$ 精确排列）+ 共线性预警与热图；
    - `ols_regression`：SE/$t$/$p$/95% CI/标准化 $\beta$/VIF/Durbin-Watson/5 折 CV（完美拟合不报残差检验）；
    - `chi_square`：2×2 期望频数 $<5$ 自动以双侧 Fisher 为主检验并附 Cramér's $V$；全部主检验统一 Holm-Bonferroni 校正。
-5. **可编辑出版图与单源回填**：输出 `svg.fonttype='none'` SVG（有 Matplotlib 时同步 300-DPI PNG/PDF）；正文数字 100% 从 `metrics-registry.json` 回填。
-6. **诚实降级与边界披露**：缺依赖/样本不足/奇异矩阵/多口径差异如实写入 `uncertainties`，绝不静默填 `0` 伪造指标。
+5. **全图型矢量/300-DPI 预览与单源回填**：组间对比、散点回归、相关性热图与 OLS 预测对比图全部同步输出 `svg.fonttype='none'` SVG + 300-DPI PNG/PDF 并拼合 `/app/work/pipeline_charts_overview.png`；正文数字 100% 从 `metrics-registry.json` 回填（未传模板时自动回落完整报告）。
+6. **5 阶段检查点与诚实降级**：全程落盘 `stage-checkpoints.json`（1 导入对账 → 2 清洗台账 → 3 统计校正 → 4 出版成图 → 5 同源回填），缺依赖/样本不足/奇异矩阵/多口径差异如实写入 `uncertainties`，绝不静默伪造指标。
 
 ## 第 3 步：一键执行、回填与终验（`run`）
 

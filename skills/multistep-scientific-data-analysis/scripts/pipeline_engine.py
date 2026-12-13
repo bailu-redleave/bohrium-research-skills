@@ -432,7 +432,37 @@ def cmd_init(args: argparse.Namespace) -> int:
             brief.append(f"- `{pr['file']}` vs {pr['sqlite']}: multiset={pr['row_multiset_match']} rows=`{pr['file_rows']}/{pr['sqlite_rows']}` (match=`{pr['row_count_match']}`), dups=`{pr['file_dups']}/{pr['sqlite_dups']}`, mean_diffs=`{pr['mean_diffs_gt_1e6']}`")
     if docs:
         brief.append("\n## Auxiliary Docs / Dictionaries\n" + "\n".join(f"- `{d}`" for d in docs[:15]))
+    task_md_p = input_dir / "task.md"
+    if task_md_p.is_file():
+        brief.append("\n## `/input/task.md` Excerpt\n" + task_md_p.read_text(encoding="utf-8", errors="replace").strip()[:1800])
+    # Dataset-tailored 5-stage analysis blueprint
+    t0 = tables[0] if tables else (sqlite_dbs[0]["tables"][0] if (sqlite_dbs and sqlite_dbs[0]["tables"]) else None)
+    if t0:
+        num_cs = [c["name"] for c in t0["columns"] if c["dtype"] == "numeric"]
+        cat_cs = [c["name"] for c in t0["columns"] if c["dtype"] != "numeric" and 2 <= c.get("unique_count", 0) <= 10]
+        brief.append("\n## Recommended 5-Stage Blueprint")
+        brief.append(f"- Stage 1-2 (Ingest & Clean): verify CSV-vs-SQLite parity, flag IQR outliers on numeric fields (`{num_cs[:4]}`), preserve raw rows unless explicit cleaning rule applies.")
+        if cat_cs and num_cs:
+            brief.append(f"- Stage 3 (Stats): run `describe`, `group_compare` (`{num_cs[0]}` ~ `{cat_cs[0]}` with parametric+nonparametric + Holm post-hoc + outlier sensitivity), `corr_matrix` (`{num_cs[:8]}`), and `ols_regression` if predicting a target.")
+        elif len(num_cs) >= 2:
+            brief.append(f"- Stage 3 (Stats): run `describe`, `corr_matrix` (`{num_cs[:8]}`), and `ols_regression` (`{num_cs[-1]}` ~ `{num_cs[:-1][:8]}` with SE/CI/VIF/5-fold CV).")
+        brief.append("- Stage 4-5 (Charts & Backfill): inspect `/app/work/pipeline_charts_overview.png` and fill `/app/work/report-template.starter.md` using `{{metric_key}}` placeholders.")
     write_text_lf(work_dir / "case-brief.md", "\n".join(brief))
+
+    tpl_starter = [
+        f"# Executive Findings — {inv['case_id']}",
+        "",
+        "## 1. Data Integrity & Cleaning Summary",
+        "- Raw records ingested: `{{n_rows_raw}}`; cleaned records retained: `{{n_rows_clean}}` (removed: `{{n_rows_removed}}`, IQR-flagged outliers retained for sensitivity: `{{n_outliers_flagged}}`).",
+        "",
+        "## 2. Primary Statistical Results (Single-Source Backfilled)",
+        "- Replace or extend with exact `{{A1.*}}` / `{{A2.*}}` keys from `metrics-registry.json` (e.g., effect sizes, raw `p_primary`, Holm-adjusted `p_adj_holm`, `sensitivity_without_outliers_p`, or OLS `r2`/`cv5_r2`).",
+        "",
+        "## 3. Limitations & Scope Boundaries",
+        "- Observational snapshot; associations do not establish causality. All figures and summary numbers are recomputable via `reproduce_pipeline.py`.",
+        "",
+    ]
+    write_text_lf(work_dir / "report-template.starter.md", "\n".join(tpl_starter))
 
     src_cfg: dict[str, Any] = {"type": "file", "file": tables[0]["file"], "abs_path": tables[0]["abs_path"]} if tables else (
         {"type": "sqlite", "file": sqlite_dbs[0]["file"], "abs_path": sqlite_dbs[0]["abs_path"], "table": sqlite_dbs[0]["tables"][0]["table"], "sql": None}
@@ -1125,6 +1155,122 @@ def _try_mpl_group_and_box(title: str, y_label: str, raw_groups: dict[str, list[
         return []
 
 
+def _try_mpl_scatter(title: str, x_label: str, y_label: str, xs: list[float], ys: list[float], out_dir: pathlib.Path, stem: str, subtitle: str = "", diagonal: bool = False) -> list[str]:
+    mpl = try_import_optional("matplotlib")
+    if mpl is None or len(xs) < 2:
+        return []
+    try:
+        mpl.use("Agg")
+        import matplotlib.pyplot as plt  # type: ignore
+        plt.rcParams["svg.fonttype"] = "none"
+        plt.rcParams["pdf.fonttype"] = 42
+        fig, ax = plt.subplots(figsize=(6.0, 4.0), dpi=300)
+        ax.scatter(xs, ys, color=PALETTE[0], s=22, alpha=0.72, edgecolors="white", linewidths=0.35)
+        if diagonal:
+            lo, hi = min(min(xs), min(ys)), max(max(xs), max(ys))
+            ax.plot([lo, hi], [lo, hi], color=PALETTE[1], linestyle="--", linewidth=1.4, label="y = x")
+            ax.legend(frameon=False, fontsize=8)
+        else:
+            xm, ym = sum(xs) / len(xs), sum(ys) / len(ys)
+            sxx = sum((x - xm) ** 2 for x in xs)
+            if sxx > 0:
+                sl = sum((x - xm) * (y - ym) for x, y in zip(xs, ys)) / sxx
+                ic = ym - sl * xm
+                x0, x1 = min(xs), max(xs)
+                ax.plot([x0, x1], [sl * x0 + ic, sl * x1 + ic], color=PALETTE[1], linewidth=1.5)
+        ax.set_title(title + (f"\n{subtitle}" if subtitle else ""), fontsize=10, fontweight="bold")
+        ax.set_xlabel(x_label, fontsize=9)
+        ax.set_ylabel(y_label, fontsize=9)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        ax.grid(True, color="#e5e7eb", linewidth=0.6)
+        fig.tight_layout()
+        written = []
+        for ext in ("png", "pdf"):
+            fp = out_dir / f"{stem}.{ext}"
+            fig.savefig(fp, dpi=300, bbox_inches="tight")
+            written.append(fp.name)
+        plt.close(fig)
+        return written
+    except Exception:
+        return []
+
+
+def _try_mpl_heatmap(title: str, labels: list[str], mat: list[list[Any]], out_dir: pathlib.Path, stem: str) -> list[str]:
+    mpl = try_import_optional("matplotlib")
+    if mpl is None or len(labels) < 2:
+        return []
+    try:
+        mpl.use("Agg")
+        import matplotlib.pyplot as plt  # type: ignore
+        plt.rcParams["svg.fonttype"] = "none"
+        plt.rcParams["pdf.fonttype"] = 42
+        m = len(labels)
+        clean_mat = [[(float(v) if isinstance(v, (int, float)) and math.isfinite(v) else float("nan")) for v in row] for row in mat]
+        fig, ax = plt.subplots(figsize=(max(5.5, 1.4 + m * 0.58), max(4.6, 1.4 + m * 0.52)), dpi=300)
+        im = ax.imshow(clean_mat, cmap="cividis", vmin=-1, vmax=1)
+        fig.colorbar(im, ax=ax, label="Pearson r")
+        ax.set_xticks(range(m))
+        ax.set_yticks(range(m))
+        ax.set_xticklabels([s[:14] for s in labels], rotation=42, ha="right", fontsize=7.5)
+        ax.set_yticklabels([s[:14] for s in labels], fontsize=7.5)
+        if m <= 12:
+            for i in range(m):
+                for j in range(m):
+                    v = clean_mat[i][j]
+                    if math.isfinite(v):
+                        ax.text(j, i, f"{v:.2f}", ha="center", va="center", fontsize=7, color=("white" if v < 0.05 else "#101625"))
+        ax.set_title(title, fontsize=10, fontweight="bold")
+        fig.tight_layout()
+        written = []
+        for ext in ("png", "pdf"):
+            fp = out_dir / f"{stem}.{ext}"
+            fig.savefig(fp, dpi=300, bbox_inches="tight")
+            written.append(fp.name)
+        plt.close(fig)
+        return written
+    except Exception:
+        return []
+
+
+def _render_charts_overview(png_paths: list[pathlib.Path], dest: pathlib.Path) -> str | None:
+    if not png_paths:
+        return None
+    try:
+        import contextlib
+        with contextlib.redirect_stdout(sys.stderr):
+            from PIL import Image, ImageDraw, ImageFont
+        resamp = getattr(Image, "Resampling", Image).LANCZOS
+        thumbs = []
+        for p in png_paths[:8]:
+            if p.is_file():
+                with Image.open(p) as raw:
+                    rgb = raw.convert("RGB")
+                    rgb.thumbnail((540, 380), resample=resamp)
+                    thumbs.append((p.name, rgb))
+        if not thumbs:
+            return None
+        cols = 2 if len(thumbs) > 1 else 1
+        rows_n = (len(thumbs) + cols - 1) // cols
+        pad, hdr = 12, 22
+        cw = max(im.width for _, im in thumbs)
+        ch = max(im.height for _, im in thumbs)
+        sheet = Image.new("RGB", (cols * (cw + pad) + pad, rows_n * (ch + hdr + pad) + pad), (245, 247, 250))
+        draw = ImageDraw.Draw(sheet)
+        font = ImageFont.load_default()
+        for i, (nm, im) in enumerate(thumbs):
+            r, c = divmod(i, cols)
+            x, y = pad + c * (cw + pad), pad + r * (ch + hdr + pad)
+            draw.text((x, y + 3), nm, fill=(15, 23, 42), font=font)
+            sheet.paste(im, (x, y + hdr))
+            draw.rectangle([x, y + hdr, x + im.width - 1, y + hdr + im.height - 1], outline=(148, 163, 184), width=1)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        sheet.save(dest)
+        return dest.name
+    except Exception:
+        return None
+
+
 def _render_group_svg(title: str, y_label: str, group_stats: dict[str, dict[str, Any]], out_svg: pathlib.Path) -> None:
     W, H = 560.0, 320.0
     ml, mr, mt, mb = 68.0, 24.0, 38.0, 56.0
@@ -1312,6 +1458,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     warnings: list[str] = []
     errors: list[str] = []
     artifacts: list[str] = []
+    stage_checkpoints: list[dict[str, Any]] = []
 
     # Stage 1: Read-only Ingest (+ optional multi-query SQL audit + safe join)
     psrc = spec.get("primary_source") or {}
@@ -1373,6 +1520,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     if sql_audit_out:
         write_json_lf(output_dir / "sql-audit.json", {"queries": sql_audit_out})
         artifacts.append("sql-audit.json")
+    stage_checkpoints.append({"stage": 1, "name": "ingest_and_sql_audit", "status": "ok" if not errors else "error", "rows": n_raw, "cols": len(hdr), "sql_queries": len(sql_audit_out)})
 
     # Stage 2: Auditable non-silent cleaning & derived transforms
     for si, st in enumerate(spec.get("cleaning_steps") or [], 1):
@@ -1574,6 +1722,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         ledger.append({"step": si, "op": op, "rows_before": before, "rows_after": len(recs), "rows_affected": affected, "detail": detail})
 
     # Stage 3: Assumption-checked analyses + flat metrics registry + Holm-Bonferroni
+    stage_checkpoints.append({"stage": 2, "name": "cleaning_and_transforms", "status": "ok", "rows_before": n_raw, "rows_after": len(recs), "steps_applied": len(ledger) - 1})
     metrics_reg: dict[str, Any] = {
         "n_rows_raw": n_raw,
         "n_rows_clean": len(recs),
@@ -1728,8 +1877,10 @@ def cmd_run(args: argparse.Namespace) -> int:
             if ps is not None:
                 metrics_reg[f"{aid}.p_spearman"] = ps
             if len(xs) >= 3:
-                _render_scatter_svg(f"{ycol} vs {xcol}", xcol, ycol, xs, ys, output_dir / f"chart_{aid}_scatter.svg", subtitle=f"n={len(xs)}, Pearson r={rp:.3f}, Spearman rho={rs:.3f}")
+                sub_s = f"n={len(xs)}, Pearson r={rp:.3f}, Spearman rho={rs:.3f}"
+                _render_scatter_svg(f"{ycol} vs {xcol}", xcol, ycol, xs, ys, output_dir / f"chart_{aid}_scatter.svg", subtitle=sub_s)
                 artifacts.append(f"chart_{aid}_scatter.svg")
+                artifacts.extend(_try_mpl_scatter(f"{ycol} vs {xcol}", xcol, ycol, xs, ys, output_dir, f"chart_{aid}_scatter", subtitle=sub_s))
 
         elif kind == "corr_matrix":
             req_cols = [str(c) for c in (an.get("columns") or hdr) if c in hdr and c != "_is_outlier"]
@@ -1774,6 +1925,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             if m >= 2:
                 _render_heatmap_svg(f"Pearson Correlation Matrix ({aid})", num_cols, rmat, output_dir / f"chart_{aid}_heatmap.svg")
                 artifacts.append(f"chart_{aid}_heatmap.svg")
+                artifacts.extend(_try_mpl_heatmap(f"Pearson Correlation Matrix ({aid})", num_cols, rmat, output_dir, f"chart_{aid}_heatmap"))
 
         elif kind == "ols_regression":
             ycol = str(an.get("y_col") or "")
@@ -1806,8 +1958,10 @@ def cmd_run(args: argparse.Namespace) -> int:
                     if ores.get("high_vif_features"):
                         warnings.append(f"analysis {aid}: severe multicollinearity (VIF >= 10) in {ores['high_vif_features']}")
                     stats_rows.append({"id": aid, "type": "ols_regression", "target": f"{ycol}~{len(xcols)} vars", "recommended": "OLS+5foldCV", "stat": f"R2={ores['r2']}, adjR2={ores['adj_r2']}", "effect": f"RMSE={ores['rmse']}, CV5_R2={ores.get('cv5_r2','NA')}", "p_primary": ""})
-                    _render_scatter_svg(f"OLS Predicted vs Actual: {ycol}", f"Actual {ycol}", f"Predicted {ycol}", y_r, yhat, output_dir / f"chart_{aid}_pred_vs_actual.svg", subtitle=f"n={len(y_r)}, R2={ores['r2']:.4f}, RMSE={ores['rmse']:.4g}, CV5_R2={ores.get('cv5_r2','NA')}", diagonal=True)
+                    sub_o = f"n={len(y_r)}, R2={ores['r2']:.4f}, RMSE={ores['rmse']:.4g}, CV5_R2={ores.get('cv5_r2','NA')}"
+                    _render_scatter_svg(f"OLS Predicted vs Actual: {ycol}", f"Actual {ycol}", f"Predicted {ycol}", y_r, yhat, output_dir / f"chart_{aid}_pred_vs_actual.svg", subtitle=sub_o, diagonal=True)
                     artifacts.append(f"chart_{aid}_pred_vs_actual.svg")
+                    artifacts.extend(_try_mpl_scatter(f"OLS Predicted vs Actual: {ycol}", f"Actual {ycol}", f"Predicted {ycol}", y_r, yhat, output_dir, f"chart_{aid}_pred_vs_actual", subtitle=sub_o, diagonal=True))
             except Exception as exc:
                 res_a["error"] = str(exc)
                 warnings.append(f"analysis {aid}: OLS failed ({exc})")
@@ -1869,6 +2023,10 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     write_json_lf(output_dir / "metrics-registry.json", metrics_reg)
     artifacts.append("metrics-registry.json")
+    chart_pngs = [output_dir / a for a in artifacts if a.endswith(".png")]
+    overview_png = _render_charts_overview(chart_pngs, work_dir / "pipeline_charts_overview.png")
+    stage_checkpoints.append({"stage": 3, "name": "assumption_checked_statistics", "status": "ok", "analyses_run": len(analyses_out), "holm_tests": len(holm), "metrics_registered": len(metrics_reg)})
+    stage_checkpoints.append({"stage": 4, "name": "publication_charts_and_exports", "status": "ok", "chart_files": sum(1 for a in artifacts if a.startswith("chart_")), "overview_sheet": overview_png})
 
     # Stage 5: Single-source-of-truth {{metric_key}} & {{metric_key:.4f}} report backfill
     tpl_text = ""
@@ -1972,11 +2130,16 @@ def cmd_run(args: argparse.Namespace) -> int:
         desired="partial"
     final_status = map_status_to_enum(desired, status_enum)
 
+    stage_checkpoints.append({"stage": 5, "name": "single_source_backfill_and_verification", "status": "ok" if not unresolved_keys else "warn", "unresolved_backfill_keys": len(unresolved_keys)})
+    write_json_lf(work_dir / "stage-checkpoints.json", {"case_id": spec.get("case_id", "UNKNOWN"), "stages": stage_checkpoints})
+    write_json_lf(output_dir / "stage-checkpoints.json", {"case_id": spec.get("case_id", "UNKNOWN"), "stages": stage_checkpoints})
+    artifacts.append("stage-checkpoints.json")
+
     artifacts = list(dict.fromkeys(["result.json", *artifacts, "validation.json"]))
     scorecard = {
         "n_rows_raw": n_raw, "n_rows_clean": len(recs), "cleaning_steps": len(ledger) - 1,
         "analyses_run": len(analyses_out), "hypothesis_tests_holm_adjusted": len(holm),
-        "sql_queries_run": len(sql_audit_out),
+        "sql_queries_run": len(sql_audit_out), "stages_completed": len(stage_checkpoints),
         "unresolved_backfill_keys": len(unresolved_keys), "warnings_count": len(warnings),
     }
     payload = adapt_result_to_contract({
@@ -1984,11 +2147,12 @@ def cmd_run(args: argparse.Namespace) -> int:
         "status": final_status,
         "result": {
             "source_sha256": src_sha,
+            "stage_checkpoints": stage_checkpoints,
             "cleaning_ledger": ledger,
             "sql_audit": sql_audit_out,
             "analyses": analyses_out,
             "metrics_registry": metrics_reg,
-            "answer_markdown": rendered_narrative,
+            "answer_markdown": rendered_narrative or "\n".join(rep),
             "quality_scorecard": scorecard,
             "artifacts": artifacts,
         },

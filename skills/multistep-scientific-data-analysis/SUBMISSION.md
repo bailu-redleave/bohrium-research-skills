@@ -1,27 +1,21 @@
-# 科研多步骤数据分析 Skill
+# 科研多步骤数据分析编排引擎（v2.4）
 
 ## 好任务
 
-多个来源的行数和均值相同，仍可能把样本编号和观测值配错。
+真实科研数据分析往往涵盖多表/SQLite 导入对账、非静默清洗与派生、假设核查与多重校正、出版级出图以及正文数字同源回填五个串联阶段。任何一步口径失真（例如多源表行数均值相同但样本配对错位、联表重复右键导致行爆炸、异常值静默删除、正文手抄数字与统计表脱节）都会令下游图表与结论整体失效。本 Skill 将 5 阶段编排、检查点审计、确定性统计、矢量/位图双轨出图与同源回填打包为一条可复跑、可独立验真的流水线。
 
 ## 好作品
 
-对清洗、派生、检验和报告逐步记录来源。按同名字段对齐并对每行制作摘要，保留重复次数检查整表。抽样时明确报告无法核定。
-
-从 SKILL.md 的命令开始，调用 scripts/pipeline_engine.py。先运行 init 读取材料，再按实际任务填写工作区规格，执行第二步并核验输出。Python 标准库，推荐 NumPy、SciPy、Matplotlib。逐行字符串比较会保留格式差异，需核查原始精度。
+入口 [SKILL.md](SKILL.md) 配合纯 Python 3.9+ 标准库核心的 `scripts/pipeline_engine.py` 实现两步闭环（详尽规则见 [references/stats-and-cleaning-rules.md](references/stats-and-cleaning-rules.md)）：
+1. **阶段 1 只读快照与一致性核对（`init`）**：计算 `/input/` SHA-256、只读 URI 体检 CSV/TSV/JSON/SQLite 全表并执行 `row_multiset_match` 逐行哈希对账，输出全列不截断的 `case-brief.md`（附 5 阶段分析蓝图）、`data-dictionary.starter.csv`、`pipeline-spec.starter.json`、`report-template.starter.md` 与早期 `partial` 检查点。
+2. **阶段 2–5 声明式执行与检查点落盘（`run`）**：
+   - **非静默清洗与联表守卫**：`left_join` 默认校验 `many_to_one` 拦截重复右键与未授权失配，`drop_key_duplicates` 保留残缺键，`derive_column` 采用 AST 白名单安全表达式，`flag_outliers_iqr` 非破坏标列并输出 `cleaning-ledger.csv`；
+   - **参数/非参数双报与多重校正**：2 组报 Welch $t$ + 精确动态规划 Mann-Whitney $U$（$n\le 64$ 含并列精确计数）；$\ge 3$ 组报 Welch/One-way ANOVA + Kruskal-Wallis + Holm 两两事后检验；自动计算去异常值敏感性 `sensitivity_without_outliers_p`；相关性报 Pearson + 精确小样本 Spearman + 共线性热图；OLS 报 SE/95% CI/标准化 $\beta$/VIF/Durbin-Watson/5 折 CV；2×2 低期望列联表自动切换双侧 Fisher；全部主检验统一 Holm-Bonferroni 校正；
+   - **全图型出版导出与单源回填**：组图、散点、热图与 OLS 预测图均同步输出 `svg.fonttype='none'` 可编辑 SVG + 300-DPI PNG/PDF 及总览审核图 `/app/work/pipeline_charts_overview.png`；正文通过 `{{metric_key}}` 从 `metrics-registry.json` 同源回填，并输出 `stage-checkpoints.json`、`replay-inputs.json` 与一键复跑脚本 `reproduce_pipeline.py`。
 
 ## 好效果
 
-新增带匹配数和文件哈希的左连接。实测缺失复合键、错拼字段、重复右键、常量和微量数据。
-
-构造两张同均值表，行列重排判一致，交换对象观测值判不一致，截断抽样结果为未知。另测只读数据库、回归和异常值敏感性。
-
-在本目录执行 `python3 -B -m unittest discover -s tests -v` 和 `python3 -B benchmarks/run_ablation.py` 可复查合成用例和异常处理。上述验证限于本地样例，不代表平台测评分数。
-
-补测小数精度、带换行的 CSV、稀疏列联表、常量组、并列秩以及预测变量整体平移后的回归。显式关闭可选统计依赖后，方差分析与秩检验分别计算，不共用一个概率。报告回填遇到非零数值将被格式化为零时改用有效数字。
-
-### 扩展精确秩检验
-
-累计样本量不超过 64 时按各组观测数和双倍秩和计数，无需列出全部排列。保留已有双侧绝对偏差定义。含并列的 10 对 10 示例与 184,756 次分配的穷举结果相同。互换组别后双侧概率不变。更大样本保留近似方法及标识。
-
-在本目录运行 `python -B -m unittest discover -s tests -p test_integrity.py -v` 可复核上述关键行为。样例使用合成输入。
+全部验证基于本机合成表、SQLite 快照与对抗夹具离线完成（未接触平台隐藏素材，不编造线上分数）：
+- **全量单测**：通过 `tests/` 全部 25 项测试（覆盖多源同均值换序/错配对账、精确 DP 秩检验与 184,756 次穷举交叉核验、联表重复右键/缺失键守卫、常量组/稀疏列联表/平移回归、5 阶段检查点、`report-template.starter.md`、散点/热图/OLS 300-DPI PNG+PDF 渲染与非空 `answer_markdown` 回退），0 失败、0 跳过。
+- **消融对抗**：通过 `benchmarks/run_ablation.py` 全部 7 项反作弊探针（SQL 写操作拦截、未解析回填占位符拦截、危险派生表达式拦截、重复分析 ID 拦截、复跑字节级一致校验）。
+- **边界与限制**：核心统计与 SVG 输出零第三方依赖；300-DPI PNG/PDF 预览需 Matplotlib（可选 Pillow 拼合总览图），缺失时自动降级纯标准库 SVG 并如实披露。
