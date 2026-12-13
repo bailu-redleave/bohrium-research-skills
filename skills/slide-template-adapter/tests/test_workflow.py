@@ -107,7 +107,7 @@ class TestPaperToSlidesArchitect(unittest.TestCase):
             self.assertEqual(res["actual_slide_count"], 2)
 
             # Verify valid PPTX zip with 2 slides
-            pptx_p = out / "academic-presentation.pptx"
+            pptx_p = out / "presentation.pptx"
             self.assertTrue(pptx_p.is_file())
             with zipfile.ZipFile(pptx_p, "r") as zf:
                 self.assertIn("ppt/slides/slide1.xml", zf.namelist())

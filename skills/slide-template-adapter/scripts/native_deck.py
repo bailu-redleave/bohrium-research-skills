@@ -7,6 +7,187 @@ from evidence import chart_rows, source, norm, format_speaker_notes
 def keep_units(t):
     return re.sub(r"(?<=\d)[ \t]+(?=(?:µg|μg|mg|kg|mL|μL|µL|[fpnuμµmkMGT]?(?:W|V|A|Pa|J|Hz|Ω|mol|M)|mV|kPa|MPa|ms|min|km|nm|mm|cm|years?|stations?|GHz|MHz|kHz|Hz|mA|mol|ppm|mM|μM|µM|g|h|s|L|V|K|°C|°F|%)(?![A-Za-z]))","\u00a0",t)
 
+def write_bullet_paragraph(p, text, font_pt=None):
+    """Write a bullet paragraph with bold lead-in before `:`/`：` for rapid academic scannability."""
+    import contextlib
+    try:
+        with contextlib.redirect_stdout(sys.stderr):
+            from pptx.util import Pt
+    except ImportError:
+        p.text = keep_units(text)
+        return
+    clean = keep_units(str(text))
+    m = re.match(r"^([^:：\n]{2,36}[:：])(\s+.+)$", clean)
+    if m:
+        p.text = ""
+        r1 = p.add_run()
+        r1.text = m.group(1)
+        r1.font.bold = True
+        if font_pt:
+            r1.font.size = Pt(font_pt)
+        r2 = p.add_run()
+        r2.text = m.group(2)
+        if font_pt:
+            r2.font.size = Pt(font_pt)
+    else:
+        p.text = clean
+        if font_pt:
+            p.font.size = Pt(font_pt)
+    p.space_after = Pt(5)
+    p.line_spacing = 1.12
+
+def add_table(slide, area, root, cfg):
+    """Render a native editable academic comparison table (from CSV/TSV or inline headers+rows)."""
+    import contextlib, csv
+    try:
+        with contextlib.redirect_stdout(sys.stderr):
+            from pptx.dml.color import RGBColor
+            from pptx.util import Pt
+    except ImportError as exc:
+        raise RuntimeError("Install the required package for this operation: " + str(exc.name)) from exc
+    if cfg.get("source_rel"):
+        f = source(root, cfg["source_rel"])
+        with f.open(encoding="utf-8-sig", newline="") as fh:
+            reader = csv.DictReader(fh, delimiter="\t" if f.suffix.lower() == ".tsv" else ",")
+            cols = cfg.get("columns") or list(reader.fieldnames or [])
+            max_rows = int(cfg.get("max_rows", 8))
+            raw_rows = list(reader)[:max_rows]
+            headers = [str(c) for c in cols]
+            rows = [[str(r.get(c, "")).strip() for c in cols] for r in raw_rows]
+    else:
+        headers = [str(h) for h in cfg.get("headers", [])]
+        rows = [[str(c) for c in row] for row in cfg.get("rows", [])]
+    if not headers or not rows:
+        raise ValueError("table requires non-empty headers and rows")
+    nrows = len(rows) + 1
+    ncols = len(headers)
+    if any(len(r) != ncols for r in rows):
+        raise ValueError("table row width mismatch")
+    x, y, w, h = area
+    row_h = min(h, int(max(1, nrows) * 420000))
+    gf = slide.shapes.add_table(nrows, ncols, x, y, w, row_h)
+    gf.name = "Table | " + str(cfg.get("source_rel") or cfg.get("title") or "comparison")
+    tbl = gf.table
+    col_w = max(1, w // ncols)
+    for ci in range(ncols):
+        tbl.columns[ci].width = col_w
+    body_pt = 11.5 if ncols >= 5 or nrows >= 7 else 12.5
+    for ci, htxt in enumerate(headers):
+        cell = tbl.cell(0, ci)
+        cell.fill.solid()
+        cell.fill.fore_color.rgb = RGBColor(0x1E, 0x3A, 0x5F)
+        cell.text_frame.word_wrap = True
+        p = cell.text_frame.paragraphs[0]
+        p.text = keep_units(htxt)
+        p.font.bold = True
+        p.font.size = Pt(body_pt)
+        p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
+    for ri, row in enumerate(rows, 1):
+        bg = RGBColor(0xF3, 0xF6, 0xFA) if ri % 2 == 1 else RGBColor(0xFF, 0xFF, 0xFF)
+        for ci, val in enumerate(row):
+            cell = tbl.cell(ri, ci)
+            cell.fill.solid()
+            cell.fill.fore_color.rgb = bg
+            cell.text_frame.word_wrap = True
+            p = cell.text_frame.paragraphs[0]
+            p.text = keep_units(val)
+            p.font.size = Pt(body_pt)
+            if ci == 0:
+                p.font.bold = True
+            p.font.color.rgb = RGBColor(0x1E, 0x29, 0x3B)
+    return gf
+
+def add_source_footer(doc, sl, item, idx, total):
+    """Write a subtle non-overlapping slide-level source provenance footer on content slides."""
+    if item.get("show_source_footer") is False or idx == 1:
+        return
+    footer = str(item.get("source_footer") or "").strip()
+    if not footer:
+        ancs = item.get("source_anchors") or []
+        parts = []
+        for a in ancs[:2]:
+            if isinstance(a, dict) and a.get("source_rel"):
+                src_n = str(a["source_rel"]).split("/")[-1]
+                loc = str(a.get("locator") or "").strip()
+                parts.append(f"{src_n} ({loc})" if loc else src_n)
+        if parts:
+            footer = "Source: " + "; ".join(parts)
+    if not footer:
+        return
+    import contextlib
+    try:
+        with contextlib.redirect_stdout(sys.stderr):
+            from pptx.dml.color import RGBColor
+            from pptx.util import Pt
+    except ImportError:
+        return
+    # Prefer existing empty template footer placeholder (type 15) if present
+    for ph in sl.placeholders:
+        if int(ph.placeholder_format.type) == 15 and ph.has_text_frame and not ph.text_frame.text.strip():
+            ph.text_frame.text = footer[:120]
+            ph.text_frame.paragraphs[0].font.size = Pt(10)
+            return
+    W, H = doc.slide_width, doc.slide_height
+    fx, fy, fw, fh = int(0.055 * W), int(0.925 * H), int(0.89 * W), int(0.048 * H)
+    # Only add textbox footer if it does NOT overlap any non-empty existing shape
+    for sh in sl.shapes:
+        if sh.has_text_frame and not sh.text.strip():
+            continue
+        a, b, c, d = bounds(sh)
+        if c <= 0 or d <= 0:
+            continue
+        if max(0, min(fx + fw, a + c) - max(fx, a)) * max(0, min(fy + fh, b + d) - max(fy, b)) > 0:
+            return
+    tb = sl.shapes.add_textbox(fx, fy, fw, fh)
+    tb.name = "Source Footer"
+    tf = tb.text_frame
+    tf.word_wrap = True
+    p = tf.paragraphs[0]
+    p.text = footer[:120]
+    p.font.size = Pt(10)
+    p.font.color.rgb = RGBColor(0x5A, 0x65, 0x77)
+
+def render_deck_contact_sheet(png_paths, dest):
+    """Stitch all rendered slide PNGs into one crisp 2-column visual audit contact sheet."""
+    if not png_paths:
+        return None
+    import contextlib
+    try:
+        with contextlib.redirect_stdout(sys.stderr):
+            from PIL import Image, ImageDraw, ImageFont
+    except ImportError:
+        return None
+    resamp = getattr(Image, "Resampling", Image).LANCZOS
+    thumbs = []
+    for p in png_paths[:24]:
+        try:
+            with Image.open(p) as raw:
+                rgb = raw.convert("RGB")
+                rgb.thumbnail((640, 380), resample=resamp)
+                thumbs.append((p.name, rgb))
+        except Exception:
+            continue
+    if not thumbs:
+        return None
+    cols = 2 if len(thumbs) > 1 else 1
+    rows = (len(thumbs) + cols - 1) // cols
+    pad, hdr = 14, 22
+    cw = max(im.width for _, im in thumbs)
+    ch = max(im.height for _, im in thumbs)
+    sheet = Image.new("RGB", (cols * (cw + pad) + pad, rows * (ch + hdr + pad) + pad), (244, 246, 250))
+    draw = ImageDraw.Draw(sheet)
+    font = ImageFont.load_default()
+    for i, (name, im) in enumerate(thumbs):
+        r, c = divmod(i, cols)
+        x = pad + c * (cw + pad)
+        y = pad + r * (ch + hdr + pad)
+        draw.text((x, y + 3), f"Slide {i + 1}: {name}", fill=(15, 23, 42), font=font)
+        sheet.paste(im, (x, y + hdr))
+        draw.rectangle([x, y + hdr, x + im.width - 1, y + hdr + im.height - 1], outline=(148, 163, 184), width=1)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(dest)
+    return {"contact_sheet": dest.name, "slides": len(thumbs), "size": list(sheet.size)}
+
 def bounds(s):
     return [int(getattr(s,k) or 0) for k in ("left","top","width","height")]
 
@@ -16,10 +197,27 @@ def catalog(doc):
         for s in l.placeholders]} for j,l in enumerate(m.slide_layouts)]} for i,m in enumerate(doc.slide_masters)]
 
 def objects(slide):
-    return [{"id":s.shape_id,"name":s.name,"kind":str(s.shape_type),"emu":bounds(s),
-             "placeholder":s.placeholder_format.idx if s.is_placeholder else None,
-             "text":s.text if s.has_text_frame else "",
-             "series":[v.name for v in s.chart.series] if s.has_chart else []} for s in slide.shapes]
+    out = []
+    for s in slide.shapes:
+        rec = {
+            "id": s.shape_id, "name": s.name, "kind": str(s.shape_type), "emu": bounds(s),
+            "placeholder": s.placeholder_format.idx if s.is_placeholder else None,
+            "text": s.text if s.has_text_frame else "",
+            "series": [v.name for v in s.chart.series] if s.has_chart else [],
+        }
+        if s.has_chart:
+            rec["chart_type"] = str(s.chart.chart_type)
+            rec["chart_has_legend"] = bool(s.chart.has_legend)
+        if s.has_table:
+            t = s.table
+            rec["table_dims"] = [len(t.rows), len(t.columns)]
+            rec["table_merged"] = any(c.is_merge_origin or c.is_spanned for c in t.iter_cells())
+        if s.shape_type == 13:
+            cr = {side: round(float(getattr(s, "crop_" + side)), 4) for side in ("top", "bottom", "left", "right")}
+            if any(abs(v) > 1e-4 for v in cr.values()):
+                rec["picture_crop"] = cr
+        out.append(rec)
+    return out
 
 def select_layout(doc,item,n):
     mi=item.get("master_index",0)
@@ -202,7 +400,7 @@ def migrate(slide,area,root,spec,item):
         if not data["labels"] or any(v is None for s in data["series"] for v in s["values"]):
             raise ValueError("missing chart categories or observations")
         typ=obj.chart.chart_type
-        if not any(x in str(typ) for x in ("BAR_CLUSTERED","COLUMN_CLUSTERED","LINE_MARKERS","LINE (")):
+        if not any(x in str(typ) for x in ("BAR_CLUSTERED","COLUMN_CLUSTERED","LINE_MARKERS","LINE (","AREA","PIE","DOUGHNUT")):
             raise ValueError("unsupported chart type for transfer")
         native=CategoryChartData()
         native.categories=data["labels"]
@@ -239,11 +437,16 @@ def migrate(slide,area,root,spec,item):
         if read_chart(new)!=data:raise ValueError("chart transfer altered data")
     elif obj.has_table:
         table=obj.table
-        if any(c.is_merge_origin or c.is_spanned for c in table.iter_cells()):raise ValueError("merged table requires explicit remapping")
         new=slide.shapes.add_table(len(table.rows),len(table.columns),*area)
         for i,r in enumerate(table.rows):
             for j,c in enumerate(r.cells):
-                new.table.cell(i,j).text=c.text
+                if c.is_merge_origin:
+                    span_r = max(1, getattr(c, "span_height", 1))
+                    span_c = max(1, getattr(c, "span_width", 1))
+                    if span_r > 1 or span_c > 1:
+                        new.table.cell(i, j).merge(new.table.cell(min(len(table.rows)-1, i+span_r-1), min(len(table.columns)-1, j+span_c-1)))
+                if not c.is_spanned:
+                    new.table.cell(i,j).text=c.text
     elif obj.shape_type==13:
         crop={side:float(getattr(obj,"crop_"+side)) for side in ("top","bottom","left","right")}
         geom=obj._element.xpath("./p:spPr/a:prstGeom")
@@ -251,7 +454,7 @@ def migrate(slide,area,root,spec,item):
             raise ValueError("review rotated, flipped or masked picture before transfer")
         if any(v<0 for v in crop.values()) or crop["left"]+crop["right"]>=1 or crop["top"]+crop["bottom"]>=1:
             raise ValueError("source picture has unsupported crop")
-        if any(crop.values()):
+        if any(v > 1e-4 for v in crop.values()):
             if not cfg.get("preserve_crop"):raise ValueError("review crop before setting preserve_crop")
             x,y,w,h=area
             scale=min(w/obj.width,h/obj.height)
@@ -288,23 +491,33 @@ def render_content(doc,sl,root,spec,item,body,has_body):
             from pptx.util import Pt
     except ImportError as exc:
         raise RuntimeError("Install the required package for this operation: " + str(exc.name)) from exc
-    kind=[k for k in ("chart","image_rel","transfer","pdf_crop") if item.get(k)]
+    kind=[k for k in ("chart","table","image_rel","transfer","transfers","pdf_crop") if item.get(k)]
     if len(kind)>1:raise ValueError("conflicting media types")
     if not kind:return
     if has_body:
         if "body_idx" not in item:
-            body.left,body.top,body.width,body.height=box(doc,item.get("body_box",[.055,.27,.34,.53]))
+            body.left,body.top,body.width,body.height=box(doc,item.get("body_box",[.055,.25,.36,.58]))
         body.text_frame.word_wrap=True
-    left=.448 if has_body else .06
-    x,y,w,h=target(doc,sl,item,"media",[left,.235,.94-left,.63])
+    left=.445 if has_body else .06
+    x,y,w,h=target(doc,sl,item,"media",[left,.235,.94-left,.64])
     if min(w,h)<=0:raise ValueError("empty media placeholder")
     caption=item.get("caption")
-    ch=round(.07*doc.slide_height) if caption else 0
+    ch=round(.065*doc.slide_height) if caption else 0
     area=(x,y,w,h-ch)
     if kind[0]=="image_rel":picture(sl,area,source(root,item["image_rel"]).read_bytes())
     if kind[0]=="pdf_crop":picture(sl,area,clip_pdf(root,item["pdf_crop"]))
     if kind[0]=="chart":add_chart(sl,area,root,item["chart"])
+    if kind[0]=="table":add_table(sl,area,root,item["table"])
     if kind[0]=="transfer":migrate(sl,area,root,spec,item)
+    if kind[0]=="transfers":
+        tlist = item["transfers"]
+        if not isinstance(tlist, list) or not tlist:
+            raise ValueError("transfers must be non-empty list")
+        gap = int(0.02 * doc.slide_width)
+        sub_w = max(1, (w - gap * (len(tlist) - 1)) // len(tlist))
+        for ti, tcfg in enumerate(tlist):
+            sub_area = (x + ti * (sub_w + gap), y, sub_w, h - ch)
+            migrate(sl, sub_area, root, spec, {"transfer": tcfg})
     if caption:
         obj=sl.shapes.add_textbox(x,y+h-ch,w,ch)
         obj.name="Figure caption"
@@ -343,6 +556,9 @@ def inspect_page(slide,entry,page,issues,n,root):
         if expected not in charts:issues.append(f"p{n}: chart differs from CSV")
     if entry.get("transfer") and not any(sh.name==f"Source slide {entry['transfer']['slide']} object {entry['transfer']['shape_id']}" for sh in active):
         issues.append(f"p{n}: missing transferred object")
+    for tcfg in entry.get("transfers") or []:
+        if not any(sh.name==f"Source slide {tcfg['slide']} object {tcfg['shape_id']}" for sh in active):
+            issues.append(f"p{n}: missing transferred object {tcfg['shape_id']}")
     for k,sh in enumerate(active):
         x,y,w,h=bounds(sh)
         for other in active[:k]:
