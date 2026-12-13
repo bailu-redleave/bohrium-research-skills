@@ -1,4 +1,4 @@
-# SUBMISSION — `bilingual-term-bank-architect` (`v1.0.0`)
+# SUBMISSION — `bilingual-term-bank-architect` (`v2.0.0`)
 
 ## 好任务
 
@@ -18,3 +18,5 @@
 2. **6 探针确定性消融**（`benchmarks/run_ablation.py`）：实测 `6/6` 拦截率（拦截编者转述混入 `quote`、拦截无证据支撑条目违规放入 `terms.json`、拦截非法 `support_type`、拦截 `pending.json` 中错填 `status=collected`、拦截旧表 `term_id` 被静默删除、拦截 `changes.json` 缺失 `before`/`after`；洁净对照通过）。
 3. **14 项预检**（`preflight_skill.py`）：纯文本合规、零 `.pyc` 泄漏、`--help` 冒烟与全测试通过。
 4. **已知限制**：脚本可在结构、逐字引文与 ID 谱系层面严格把关，但跨学科同义词归并边界与细微语义辨析仍需结合宿主大模型对原始文献语境的准确理解。
+
+- **v2.0.0 升级**：内置多孔材料气体吸附与孔结构表征参考术语库（`data/` 8 文件，6 条 IUPAC 2015 逐字证据术语 + 1 条待补证）、`audit`/`maintain` 自动预填旧表与证据、自动镜像 `/app/output/raw/` 及默认非阻断收敛。

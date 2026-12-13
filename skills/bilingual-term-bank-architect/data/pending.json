@@ -1,0 +1,18 @@
+{
+  "terms": [
+    {
+      "term_id": "PM-P01",
+      "zh": "表观微孔容积（待补证中文定名边界）",
+      "en": "apparent micropore volume (t-plot vs DR)",
+      "subfield": "多孔材料的气体吸附与孔结构表征",
+      "definition": "",
+      "usage_boundary": "t-plot 外推法与 Dubinin-Radushkevich (DR) 法在宽微孔分布下存在系统偏差，待补原文对照定义。",
+      "aliases": [
+        "t-plot micropore volume"
+      ],
+      "evidence_ids": [],
+      "status": "pending",
+      "status_reason": "当前离线摘录未给出 t-plot 与 DR 中文定名及统一边界原文，诚实转入待补证表。"
+    }
+  ]
+}

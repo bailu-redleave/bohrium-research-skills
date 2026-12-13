@@ -1,0 +1,55 @@
+{
+  "sources": [
+    {
+      "source_id": "SRC-IUPAC-2015",
+      "work_id": "doi:10.1515/pac-2014-1117",
+      "title": "Physisorption of gases, with special reference to the evaluation of surface area and pore size distribution (IUPAC Technical Report)",
+      "authors": [
+        "Matthias Thommes",
+        "Katsumi Kaneko",
+        "Alexander V. Neimark",
+        "James P. Olivier",
+        "Francisco Rodriguez-Reinoso",
+        "Jean Rouquerol",
+        "Kenneth S. W. Sing"
+      ],
+      "year": 2015,
+      "journal": "Pure and Applied Chemistry",
+      "language": "en",
+      "url": "https://doi.org/10.1515/pac-2014-1117",
+      "read_scope": "IUPAC 2015 official definitions & isotherm/pore classification sections (offline curated excerpts)",
+      "excerpts": [
+        {
+          "excerpt_id": "EX-01",
+          "locator": "Section 2, Pore size classification",
+          "quote": "pores with widths not exceeding about 2 nm are called micropores, pores of widths between 2 nm and 50 nm are called mesopores, and pores of widths exceeding about 50 nm are called macropores"
+        },
+        {
+          "excerpt_id": "EX-02",
+          "locator": "Section 3, Physisorption isotherms",
+          "quote": "Type IV isotherms are given by mesoporous adsorbents and the adsorption behaviour in mesopores is determined by the adsorbent-adsorptive interactions and by the interactions between the molecules in the condensed state"
+        },
+        {
+          "excerpt_id": "EX-03",
+          "locator": "Section 4, Assessment of surface area",
+          "quote": "the Brunauer-Emmett-Teller (BET) method continues to be the most widely used procedure for evaluating the surface area of porous and finely-divided materials"
+        },
+        {
+          "excerpt_id": "EX-04",
+          "locator": "Section 5, Assessment of pore volume",
+          "quote": "the total pore volume is derived from the amount of vapour adsorbed at a relative pressure close to unity by assuming that the pores are then filled with liquid adsorptive"
+        },
+        {
+          "excerpt_id": "EX-05",
+          "locator": "Section 3.2, Hysteresis loops",
+          "quote": "Hysteresis appearing in the multilayer range of physisorption isotherms is usually associated with capillary condensation"
+        },
+        {
+          "excerpt_id": "EX-06",
+          "locator": "Section 6, Pore size distribution analysis",
+          "quote": "Non-Local Density Functional Theory (NLDFT) allows a realistic microscopic description of fluid behaviour in narrow pores across both micropore and mesopore ranges"
+        }
+      ]
+    }
+  ]
+}

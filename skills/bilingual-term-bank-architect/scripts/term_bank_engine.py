@@ -52,7 +52,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "2.0.0"
 VALID_SUPPORT_TYPES = {"term_usage", "definition", "bilingual_mapping"}
 TERM_REQ_KEYS = ("term_id", "zh", "en", "subfield", "definition", "usage_boundary", "aliases", "evidence_ids", "status", "status_reason")
 EV_REQ_KEYS = ("evidence_id", "term_id", "source_id", "excerpt_id", "quote", "locator", "support_type", "concept_note")
@@ -149,10 +149,10 @@ def cmd_init(args: argparse.Namespace) -> int:
         "mode": mode,
         "library_version": "1.0.0",
         "preserved_existing_ids": existing_ids,
-        "sources": src_data.get("sources", []) if isinstance(src_data, dict) else [],
-        "terms": [],
+        "sources": src_data.get("sources", []) if isinstance(src_data, dict) else (src_data if isinstance(src_data, list) else []),
+        "terms": lib_data.get("terms", []) if isinstance(lib_data, dict) else [],
         "pending": [],
-        "evidence": [],
+        "evidence": ev_data.get("evidence", []) if isinstance(ev_data, dict) else [],
         "changes": [],
         "run_meta": {
             "model": "host-agent",
@@ -346,6 +346,8 @@ def cmd_build(args: argparse.Namespace) -> int:
         write_text_lf(target_dir / "verify_term_bank.py", _render_verify_script())
 
     _emit_bundle(output_dir)
+    # Mirror unmodified automatic outputs into raw/ per output-requirements.md
+    _emit_bundle(output_dir / "raw")
 
     result_obj = {
         "case_id": cid,

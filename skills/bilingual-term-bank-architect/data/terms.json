@@ -1,0 +1,107 @@
+{
+  "library_version": "2.0.0",
+  "terms": [
+    {
+      "term_id": "PM-001",
+      "zh": "微孔",
+      "en": "micropore",
+      "subfield": "多孔材料的气体吸附与孔结构表征",
+      "definition": "孔宽不超过约 2 nm 的孔隙（IUPAC 分类标准）。",
+      "usage_boundary": "仅指孔宽 <= 2 nm；不可与 2-50 nm 介孔或 >50 nm 大孔混用。",
+      "aliases": [
+        "micropores",
+        "超微孔(子集 <0.7 nm)"
+      ],
+      "evidence_ids": [
+        "EV-01"
+      ],
+      "status": "collected",
+      "status_reason": "IUPAC 2015 原文直接定义"
+    },
+    {
+      "term_id": "PM-002",
+      "zh": "介孔",
+      "en": "mesopore",
+      "subfield": "多孔材料的气体吸附与孔结构表征",
+      "definition": "孔宽介于 2 nm 与 50 nm 之间的孔隙（IUPAC 分类标准）。",
+      "usage_boundary": "严格限定 2-50 nm 区间，常伴随 IV 型等温线与毛细凝聚迟滞环。",
+      "aliases": [
+        "mesopores",
+        "中孔"
+      ],
+      "evidence_ids": [
+        "EV-02"
+      ],
+      "status": "collected",
+      "status_reason": "IUPAC 2015 原文直接定义"
+    },
+    {
+      "term_id": "PM-003",
+      "zh": "BET 比表面积",
+      "en": "BET specific surface area",
+      "subfield": "多孔材料的气体吸附与孔结构表征",
+      "definition": "采用 Brunauer-Emmett-Teller 多层吸附理论在合规相对压力区间计算得到的表观比表面积。",
+      "usage_boundary": "应用于微孔主导材料时仅作为表观 BET 面积（apparent BET area），须满足 Rouquerol 一致性判据。",
+      "aliases": [
+        "BET surface area",
+        "S_BET"
+      ],
+      "evidence_ids": [
+        "EV-03"
+      ],
+      "status": "collected",
+      "status_reason": "IUPAC 2015 权威方法术语"
+    },
+    {
+      "term_id": "PM-004",
+      "zh": "总孔容",
+      "en": "total pore volume",
+      "subfield": "多孔材料的气体吸附与孔结构表征",
+      "definition": "由接近饱和相对压力（p/p0 -> 1）下的吸附量按液态吸附质密度换算得到的总孔隙体积。",
+      "usage_boundary": "依赖所选 p/p0 截止点（通常 0.95-0.99），不含特大外表面空隙。",
+      "aliases": [
+        "V_total",
+        "V_t",
+        "总孔体积"
+      ],
+      "evidence_ids": [
+        "EV-04"
+      ],
+      "status": "collected",
+      "status_reason": "IUPAC 2015 原文直接定义"
+    },
+    {
+      "term_id": "PM-005",
+      "zh": "吸附迟滞环",
+      "en": "adsorption hysteresis loop",
+      "subfield": "多孔材料的气体吸附与孔结构表征",
+      "definition": "物理吸附等温线多层区中吸附支与脱附支不重合形成的闭合环，通常与介孔内毛细凝聚有关。",
+      "usage_boundary": "须结合 IUPAC H1-H5 分型解读孔道几何特征，避免脱离等温线类型单独推断孔形。",
+      "aliases": [
+        "hysteresis loop",
+        "滞后环"
+      ],
+      "evidence_ids": [
+        "EV-05"
+      ],
+      "status": "collected",
+      "status_reason": "IUPAC 2015 原文直接定义"
+    },
+    {
+      "term_id": "PM-006",
+      "zh": "非局域密度泛函理论",
+      "en": "Non-Local Density Functional Theory (NLDFT)",
+      "subfield": "多孔材料的气体吸附与孔结构表征",
+      "definition": "从微观统计力学描述受限孔道内流体行为、覆盖微孔与介孔区间的孔径分布反演方法。",
+      "usage_boundary": "核函数依赖吸附质-孔壁模型组合（如 N2@77 K 碳狭缝孔/氧化硅柱孔），须注明所选模型。",
+      "aliases": [
+        "NLDFT"
+      ],
+      "evidence_ids": [
+        "EV-06"
+      ],
+      "status": "collected",
+      "status_reason": "IUPAC 2015 原文直接定义"
+    }
+  ]
+}

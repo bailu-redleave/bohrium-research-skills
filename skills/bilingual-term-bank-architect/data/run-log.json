@@ -1,0 +1,16 @@
+{
+  "case_id": "REF-POROUS-V2",
+  "engine_version": "2.0.0",
+  "mode": "build",
+  "model": "reference-curated-offline",
+  "network_used": false,
+  "human_revision": "none",
+  "known_limits": "Reference accumulated porous-materials gas-adsorption term bank (6 collected + 1 pending) grounded in IUPAC 2015 excerpts; collector status=collected does not equal third-party standardization certification.",
+  "counts": {
+    "collected_terms": 6,
+    "pending_terms": 1,
+    "sources": 1,
+    "evidence": 6,
+    "changes": 0
+  }
+}

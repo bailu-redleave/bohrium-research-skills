@@ -1,0 +1,15 @@
+{
+  "schema_version": "writing25-input@1.0",
+  "case_id": "REF-POROUS-V2",
+  "mode": "build",
+  "domain": "材料科学",
+  "subfield": "多孔材料的气体吸附与孔结构表征",
+  "scope": [
+    "孔尺度与孔径分布",
+    "孔容与表面积",
+    "吸附表征曲线"
+  ],
+  "target_term_count": 6,
+  "network_policy": "offline_materials_only",
+  "source_index": "sources.json"
+}

@@ -1,0 +1,64 @@
+{
+  "evidence": [
+    {
+      "evidence_id": "EV-01",
+      "term_id": "PM-001",
+      "source_id": "SRC-IUPAC-2015",
+      "excerpt_id": "EX-01",
+      "quote": "pores with widths not exceeding about 2 nm are called micropores",
+      "locator": "Section 2, Pore size classification",
+      "support_type": "definition",
+      "concept_note": "IUPAC pore width upper threshold for micropores (<2 nm)."
+    },
+    {
+      "evidence_id": "EV-02",
+      "term_id": "PM-002",
+      "source_id": "SRC-IUPAC-2015",
+      "excerpt_id": "EX-01",
+      "quote": "pores of widths between 2 nm and 50 nm are called mesopores",
+      "locator": "Section 2, Pore size classification",
+      "support_type": "definition",
+      "concept_note": "IUPAC pore width range for mesopores (2-50 nm)."
+    },
+    {
+      "evidence_id": "EV-03",
+      "term_id": "PM-003",
+      "source_id": "SRC-IUPAC-2015",
+      "excerpt_id": "EX-03",
+      "quote": "the Brunauer-Emmett-Teller (BET) method continues to be the most widely used procedure for evaluating the surface area of porous and finely-divided materials",
+      "locator": "Section 4, Assessment of surface area",
+      "support_type": "term_usage",
+      "concept_note": "Canonical BET specific surface area evaluation method."
+    },
+    {
+      "evidence_id": "EV-04",
+      "term_id": "PM-004",
+      "source_id": "SRC-IUPAC-2015",
+      "excerpt_id": "EX-04",
+      "quote": "the total pore volume is derived from the amount of vapour adsorbed at a relative pressure close to unity by assuming that the pores are then filled with liquid adsorptive",
+      "locator": "Section 5, Assessment of pore volume",
+      "support_type": "definition",
+      "concept_note": "Gurvich total pore volume derivation near p/p0 -> 1."
+    },
+    {
+      "evidence_id": "EV-05",
+      "term_id": "PM-005",
+      "source_id": "SRC-IUPAC-2015",
+      "excerpt_id": "EX-05",
+      "quote": "Hysteresis appearing in the multilayer range of physisorption isotherms is usually associated with capillary condensation",
+      "locator": "Section 3.2, Hysteresis loops",
+      "support_type": "definition",
+      "concept_note": "Physical origin of adsorption-desorption hysteresis loop."
+    },
+    {
+      "evidence_id": "EV-06",
+      "term_id": "PM-006",
+      "source_id": "SRC-IUPAC-2015",
+      "excerpt_id": "EX-06",
+      "quote": "Non-Local Density Functional Theory (NLDFT) allows a realistic microscopic description of fluid behaviour in narrow pores across both micropore and mesopore ranges",
+      "locator": "Section 6, Pore size distribution analysis",
+      "support_type": "definition",
+      "concept_note": "Microscopic pore size distribution modeling method."
+    }
+  ]
+}
