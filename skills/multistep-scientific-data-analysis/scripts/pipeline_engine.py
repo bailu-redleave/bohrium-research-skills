@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unified 5-stage deterministic engine for Multistep Scientific Data Analysis (v2.0.0).
+"""Unified 5-stage deterministic engine for Multistep Scientific Data Analysis (v2.2.0).
 
 Zero hard dependencies (pure Python 3.9+ stdlib core including sqlite3); upgrades p-values
 (exact t/F/chi2/Shapiro/Levene) and 300 DPI PNG/PDF previews automatically when SciPy /
@@ -31,6 +31,7 @@ sys.dont_write_bytecode = True
 import argparse
 import ast
 import csv
+import io
 import html
 import json
 import math
@@ -82,6 +83,7 @@ def _to_float(v: Any) -> float | None:
     if _is_missing(v) or isinstance(v, bool):
         return None
     try:
+        if "," in str(v) and not re.fullmatch(r"[+-]?\d{1,3}(,\d{3})+(\.\d+)?",str(v).strip()):return None
         x = float(str(v).strip().replace(",", ""))
         return x if math.isfinite(x) else None
     except ValueError:
@@ -156,28 +158,22 @@ def _describe_nums(vals: list[float]) -> dict[str, Any]:
     if n == 0:
         return {"n": 0}
     sv = sorted(vals)
-    mu = sum(sv) / n
-    var = sum((x - mu) ** 2 for x in sv) / (n - 1) if n >= 2 else 0.0
-    sd = math.sqrt(max(var, 0.0))
-    q1, med, q3 = _quantile(sv, 0.25), _quantile(sv, 0.50), _quantile(sv, 0.75)
-    iqr = q3 - q1
-    skew = 0.0
-    kurt_ex = 0.0
-    if n >= 3 and sd > 1e-12:
-        m3 = sum(((x - mu) / sd) ** 3 for x in sv) / n
-        skew = m3 * math.sqrt(n * (n - 1)) / max(n - 2, 1)
-    if n >= 4 and sd > 1e-12:
-        m4 = sum(((x - mu) / sd) ** 4 for x in sv) / n
-        kurt_ex = m4 - 3.0
-    lo_f, hi_f = q1 - 1.5 * iqr, q3 + 1.5 * iqr
-    n_out = sum(1 for x in sv if x < lo_f or x > hi_f) if iqr > 0 else 0
-    return {
-        "n": n, "mean": round(mu, 6), "sd": round(sd, 6), "sem": round(sd / math.sqrt(n), 6),
-        "min": round(sv[0], 6), "q1": round(q1, 6), "median": round(med, 6), "q3": round(q3, 6),
-        "max": round(sv[-1], 6), "iqr": round(iqr, 6), "skew": round(skew, 4),
-        "kurt_excess": round(kurt_ex, 4), "iqr_outliers": n_out,
-        "iqr_fence_lo": round(lo_f, 6), "iqr_fence_hi": round(hi_f, 6),
-    }
+    mu=statistics.fmean(sv)
+    sd=statistics.stdev(sv) if n>1 else None
+    q1,med,q3=(_quantile(sv,q) for q in (.25,.50,.75))
+    iqr=q3-q1
+    lo,hi=q1-1.5*iqr,q3+1.5*iqr
+    skew=kurt=None
+    if sd and n>=3:
+        z=[(v-mu)/sd for v in sv]
+        skew=n*math.fsum(v**3 for v in z)/((n-1)*(n-2))
+        if n>=4:
+            kurt=(n*(n+1)*math.fsum(v**4 for v in z)/((n-1)*(n-2)*(n-3))
+                  -3*(n-1)**2/((n-2)*(n-3)))
+    return dict(n=n,mean=mu,sd=sd,sem=sd/math.sqrt(n) if n>1 else None,
+                min=sv[0],q1=q1,median=med,q3=q3,max=sv[-1],iqr=iqr,skew=skew,
+                kurt_excess=kurt,iqr_outliers=sum(x<lo or x>hi for x in sv),
+                iqr_fence_lo=lo,iqr_fence_hi=hi)
 
 
 def _read_text_fallback(path: pathlib.Path) -> tuple[str, str]:
@@ -197,25 +193,19 @@ def _load_table_file(path: pathlib.Path) -> tuple[list[str], list[dict[str, Any]
         delim = "\t" if ext == ".tsv" else ","
         if ext == ".csv" and txt:
             first_ln = txt.splitlines()[0]
-            if first_ln.count(";") > first_ln.count(",") and first_ln.count(";") >= 2:
+            if first_ln.count(";") > first_ln.count(","):
                 delim = ";"
-        rows_raw = list(csv.reader(txt.splitlines(), delimiter=delim))
+        rows_raw = list(csv.reader(io.StringIO(txt,newline=""), delimiter=delim,strict=True))
         if not rows_raw:
             return [], [], enc
         hdr = [h.strip() if h.strip() else f"col_{i}" for i, h in enumerate(rows_raw[0])]
-        seen: dict[str, int] = {}
-        uniq_hdr = []
-        for h in hdr:
-            if h in seen:
-                seen[h] += 1
-                uniq_hdr.append(f"{h}_{seen[h]}")
-            else:
-                seen[h] = 0
-                uniq_hdr.append(h)
+        if len(set(hdr))!=len(hdr):raise ValueError("Duplicate header. Resolve field identity before analysis.")
+        uniq_hdr=hdr
         recs = []
         for r in rows_raw[1:]:
             if not any(str(c).strip() for c in r):
                 continue
+            if len(r)>len(uniq_hdr):raise ValueError("Extra fields in "+path.name)
             recs.append({uniq_hdr[i]: (r[i].strip() if i < len(r) else "") for i in range(len(uniq_hdr))})
         return uniq_hdr, recs, enc
     if ext == ".json":
@@ -233,6 +223,12 @@ def _open_sqlite_ro(db_path: pathlib.Path) -> sqlite3.Connection:
 
 
 def _profile_records(hdr: list[str], recs: list[dict[str, Any]]) -> dict[str, Any]:
+    import hashlib
+    ordered=sorted(hdr)
+    def digest(row):
+        values=[None if row.get(k) is None else str(row.get(k)) for k in ordered]
+        return hashlib.sha256(json.dumps(values,ensure_ascii=False).encode()).digest()
+    bag=hashlib.sha256(b"".join(sorted(digest(row) for row in recs))).hexdigest()
     seen_map: dict[tuple[str, ...], int] = {}
     dup_indices: list[int] = []
     for ri, r in enumerate(recs):
@@ -261,7 +257,7 @@ def _profile_records(hdr: list[str], recs: list[dict[str, Any]]) -> dict[str, An
             c["top_values"] = uniq[:8]
         cols.append(c)
     return {
-        "n_rows": len(recs), "n_cols": len(hdr),
+        "n_rows": len(recs), "n_cols": len(hdr), "row_bag_sha256": bag,
         "exact_duplicate_rows": len(dup_indices),
         "duplicate_row_indices_sample": dup_indices[:20],
         "columns": cols,
@@ -293,6 +289,7 @@ def _compute_csv_sqlite_parity(tables: list[dict[str, Any]], sqlite_dbs: list[di
                     parity.append({
                         "file": t["file"], "sqlite": f"{db['file']}::{tb['table']}",
                         "file_rows": t["n_rows"], "sqlite_rows": tb["n_rows_total_in_db"],
+                        "row_multiset_match": None if tb.get("profiled_truncated") or t_cset!=s_cset else t["row_bag_sha256"]==tb["row_bag_sha256"],
                         "row_count_match": t["n_rows"] == tb["n_rows_total_in_db"],
                         "only_in_file": sorted(t_cset - s_cset),
                         "only_in_sqlite": sorted(s_cset - t_cset),
@@ -432,7 +429,7 @@ def cmd_init(args: argparse.Namespace) -> int:
     if parity:
         brief.append("\n## CSV vs SQLite Parity Cross-Check")
         for pr in parity:
-            brief.append(f"- `{pr['file']}` vs `{pr['sqlite']}`: rows=`{pr['file_rows']}/{pr['sqlite_rows']}` (match=`{pr['row_count_match']}`), dups=`{pr['file_dups']}/{pr['sqlite_dups']}`, mean_diffs=`{pr['mean_diffs_gt_1e6']}`")
+            brief.append(f"- `{pr['file']}` vs {pr['sqlite']}: multiset={pr['row_multiset_match']} rows=`{pr['file_rows']}/{pr['sqlite_rows']}` (match=`{pr['row_count_match']}`), dups=`{pr['file_dups']}/{pr['sqlite_dups']}`, mean_diffs=`{pr['mean_diffs_gt_1e6']}`")
     if docs:
         brief.append("\n## Auxiliary Docs / Dictionaries\n" + "\n".join(f"- `{d}`" for d in docs[:15]))
     write_text_lf(work_dir / "case-brief.md", "\n".join(brief))
@@ -494,24 +491,249 @@ def _ranks(vals: list[float]) -> list[float]:
     return rk
 
 
-def _pearson(xs: list[float], ys: list[float]) -> tuple[float, float | None]:
+def _betacf(a: float, b: float, x: float) -> float:
+    max_iter = 200
+    eps = 3.0e-12
+    fpmin = 1.0e-300
+    qab = a + b
+    qap = a + 1.0
+    qam = a - 1.0
+    c = 1.0
+    d = 1.0 - qab * x / qap
+    if abs(d) < fpmin:
+        d = fpmin
+    d = 1.0 / d
+    h = d
+    for m in range(1, max_iter + 1):
+        m2 = 2 * m
+        aa = m * (b - m) * x / ((qam + m2) * (a + m2))
+        d = 1.0 + aa * d
+        if abs(d) < fpmin:
+            d = fpmin
+        c = 1.0 + aa / c
+        if abs(c) < fpmin:
+            c = fpmin
+        d = 1.0 / d
+        h *= d * c
+        aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2))
+        d = 1.0 + aa * d
+        if abs(d) < fpmin:
+            d = fpmin
+        c = 1.0 + aa / c
+        if abs(c) < fpmin:
+            c = fpmin
+        d = 1.0 / d
+        delta = d * c
+        h *= delta
+        if abs(delta - 1.0) < eps:
+            break
+    return h
+
+def _betainc(a: float, b: float, x: float) -> float:
+    if x <= 0.0:
+        return 0.0
+    if x >= 1.0:
+        return 1.0
+    bt = math.exp(math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b) + a * math.log(x) + b * math.log(1.0 - x))
+    if x < (a + 1.0) / (a + b + 2.0):
+        return bt * _betacf(a, b, x) / a
+    return 1.0 - bt * _betacf(b, a, 1.0 - x) / b
+
+def _gammaincc(a: float, x: float) -> float:
+    if x <= 0.0:
+        return 1.0
+    if a <= 0.0:
+        return 0.0
+    eps = 3.0e-12
+    fpmin = 1.0e-300
+    gln = math.lgamma(a)
+    if x < a + 1.0:
+        ap = a
+        term = 1.0 / a
+        total = term
+        for _ in range(200):
+            ap += 1.0
+            term *= x / ap
+            total += term
+            if abs(term) < abs(total) * eps:
+                break
+        p_low = total * math.exp(-x + a * math.log(x) - gln)
+        return max(0.0, min(1.0, 1.0 - p_low))
+    b = x + 1.0 - a
+    c = 1.0 / fpmin
+    d = 1.0 / b
+    h = d
+    for i in range(1, 201):
+        an = -i * (i - a)
+        b += 2.0
+        d = an * d + b
+        if abs(d) < fpmin:
+            d = fpmin
+        c = b + an / c
+        if abs(c) < fpmin:
+            c = fpmin
+        d = 1.0 / d
+        delta = d * c
+        h *= delta
+        if abs(delta - 1.0) < eps:
+            break
+    return max(0.0, min(1.0, math.exp(-x + a * math.log(x) - gln) * h))
+
+def _t_sf_two_sided(t_val: float, df: float) -> float:
+    if df <= 0 or not math.isfinite(t_val):
+        return 1.0
+    scipy_stats = try_import_optional("scipy.stats")
+    if scipy_stats is not None:
+        try:
+            return float(2.0 * scipy_stats.t.sf(abs(t_val), df))
+        except Exception:
+            pass
+    x = df / (df + t_val * t_val)
+    return max(0.0, min(1.0, _betainc(df / 2.0, 0.5, x)))
+
+def _t_crit_95(df: float) -> float:
+    if df <= 0:
+        return 1.959964
+    scipy_stats = try_import_optional("scipy.stats")
+    if scipy_stats is not None:
+        try:
+            return float(scipy_stats.t.ppf(0.975, df))
+        except Exception:
+            pass
+    # Binary search on _t_sf_two_sided(t, df) == 0.05
+    lo, hi = 1.95996, 65.0
+    for _ in range(50):
+        mid = 0.5 * (lo + hi)
+        if _t_sf_two_sided(mid, df) > 0.05:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+def _f_sf(f_val: float, df1: float, df2: float) -> float:
+    if f_val <= 0 or df1 <= 0 or df2 <= 0 or not math.isfinite(f_val):
+        return 1.0
+    scipy_stats = try_import_optional("scipy.stats")
+    if scipy_stats is not None:
+        try:
+            return float(scipy_stats.f.sf(f_val, df1, df2))
+        except Exception:
+            pass
+    x = df2 / (df2 + df1 * f_val)
+    return max(0.0, min(1.0, _betainc(df2 / 2.0, df1 / 2.0, x)))
+
+def _chi2_sf(chi2_val: float, df: float) -> float:
+    if chi2_val <= 0 or df <= 0 or not math.isfinite(chi2_val):
+        return 1.0
+    scipy_stats = try_import_optional("scipy.stats")
+    if scipy_stats is not None:
+        try:
+            return float(scipy_stats.chi2.sf(chi2_val, df))
+        except Exception:
+            pass
+    return _gammaincc(df / 2.0, chi2_val / 2.0)
+
+def _exact_rank_tail(ranks, n1):
+    # Conditional on pooled ranks, every assignment of row indices is equally likely, including ties.
+    n=len(ranks)
+    k=min(n1,n-n1)
+    if n>64 and k>1:return None
+    observed=abs(round(2*sum(ranks[:n1]))-n1*(n+1))
+    if not observed:return 1.0
+    if k==1:return sum(abs(round(2*r)-n-1)>=observed for r in ranks)/n
+    # Count subsets by cardinality and twice the midrank sum. Repeated ranks
+    # are separate observations. Downward iteration prevents reusing a row.
+    dist=[{0:1}]+[{} for _ in range(k)]
+    for i,r in enumerate(ranks,1):
+        step=int(2*r)-(n+1)
+        for j in range(min(i,k),0,-1):
+            dest=dist[j]
+            for total,count in dist[j-1].items():
+                key=total+step
+                dest[key]=dest.get(key,0)+count
+    return sum(c for t,c in dist[k].items() if abs(t)>=observed)/math.comb(n,k)
+
+def _fisher_tail(table):
+    (a,b),(c,d)=table
+    k=a+c
+    lo,hi=max(0,k-c-d),min(k,a+b)
+    if a+b+c+d>5000:
+        sp=try_import_optional("scipy.stats")
+        if sp is None:raise ValueError("Install SciPy for large exact tables")
+        return float(sp.fisher_exact(table)[1])
+    def weight(x):return math.comb(a+b,x)*math.comb(c+d,k-x)
+    ref=weight(a)
+    return sum(w for x in range(lo,hi+1) if (w:=weight(x))<=ref)/math.comb(a+b+c+d,k)
+
+def _spread_diagnostics(samples):
+    """Brown-Forsythe variant of Levene using absolute deviations from group medians."""
+    devs = []
+    for group in samples:
+        center = statistics.median(group)
+        devs.append([abs(v-center) for v in group])
+    sizes = list(map(len, devs))
+    centers = list(map(statistics.fmean, devs))
+    grand = statistics.fmean(v for group in devs for v in group)
+    between = math.fsum(n*(m-grand)**2 for m,n in zip(centers, sizes))
+    within = math.fsum((v-m)**2 for group,m in zip(devs, centers) for v in group)
+    d1, d2 = len(samples)-1, sum(sizes)-len(samples)
+    f = (between/d1)/(within/d2) if within and d1 and d2 else None
+    return dict(center="median", f_stat=f, df_between=d1, df_within=d2,
+                p_value=None if f is None else _f_sf(f, d1, d2))
+
+def _welch_anova(samples):
+    variances = [statistics.variance(v) for v in samples]
+    if min(variances) <= 0:
+        return None
+    w = [len(g)/v for g,v in zip(samples, variances)]
+    k, total = len(w), math.fsum(w)
+    means = list(map(statistics.fmean, samples))
+    center = math.fsum(a*m for a,m in zip(w,means))/total
+    correction = math.fsum((1-a/total)**2/(len(g)-1) for a,g in zip(w, samples))
+    numerator = math.fsum(a*(m-center)**2 for a,m in zip(w,means))/(k-1)
+    f = numerator/(1 + 2*(k-2)*correction/(k*k-1))
+    d2 = (k*k-1)/(3*correction)
+    return dict(f_stat=f, df_between=k-1, df_within=d2, p_value=_f_sf(f,k-1,d2))
+
+def _spearman_probability(rx, ry, asymptotic):
+    """Use labeled permutations, including multiplicity of ties. Two-sided absolute tail."""
+    from itertools import permutations
+    n = len(rx)
+    if n > 8:
+        return dict(method="t_approximation", p_value=asymptotic)
+    # Twice the centered midrank is integer even when observations tie.
+    x = [int(2*r-n-1) for r in rx]
+    y = [int(2*r-n-1) for r in ry]
+    def score(perm):
+        return abs(sum(a*b for a,b in zip(x,perm)))
+    threshold = score(y)
+    tail = sum(score(v) >= threshold for v in permutations(y))
+    total = math.factorial(n)
+    return dict(method="exact_absolute_permutation", p_value=tail/total,
+                extreme_permutations=tail, permutations=total)
+
+
+def _as_flag(value):
+    if value is None:return False
+    word=str(value).strip().casefold()
+    if word in ("","false","no","0","0.0"):return False
+    if word in ("true","yes","1","1.0"):return True
+    raise ValueError("Ambiguous flag value: "+str(value))
+
+
+def _pearson(xs: list[float], ys: list[float]) -> tuple[float | None, float | None]:
     n = len(xs)
-    if n < 3:
-        return 0.0, None
+    if n < 3 or len(ys)!=n:
+        return None,None
     mx, my = sum(xs) / n, sum(ys) / n
     sxx = sum((x - mx) ** 2 for x in xs)
     syy = sum((y - my) ** 2 for y in ys)
-    if sxx <= 1e-18 or syy <= 1e-18:
-        return 0.0, 1.0
-    r = max(-1.0, min(1.0, sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / math.sqrt(sxx * syy)))
-    sp = try_import_optional("scipy.stats")
-    if sp is not None:
-        _, pv = sp.pearsonr(xs, ys)
-        return r, float(pv)
-    if abs(r) >= 1.0 - 1e-12:
-        return r, 0.0
-    z = 0.5 * math.log((1.0 + r) / (1.0 - r)) * math.sqrt(max(1, n - 3))
-    return r, 2.0 * (1.0 - _norm_cdf(abs(z)))
+    if len(ys)!=n or min(xs)==max(xs) or min(ys)==max(ys) or not sxx or not syy:
+        return None,None
+
+    r = max(-1.0, min(1.0, sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / (math.sqrt(sxx)*math.sqrt(syy))))
+    if abs(r)>=1:return r,0.0
+    return r,_t_sf_two_sided(r*math.sqrt((n-2)/(1-r*r)),n-2)
 
 
 def _holm_bonferroni(pvals: list[tuple[str, float]]) -> dict[str, float]:
@@ -540,64 +762,56 @@ def _shapiro_p(vals: list[float]) -> float | None:
         return None
 
 
-def _welch_t_and_mwu(a: list[float], b: list[float]) -> dict[str, Any]:
-    na, nb = len(a), len(b)
-    if na < 2 or nb < 2:
-        return {"error": "insufficient_group_size", "n_a": na, "n_b": nb}
-    ma, mb = sum(a) / na, sum(b) / nb
-    va = sum((x - ma) ** 2 for x in a) / (na - 1)
-    vb = sum((x - mb) ** 2 for x in b) / (nb - 1)
-    se = math.sqrt(va / na + vb / nb)
-    t_stat = (ma - mb) / se if se > 1e-15 else 0.0
-    sp_pool = math.sqrt(((na - 1) * va + (nb - 1) * vb) / max(1, na + nb - 2))
-    cohens_d = (ma - mb) / sp_pool if sp_pool > 1e-15 else 0.0
-    rk = _ranks(a + b)
-    r_a = sum(rk[:na])
-    u_a = r_a - na * (na + 1) / 2.0
-    rank_bis = 1.0 - (2.0 * u_a) / (na * nb)
-    sp = try_import_optional("scipy.stats")
-    p_lev = None
-    if sp is not None:
-        tres = sp.ttest_ind(a, b, equal_var=False)
-        mres = sp.mannwhitneyu(a, b, alternative="two-sided")
-        p_t, p_u = float(tres.pvalue), float(mres.pvalue)
-        t_stat, u_a = float(tres.statistic), float(mres.statistic)
-        try:
-            p_lev = float(sp.levene(a, b, center="median").pvalue)
-        except Exception:
-            p_lev = None
-    else:
-        p_t = 2.0 * (1.0 - _norm_cdf(abs(t_stat)))
-        mu_u = na * nb / 2.0
-        sd_u = math.sqrt(na * nb * (na + nb + 1) / 12.0)
-        z_u = (u_a - mu_u) / max(sd_u, 1e-12)
-        p_u = 2.0 * (1.0 - _norm_cdf(abs(z_u)))
-    da, db = _describe_nums(a), _describe_nums(b)
-    sh_a, sh_b = _shapiro_p(a), _shapiro_p(b)
-    norm_ok = (na >= 30 and nb >= 30) or (
-        (sh_a is None or sh_a >= 0.05) and (sh_b is None or sh_b >= 0.05)
-        and abs(da["skew"]) < 1.0 and abs(db["skew"]) < 1.0 and abs(da["kurt_excess"]) < 2.0 and abs(db["kurt_excess"]) < 2.0
-    )
-    var_ratio = max(va, vb) / max(min(va, vb), 1e-12) if (va > 0 or vb > 0) else 1.0
-    rec = "welch_t" if norm_ok else "mann_whitney_u"
-    return {
-        "n_a": na, "n_b": nb, "mean_a": round(ma, 6), "mean_b": round(mb, 6),
-        "sd_a": da["sd"], "sd_b": db["sd"],
-        "median_a": da["median"], "median_b": db["median"], "diff_mean": round(ma - mb, 6),
-        "var_ratio": round(var_ratio, 3), "levene_p": round(p_lev, 6) if p_lev is not None else None,
-        "shapiro_p_a": round(sh_a, 6) if sh_a is not None else None,
-        "shapiro_p_b": round(sh_b, 6) if sh_b is not None else None,
-        "normality_heuristic_ok": norm_ok,
-        "recommended_test": rec,
-        "welch_t": round(t_stat, 5), "p_welch": p_t, "cohens_d": round(cohens_d, 4),
-        "mwu_u": round(u_a, 3), "p_mwu": p_u, "rank_biserial": round(rank_bis, 4),
-        "p_primary": p_t if rec == "welch_t" else p_u,
-        "p_source": "scipy_exact" if sp is not None else "stdlib_normal_approx",
-    }
+def _welch_t_and_mwu(a,b,method="auto"):
+    na,nb=len(a),len(b)
+    if na<2 or nb<2:
+        return dict(error="insufficient_group_size",n_a=na,n_b=nb)
+    if method not in ("auto","welch_t","mann_whitney_u"):
+        raise ValueError("Unknown two-group primary test")
+    ma,mb=statistics.fmean(a),statistics.fmean(b)
+    va,vb=statistics.variance(a),statistics.variance(b)
+    if not (va or vb) and (ma==mb or method=="welch_t"):
+        return dict(error="zero_variance",n_a=na,n_b=nb,diff_mean=ma-mb)
+    se=math.sqrt(va/na+vb/nb)
+    t=pt=df=ci=d=None
+    if se:
+        df=(va/na+vb/nb)**2/((va/na)**2/(na-1)+(vb/nb)**2/(nb-1))
+        t=(ma-mb)/se
+        pt=_t_sf_two_sided(t,df)
+        margin=_t_crit_95(df)*se
+        ci=[ma-mb-margin,ma-mb+margin]
+        d=(ma-mb)/math.sqrt(((na-1)*va+(nb-1)*vb)/(na+nb-2))
+    ranks=_ranks(a+b)
+    u=sum(ranks[:na])-na*(na+1)/2
+    pu=_exact_rank_tail(ranks,na)
+    exact=pu is not None
+    if not exact:
+        from collections import Counter
+        n=na+nb
+        ties=sum(c**3-c for c in Counter(ranks).values())
+        var=na*nb/12*(n+1-ties/(n*(n-1)))
+        pu=math.erfc(abs(u-na*nb/2)/math.sqrt(2*var))
+    da,db=_describe_nums(a),_describe_nums(b)
+    sa,sb=(_shapiro_p(v) if min(v)<max(v) else None for v in (a,b))
+    ok=all(v["n"]>=8 and v["sd"] and abs(v["skew"])<1 and abs(v["kurt_excess"])<2
+           and (p is None or p>=.05) for v,p in [(da,sa),(db,sb)])
+    rec=method if method!="auto" else ("welch_t" if ok else "mann_whitney_u")
+    return dict(n_a=na,n_b=nb,mean_a=ma,mean_b=mb,sd_a=da["sd"],sd_b=db["sd"],
+                median_a=da["median"],median_b=db["median"],diff_mean=ma-mb,
+                var_ratio=max(va,vb)/min(va,vb) if va and vb else None,
+                levene_p=_spread_diagnostics([a,b])["p_value"],shapiro_p_a=sa,shapiro_p_b=sb,
+                normality_heuristic_ok=bool(ok),recommended_test=rec,welch_t=t,welch_df=df,
+                ci95_mean_difference=ci,p_welch=pt,cohens_d=d,mwu_u=u,p_mwu=pu,
+                rank_biserial=2*u/(na*nb)-1,contrast="first group minus second group",
+                p_primary=pt if rec=="welch_t" else pu,
+                p_source="Welch t" if rec=="welch_t" else ("conditional permutation" if exact else "tie-corrected normal"),
+                mwu_method="exact_absolute" if exact else "normal_with_ties")
 
 
-def _anova_and_kw(groups: dict[str, list[float]], include_posthoc: bool = True) -> dict[str, Any]:
+def _anova_and_kw(groups: dict[str, list[float]], include_posthoc: bool = True, method="auto") -> dict[str, Any]:
     valid = {k: groups[k] for k in sorted(groups) if len(groups[k]) >= 2}
+    if method not in ("auto","welch_anova","one_way_anova","kruskal_wallis"):raise ValueError("Unknown multi-group primary test")
+    if len(valid)!=len(groups):return dict(error="insufficient_group_size",group_counts={k:len(v) for k,v in groups.items()})
     if len(valid) < 2:
         return {"error": "fewer_than_2_valid_groups"}
     k_g = len(valid)
@@ -605,9 +819,10 @@ def _anova_and_kw(groups: dict[str, list[float]], include_posthoc: bool = True) 
     n_tot = len(all_v)
     gm = sum(all_v) / n_tot
     ss_b = sum(len(vs) * (sum(vs) / len(vs) - gm) ** 2 for vs in valid.values())
-    ss_w = sum((x - sum(vs) / len(vs)) ** 2 for vs in valid.values() for x in vs)
-    eta2 = ss_b / max(ss_b + ss_w, 1e-18)
-    f_stat = (ss_b / max(k_g - 1, 1)) / max(ss_w / max(n_tot - k_g, 1), 1e-18)
+    ss_w=math.fsum(statistics.variance(v)*(len(v)-1) for v in valid.values())
+    if not ss_w:return dict(error="zero_within_group_variance",group_counts={k:len(v) for k,v in groups.items()})
+    eta2=ss_b/(ss_b+ss_w)
+    f_stat=(ss_b/(k_g-1))/(ss_w/(n_tot-k_g))
     rk = _ranks(all_v)
     pos = 0
     sum_r2_n = 0.0
@@ -617,30 +832,22 @@ def _anova_and_kw(groups: dict[str, list[float]], include_posthoc: bool = True) 
         sum_r2_n += (sr * sr) / m
         pos += m
     h_stat = (12.0 / (n_tot * (n_tot + 1))) * sum_r2_n - 3.0 * (n_tot + 1)
-    eps2 = max(0.0, (h_stat - k_g + 1.0) / max(1.0, n_tot - k_g))
-    sp = try_import_optional("scipy.stats")
-    p_lev = None
-    if sp is not None:
-        arrs = list(valid.values())
-        f_r = sp.f_oneway(*arrs)
-        k_r = sp.kruskal(*arrs)
-        p_f, p_kw = float(f_r.pvalue), float(k_r.pvalue)
-        f_stat, h_stat = float(f_r.statistic), float(k_r.statistic)
-        try:
-            p_lev = float(sp.levene(*arrs, center="median").pvalue)
-        except Exception:
-            p_lev = None
-    else:
-        df = max(1, k_g - 1)
-        z_wh = ((max(h_stat, 0.0) / df) ** (1.0 / 3.0) - (1.0 - 2.0 / (9.0 * df))) / math.sqrt(2.0 / (9.0 * df))
-        p_kw = max(0.0, min(1.0, 1.0 - _norm_cdf(z_wh)))
-        p_f = p_kw
-    descs = {k: _describe_nums(v) for k, v in valid.items()}
-    shapiros = {k: round(pv, 6) for k, v in valid.items() for pv in [_shapiro_p(v)] if pv is not None}
-    norm_ok = all(d["n"] >= 30 or (abs(d["skew"]) < 1.0 and abs(d["kurt_excess"]) < 2.0) for d in descs.values())
-    if shapiros and any(v < 0.05 for v in shapiros.values()) and any(d["n"] < 30 for d in descs.values()):
-        norm_ok = False
-    rec = "one_way_anova" if norm_ok else "kruskal_wallis"
+    from collections import Counter
+    tie_c=1-sum(v**3-v for v in Counter(all_v).values())/(n_tot**3-n_tot)
+    h_stat=max(0,h_stat/tie_c)
+    eps2=max(0,(h_stat-k_g+1)/(n_tot-k_g))
+    samples=list(valid.values())
+    p_lev=_spread_diagnostics(samples)["p_value"]
+    p_f=_f_sf(f_stat,k_g-1,n_tot-k_g)
+    p_kw=_chi2_sf(h_stat,k_g-1)
+    wa=_welch_anova(samples)
+    descs={name:_describe_nums(v) for name,v in valid.items()}
+    shapiros={name:_shapiro_p(v) for name,v in valid.items() if min(v)<max(v)}
+    norm_ok=all(d["n"]>=8 and d["sd"] and abs(d["skew"])<1 and abs(d["kurt_excess"])<2 for d in descs.values())
+    if any(p is not None and p<.05 for p in shapiros.values()):norm_ok=False
+    rec=method if method!="auto" else ("welch_anova" if norm_ok and wa else "kruskal_wallis")
+    if rec=="welch_anova" and wa is None:return dict(error="zero_group_variance")
+    primary={"welch_anova":wa["p_value"] if wa else None,"one_way_anova":p_f,"kruskal_wallis":p_kw}[rec]
 
     posthoc: list[dict[str, Any]] = []
     if include_posthoc and 3 <= k_g <= 10:
@@ -652,7 +859,7 @@ def _anova_and_kw(groups: dict[str, list[float]], include_posthoc: bool = True) 
                 ga, gb = gkeys[i], gkeys[j]
                 tag = f"{ga} vs {gb}"
                 pr = _welch_t_and_mwu(valid[ga], valid[gb])
-                if "p_welch" in pr:
+                if pr.get("p_welch") is not None:
                     raw_pw.append((tag, float(pr["p_welch"])))
                     raw_mwu.append((tag, float(pr["p_mwu"])))
                     posthoc.append({
@@ -674,9 +881,9 @@ def _anova_and_kw(groups: dict[str, list[float]], include_posthoc: bool = True) 
         "recommended_test": rec, "normality_heuristic_ok": norm_ok,
         "anova_f": round(f_stat, 5), "p_anova": p_f, "eta_squared": round(eta2, 4),
         "kruskal_h": round(h_stat, 5), "p_kruskal": p_kw, "epsilon_squared": round(eps2, 4),
-        "p_primary": p_f if rec == "one_way_anova" else p_kw,
+        "p_primary":primary,"welch_anova":wa,
         "pairwise_posthoc": posthoc,
-        "p_source": "scipy_exact" if sp is not None else "stdlib_approx",
+        "p_source": "chi-square approximation" if rec=="kruskal_wallis" else "F distribution",
     }
 
 
@@ -701,14 +908,25 @@ def _invert_matrix(A: list[list[float]]) -> list[list[float]]:
 def _fit_ols_core(X_rows: list[list[float]], y: list[float]) -> tuple[list[float], list[list[float]]]:
     n = len(y)
     p = len(X_rows[0]) + 1
-    X = [[1.0] + r for r in X_rows]
-    XtX = [[sum(X[i][j] * X[i][k] for i in range(n)) for k in range(p)] for j in range(p)]
-    for j in range(p):
-        XtX[j][j] += 1e-11
-    inv_XtX = _invert_matrix(XtX)
-    Xty = [sum(X[i][j] * y[i] for i in range(n)) for j in range(p)]
-    beta = [sum(inv_XtX[j][k] * Xty[k] for k in range(p)) for j in range(p)]
-    return beta, inv_XtX
+    centers=[statistics.fmean(col) for col in zip(*X_rows)]
+    scales=[statistics.stdev(col) for col in zip(*X_rows)]
+    if not all(scales):raise ValueError("Constant predictor")
+    X=[[1.0]+[(v-m)/scale for v,m,scale in zip(row,centers,scales)] for row in X_rows]
+    gram=[[math.fsum(row[j]*row[k] for row in X) for k in range(p)] for j in range(p)]
+    inv=_invert_matrix(gram)
+    if max(inv[j][j]*n for j in range(p))>1e10:
+        raise ValueError("Ill-conditioned predictors")
+    ym=statistics.fmean(y)
+    xy=[math.fsum(row[j]*(v-ym) for row,v in zip(X,y)) for j in range(p)]
+    coefs=[math.fsum(a*b for a,b in zip(row,xy)) for row in inv]
+    transform=[[1.0]+[-m/d for m,d in zip(centers,scales)]]
+    transform.extend([[float(i==j)/scale for j in range(p)] for i,scale in enumerate(scales,1)])
+    def times_transpose(a,b):
+        return [[math.fsum(x*y for x,y in zip(u,v)) for v in b] for u in a]
+    beta=[math.fsum(x*y for x,y in zip(row,coefs)) for row in transform]
+    beta[0]+=ym
+    covariance=times_transpose(times_transpose(transform,inv),transform)
+    return beta,covariance
 
 
 def _fit_ols(X_rows: list[list[float]], y: list[float], feat_names: list[str]) -> tuple[dict[str, Any], list[float]]:
@@ -718,29 +936,30 @@ def _fit_ols(X_rows: list[list[float]], y: list[float], feat_names: list[str]) -
     p = k + 1
     if n <= p or k == 0:
         return {"error": f"insufficient_rows_for_ols (n={n}, params={p})"}, []
+    if min(y)==max(y):return {"error":"constant_response"},[]
     beta, inv_XtX = _fit_ols_core(X_rows, y)
     yhat = [beta[0] + sum(X_rows[i][j] * beta[j + 1] for j in range(k)) for i in range(n)]
     resid = [y[i] - yhat[i] for i in range(n)]
     sse = sum(r * r for r in resid)
     ym = sum(y) / n
     sst = sum((yi - ym) ** 2 for yi in y)
-    r2 = 1.0 - sse / max(sst, 1e-18)
+    r2 = 1.0 - sse / sst
     adj_r2 = 1.0 - (1.0 - r2) * (n - 1) / max(1, n - p)
     rmse = math.sqrt(sse / n)
     mae = sum(abs(r) for r in resid) / n
     df_res = max(1, n - p)
     s2 = sse / df_res
-    sy = math.sqrt(max(sst / max(1, n - 1), 1e-18))
+    sy = math.sqrt((sst/(n-1)))
 
-    sp = try_import_optional("scipy.stats")
-    t_crit = float(sp.t.ppf(0.975, df_res)) if sp is not None else 1.959964
+    t_crit = _t_crit_95(df_res)
+    perfect=sse<=sst*1e-28
 
     coef_table: dict[str, dict[str, Any]] = {}
     all_names = ["(intercept)"] + feat_names
     for j, nm in enumerate(all_names):
         se_j = math.sqrt(max(s2 * inv_XtX[j][j], 0.0))
-        t_j = beta[j] / se_j if se_j > 1e-15 else 0.0
-        p_j = float(2.0 * sp.t.sf(abs(t_j), df_res)) if sp is not None else 2.0 * (1.0 - _norm_cdf(abs(t_j)))
+        t_j = beta[j]/se_j if se_j and not perfect else None
+        p_j = _t_sf_two_sided(t_j,df_res) if t_j is not None else None
         std_b = None
         if j >= 1:
             col_v = [X_rows[i][j - 1] for i in range(n)]
@@ -748,8 +967,8 @@ def _fit_ols(X_rows: list[list[float]], y: list[float], feat_names: list[str]) -
             sx = math.sqrt(sum((x - cm) ** 2 for x in col_v) / max(1, n - 1))
             std_b = round(beta[j] * sx / sy, 5)
         coef_table[nm] = {
-            "coef": round(beta[j], 6), "se": round(se_j, 6), "t": round(t_j, 4),
-            "p": p_j, "ci95_lo": round(beta[j] - t_crit * se_j, 6), "ci95_hi": round(beta[j] + t_crit * se_j, 6),
+            "coef": beta[j], "se": None if perfect else se_j, "t": t_j,
+            "p":p_j,"ci95_lo":None if perfect else beta[j]-t_crit*se_j,"ci95_hi":None if perfect else beta[j]+t_crit*se_j,
             "std_beta": std_b,
         }
 
@@ -765,7 +984,7 @@ def _fit_ols(X_rows: list[list[float]], y: list[float], feat_names: list[str]) -
                 ssej = sum((yj[i] - yjh[i]) ** 2 for i in range(n))
                 ymj = sum(yj) / n
                 sstj = sum((v - ymj) ** 2 for v in yj)
-                r2j = 1.0 - ssej / max(sstj, 1e-18)
+                r2j = 1.0 - ssej / sstj
                 vif_map[nm] = round(1.0 / max(1.0 - r2j, 1e-6), 3)
             except Exception:
                 vif_map[nm] = None
@@ -773,7 +992,7 @@ def _fit_ols(X_rows: list[list[float]], y: list[float], feat_names: list[str]) -
         vif_map[feat_names[0]] = 1.0
 
     # Residual diagnostics (Durbin-Watson + skew/kurt)
-    dw = sum((resid[i] - resid[i - 1]) ** 2 for i in range(1, n)) / max(sse, 1e-18) if n >= 2 else None
+    dw = sum((resid[i] - resid[i - 1]) ** 2 for i in range(1, n)) / sse if sse and not perfect else None
     r_desc = _describe_nums(resid)
 
     # Deterministic 5-fold CV (interleaved modulo folds -> zero RNG variance)
@@ -795,21 +1014,21 @@ def _fit_ols(X_rows: list[list[float]], y: list[float], feat_names: list[str]) -
         if cv_ok:
             cv_sse = sum((y[i] - oof_pred[i]) ** 2 for i in range(n))
             cv_out = {
-                "cv5_r2": round(1.0 - cv_sse / max(sst, 1e-18), 6),
-                "cv5_rmse": round(math.sqrt(cv_sse / n), 6),
-                "cv5_mae": round(sum(abs(y[i] - oof_pred[i]) for i in range(n)) / n, 6),
+                "cv5_r2": round(1.0 - cv_sse / sst, 6),
+                "cv5_rmse": math.sqrt(cv_sse / n),
+                "cv5_mae": sum(abs(y[i] - oof_pred[i]) for i in range(n)) / n,
             }
 
     return {
-        "n": n, "df_resid": df_res, "intercept": round(beta[0], 6),
-        "coefficients": {nm: round(beta[j + 1], 6) for j, nm in enumerate(feat_names)},
+        "n": n, "df_resid": df_res, "intercept": beta[0],
+        "coefficients": {nm: beta[j + 1] for j, nm in enumerate(feat_names)},
         "coef_table": coef_table,
         "vif": vif_map,
         "high_vif_features": [nm for nm, v in vif_map.items() if v is not None and v >= 10.0],
         "r2": round(r2, 6), "adj_r2": round(adj_r2, 6),
-        "rmse": round(rmse, 6), "mae": round(mae, 6),
+        "rmse": rmse, "mae": mae,
         "residual_diag": {"skew": r_desc["skew"], "kurt_excess": r_desc["kurt_excess"], "durbin_watson": round(dw, 4) if dw is not None else None},
-        "p_source": "scipy_exact" if sp is not None else "stdlib_normal_approx",
+        "p_source":"undefined_perfect_fit" if perfect else "Student t",
         **cv_out,
     }, yhat
 
@@ -842,18 +1061,17 @@ def _chi_square_test(recs: list[dict[str, Any]], col_a: str, col_b: str) -> dict
                 chi2 += (mat[i][j] - exp) ** 2 / exp
     df = (len(rows_l) - 1) * (len(cols_l) - 1)
     cramers_v = math.sqrt(chi2 / max(1.0, n_tot * min(len(rows_l) - 1, len(cols_l) - 1)))
-    sp = try_import_optional("scipy.stats")
-    if sp is not None:
-        pv = float(sp.chi2.sf(chi2, df))
-    else:
-        z_wh = ((max(chi2, 0.0) / max(1, df)) ** (1.0 / 3.0) - (1.0 - 2.0 / (9.0 * max(1, df)))) / math.sqrt(2.0 / (9.0 * max(1, df)))
-        pv = max(0.0, min(1.0, 1.0 - _norm_cdf(z_wh)))
+    pv=_chi2_sf(chi2,df)
+    exact=min_exp<5 and len(rows_l)==len(cols_l)==2
+    primary=_fisher_tail(mat) if exact else pv
     return {
-        "n": n_tot, "df": df, "chi2": round(chi2, 5), "p_chi2": pv, "p_primary": pv,
+        "n": n_tot, "df": df, "chi2": chi2, "p_chi2": pv, "p_primary": primary,
+        "recommended_test":"fisher_exact" if exact else "pearson_chi2",
+        "p_fisher":primary if exact else None,
         "cramers_v": round(cramers_v, 4), "min_expected_count": round(min_exp, 3),
         "low_expected_warning": min_exp < 5.0,
         "row_levels": rows_l, "col_levels": cols_l, "table": mat,
-        "p_source": "scipy_exact" if sp is not None else "stdlib_approx",
+        "p_source": "exact two-sided" if exact else "chi-square approximation",
     }
 
 
@@ -914,9 +1132,10 @@ def _render_group_svg(title: str, y_label: str, group_stats: dict[str, dict[str,
     keys = sorted(group_stats.keys())
     hi_vals = [group_stats[k]["mean"] + group_stats[k]["sd"] for k in keys]
     lo_vals = [min(0.0, group_stats[k]["mean"] - group_stats[k]["sd"]) for k in keys]
-    ymin, ymax = min(lo_vals), max(hi_vals) * 1.12 if max(hi_vals) > 0 else 1.0
+    ymin, ymax = min(lo_vals), max(0.0,max(hi_vals))*1.12
+    if ymax==ymin:ymax=1.0
     def my(v: float) -> float:
-        return mt + gh * (1.0 - (v - ymin) / max(ymax - ymin, 1e-9))
+        return mt + gh * (1.0 - (v - ymin) / (ymax-ymin if ymax>ymin else 1.0))
     lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{int(W)}" height="{int(H)}" viewBox="0 0 {int(W)} {int(H)}">',
@@ -938,7 +1157,7 @@ def _render_group_svg(title: str, y_label: str, group_stats: dict[str, dict[str,
         cx = ml + (i + 0.5) * (gw / len(keys))
         yy = my(st["mean"])
         col = PALETTE[i % len(PALETTE)]
-        lines.append(f'  <rect x="{cx-bw/2:.1f}" y="{min(yy,y0):.1f}" width="{bw:.1f}" height="{max(1.0,abs(y0-yy)):.1f}" fill="{col}" stroke="#111" stroke-width="0.6" data-group="{html.escape(gk)}" data-mean="{st["mean"]}" data-sd="{st["sd"]}" data-median="{st.get("median","")}" data-n="{st["n"]}"/>')
+        lines.append(f'  <rect x="{cx-bw/2:.1f}" y="{min(yy,y0):.1f}" width="{bw:.1f}" height="{abs(y0-yy):.1f}" fill="{col}" stroke="#111" stroke-width="0.6" data-group="{html.escape(gk)}" data-mean="{st["mean"]}" data-sd="{st["sd"]}" data-median="{st.get("median","")}" data-n="{st["n"]}"/>')
         yt, yb = my(st["mean"] + st["sd"]), my(st["mean"] - st["sd"])
         lines.append(f'  <line x1="{cx:.1f}" y1="{yt:.1f}" x2="{cx:.1f}" y2="{yb:.1f}" stroke="#111" stroke-width="1.1"/>')
         lines.append(f'  <text x="{cx:.1f}" y="{mt+gh+16:.1f}" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="9">{html.escape(gk[:16])}</text>')
@@ -960,12 +1179,12 @@ def _render_scatter_svg(title: str, x_label: str, y_label: str, xs: list[float],
         lo, hi = min(xmin, ymin), max(xmax, ymax)
         xmin = ymin = lo
         xmax = ymax = hi
-    pad_x = max((xmax - xmin) * 0.06, 1e-6)
-    pad_y = max((ymax - ymin) * 0.06, 1e-6)
+    pad_x = (xmax-xmin)*.06 if xmax>xmin else (abs(xmin) or 1)*.06
+    pad_y = (ymax-ymin)*.06 if ymax>ymin else (abs(ymin) or 1)*.06
     xmin, xmax = xmin - pad_x, xmax + pad_x
     ymin, ymax = ymin - pad_y, ymax + pad_y
-    def mx(v: float) -> float: return ml + gw * (v - xmin) / max(xmax - xmin, 1e-9)
-    def my(v: float) -> float: return mt + gh * (1.0 - (v - ymin) / max(ymax - ymin, 1e-9))
+    def mx(v: float) -> float: return ml + gw * (v - xmin) / (xmax-xmin if xmax>xmin else 1.0)
+    def my(v: float) -> float: return mt + gh * (1.0 - (v - ymin) / (ymax-ymin if ymax>ymin else 1.0))
     lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{int(W)}" height="{int(H)}" viewBox="0 0 {int(W)} {int(H)}">',
@@ -986,13 +1205,13 @@ def _render_scatter_svg(title: str, x_label: str, y_label: str, xs: list[float],
     # Downsample drawn SVG circles only if huge (> 600 points) to keep editable SVG crisp
     step = max(1, len(xs) // 600)
     for i in range(0, len(xs), step):
-        lines.append(f'  <circle cx="{mx(xs[i]):.1f}" cy="{my(ys[i]):.1f}" r="2.6" fill="#0072B2" fill-opacity="0.65" data-x="{xs[i]:.5g}" data-y="{ys[i]:.5g}"/>')
+        lines.append(f'  <circle cx="{mx(xs[i]):.1f}" cy="{my(ys[i]):.1f}" r="2.6" fill="#0072B2" fill-opacity="0.65" data-x="{xs[i]}" data-y="{ys[i]}"/>')
     if diagonal:
         lines.append(f'  <line x1="{mx(xmin):.1f}" y1="{my(ymin):.1f}" x2="{mx(xmax):.1f}" y2="{my(ymax):.1f}" stroke="#D55E00" stroke-width="1.4" stroke-dasharray="5,3"/>')
     else:
         xm, ym = sum(xs) / len(xs), sum(ys) / len(ys)
         sxx = sum((x - xm) ** 2 for x in xs)
-        if sxx > 1e-12:
+        if sxx > 0:
             sl = sum((x - xm) * (y - ym) for x, y in zip(xs, ys)) / sxx
             ic = ym - sl * xm
             x0, x1 = min(xs), max(xs)
@@ -1029,6 +1248,10 @@ def _render_heatmap_svg(title: str, labels: list[str], mat: list[list[float]], o
         lines.append(f'  <text x="{lx:.1f}" y="{mt+m*cell+10:.1f}" text-anchor="end" font-family="DejaVu Sans, Arial, sans-serif" font-size="8.5" transform="rotate(-40 {lx:.1f} {mt+m*cell+10:.1f})">{html.escape(labels[i][:16])}</text>')
         for j in range(m):
             rv = mat[i][j]
+            if rv is None:
+                cx,cy=ml+(j+.5)*cell,mt+(i+.5)*cell
+                lines.append(f'<text x="{cx}" y="{cy}" text-anchor="middle" font-size="8">NA</text>')
+                continue
             x0, y0 = ml + j * cell, mt + i * cell
             fg = "#ffffff" if abs(rv) > 0.65 else "#111111"
             lines.append(f'  <rect x="{x0:.1f}" y="{y0:.1f}" width="{cell:.1f}" height="{cell:.1f}" fill="{_rgb(rv)}" stroke="#ffffff" stroke-width="0.6" data-row="{html.escape(labels[i])}" data-col="{html.escape(labels[j])}" data-r="{rv:.4f}"/>')
@@ -1041,7 +1264,7 @@ def _render_heatmap_svg(title: str, labels: list[str], mat: list[list[float]], o
 def _write_reproduce_pipeline_py(out_path: pathlib.Path, case_id: Any, src_sha: str) -> None:
     src = f'''#!/usr/bin/env python3
 """Standalone reproduction launcher for case {case_id!r} (source SHA-256 prefix: {src_sha[:16]})."""
-import argparse, pathlib, subprocess, sys
+import argparse, pathlib, subprocess, sys, json, hashlib
 
 def main():
     p = argparse.ArgumentParser(description="Re-run the exact saved pipeline-spec.snapshot.json.")
@@ -1054,10 +1277,21 @@ def main():
     here = pathlib.Path(__file__).resolve().parent
     spec = here / "pipeline-spec.snapshot.json"
     cmd = [sys.executable, "-B", args.engine, "run", "--spec", str(spec), "--input", args.input, "--work", args.work, "--output", args.output]
+    for item in json.loads((here/"replay-inputs.json").read_text(encoding="utf8")):
+        f=pathlib.Path(args.input)/item["path"]
+        if not f.is_file() or hashlib.sha256(f.read_bytes()).hexdigest()!=item["sha256"]:
+            raise ValueError("Input changed: "+item["path"])
+    if (here/"report-template.snapshot.md").is_file():
+        cmd.extend(["--report-template",str(here/"report-template.snapshot.md")])
     if pathlib.Path(args.case).is_file():
         cmd.extend(["--case", args.case])
     print("Running:", " ".join(cmd))
-    return subprocess.run(cmd).returncode
+    rc=subprocess.run(cmd).returncode
+    if rc:return rc
+    for name in ["metrics-registry.json","cleaned_data.csv","analysis-report.md"]:
+        if (here/name).is_file() and (here/name).read_bytes()!=(pathlib.Path(args.output)/name).read_bytes():
+            raise ValueError("Replay differs from original: "+name)
+    return 0
 
 if __name__ == "__main__":
     raise SystemExit(main())
@@ -1104,6 +1338,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         cur = conn.cursor()
         rows_db = cur.execute(query).fetchall()
         hdr = [d[0] for d in cur.description] if cur.description else []
+        if len(set(hdr))!=len(hdr):raise ValueError("Alias repeated SQL columns before ingestion")
         recs = [{hdr[i]: r[i] for i in range(len(hdr))} for r in rows_db]
         conn.close()
     else:
@@ -1145,8 +1380,47 @@ def cmd_run(args: argparse.Namespace) -> int:
         before = len(recs)
         affected = 0
         detail = str(st.get("note") or "")
+        if op=="left_join":
+            on=st.get("on")
+            if not isinstance(on,list) or not on or len(set(on))!=len(on) or not set(on)<=set(hdr):
+                raise ValueError("Declare all shared key fields in on[]")
+            right=(input_dir/st["file"]).resolve()
+            if input_dir not in right.parents:raise ValueError("Join file outside input")
+            rh,rr,_=_load_table_file(right)
+            fields=st.get("columns",[h for h in rh if h not in on])
+            if (not fields or not set(on+fields)<=set(rh) or set(fields)&set(hdr) or len(set(fields))!=len(fields)):
+                raise ValueError("Unknown or colliding right-side fields")
+            mode=st.get("validate","many_to_one")
+            if mode not in ("one_to_one","many_to_one"):raise ValueError("Unsupported join cardinality")
+            def make_key(row):
+                if any(_is_missing(row.get(k)) for k in on):return None
+                return tuple(str(row[k]).strip() for k in on)
+            lookup={}
+            for row in rr:
+                key=make_key(row)
+                if key is None or key in lookup:raise ValueError("Missing or repeated right key. Resolve before join.")
+                lookup[key]=row
+            seen=set()
+            incomplete=0
+            for row in recs:
+                key=make_key(row)
+                if key is None:incomplete+=1
+                elif mode=="one_to_one" and key in seen:raise ValueError("Repeated left key")
+                elif key is not None:seen.add(key)
+                hit=lookup.get(key)
+                if hit is not None:affected+=1
+                for c in fields:row[c]=hit[c] if hit is not None else ""
+            if affected<before and not st.get("allow_unmatched",False):
+                raise ValueError(f"Unmatched left rows: {before-affected}. Check keys first.")
+            hdr.extend(fields)
+            detail=f"{mode}, keys={on}, right={st['file']}, sha256={sha256_file(right)}, matched={affected}, unmatched={before-affected}, incomplete={incomplete}, unused_right={len(set(lookup)-seen)}"
+        elif op in ("drop_key_duplicates","drop_missing","impute_median","impute_mean","standardize_zscore","flag_outliers_iqr") and set(st.get("columns") or [])-set(hdr):
+            raise ValueError("Unknown column for "+op)
+        elif op in ("filter_range","filter_category") and st.get("column") not in hdr:
+            raise ValueError("Unknown filter column")
         if op == "rename_columns":
             mp = st.get("mapping") or {}
+            if set(mp)-set(hdr) or len(set(mp.get(h,h) for h in hdr))!=len(hdr):raise ValueError("Rename would lose fields")
             hdr = [mp.get(h, h) for h in hdr]
             recs = [{mp.get(k, k): v for k, v in r.items()} for r in recs]
             detail = f"renamed {len(mp)} col(s)"
@@ -1162,16 +1436,26 @@ def cmd_run(args: argparse.Namespace) -> int:
             recs = kept
         elif op == "drop_key_duplicates":
             kcols = [str(c) for c in (st.get("columns") or []) if c in hdr]
+            if not kcols:raise ValueError("Provide all key columns")
+            incomplete=0
+            prior={}
             seen_k: set[tuple] = set()
             kept = []
             for r in recs:
+                if any(_is_missing(r.get(c)) for c in kcols):
+                    kept.append(r)
+                    incomplete+=1
+                    continue
                 t = tuple(str(r.get(c, "")).strip() for c in kcols)
+                if t in prior and prior[t]!=r and st.get("keep")!="first":
+                    raise ValueError("Conflicting key values. Resolve or explicitly authorize keep=first.")
+                prior[t]=r
                 if t not in seen_k:
                     seen_k.add(t)
                     kept.append(r)
             affected = before - len(kept)
             recs = kept
-            detail = f"keys={kcols}"
+            detail = f"keys={kcols}, incomplete_retained={incomplete}"
         elif op == "drop_missing":
             cols = [str(c) for c in (st.get("columns") or hdr) if c in hdr]
             kept = [r for r in recs if not any(_is_missing(r.get(c)) for c in cols)]
@@ -1186,7 +1470,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                 if not nums:
                     continue
                 fv = statistics.median(nums) if op == "impute_median" else statistics.mean(nums)
-                fill_vals[c] = round(fv, 6)
+                fill_vals[c] = fv
                 for r in recs:
                     if _is_missing(r.get(c)):
                         r[c] = fv
@@ -1196,15 +1480,16 @@ def cmd_run(args: argparse.Namespace) -> int:
             cols = [str(c) for c in (st.get("columns") or []) if c in hdr]
             k_f = float(st.get("k", 1.5))
             fcol = str(st.get("flag_col") or "_is_outlier")
-            if fcol not in hdr:
-                hdr.append(fcol)
+            if fcol in hdr:raise ValueError("Refusing to overwrite "+fcol)
+            if not math.isfinite(k_f) or k_f<0:raise ValueError("Invalid IQR multiplier")
+            hdr.append(fcol)
             bounds = {}
             for c in cols:
                 nums = sorted(x for x in (_to_float(r.get(c)) for r in recs) if x is not None)
                 if len(nums) >= 4:
                     q1, q3 = _quantile(nums, 0.25), _quantile(nums, 0.75)
                     iqr = q3 - q1
-                    if iqr > 0:
+                    if iqr >= 0:
                         bounds[c] = (q1 - k_f * iqr, q3 + k_f * iqr)
             for r in recs:
                 flagged = any(
@@ -1218,7 +1503,8 @@ def cmd_run(args: argparse.Namespace) -> int:
             detail = f"non-destructive k={k_f} bounds_cols={list(bounds.keys())}"
         elif op == "drop_flagged_outliers":
             fcol = str(st.get("flag_col") or "_is_outlier")
-            kept = [r for r in recs if not r.get(fcol)]
+            if fcol not in hdr:raise ValueError("Missing flag column "+fcol)
+            kept = [r for r in recs if not _as_flag(r.get(fcol))]
             affected = before - len(kept)
             recs = kept
             detail = f"explicitly dropped rows where {fcol}=True"
@@ -1254,6 +1540,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         elif op == "derive_column":
             new_col = str(st.get("column") or st.get("name") or "").strip()
             expr = str(st.get("expr") or "")
+            if not new_col or not expr or new_col in hdr:raise ValueError("Provide expression and a new output field")
             if new_col and expr:
                 if new_col not in hdr:
                     hdr.append(new_col)
@@ -1265,7 +1552,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                         r[new_col] = ""
                         n_null += 1
                     else:
-                        r[new_col] = round(val, 6)
+                        r[new_col] = val
                         affected += 1
                 detail = f"{new_col} = {expr} (computed={affected}, null={n_null})"
         elif op == "standardize_zscore":
@@ -1276,13 +1563,14 @@ def cmd_run(args: argparse.Namespace) -> int:
                     mu = sum(nums) / len(nums)
                     sd = math.sqrt(sum((x - mu) ** 2 for x in nums) / (len(nums) - 1))
                     zc = f"{c}_z"
-                    if zc not in hdr:
-                        hdr.append(zc)
+                    if zc in hdr:raise ValueError("Refusing to overwrite "+zc)
+                    hdr.append(zc)
                     for r in recs:
                         x = _to_float(r.get(c))
-                        r[zc] = round((x - mu) / sd, 6) if (x is not None and sd > 1e-12) else ""
+                        r[zc] = (x - mu) / sd if (x is not None and sd > 0) else ""
                     affected += len(nums)
             detail = f"z-scored {cols}"
+        elif op!="left_join":raise ValueError("Unknown cleaning step: "+op)
         ledger.append({"step": si, "op": op, "rows_before": before, "rows_after": len(recs), "rows_affected": affected, "detail": detail})
 
     # Stage 3: Assumption-checked analyses + flat metrics registry + Holm-Bonferroni
@@ -1291,7 +1579,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         "n_rows_clean": len(recs),
         "n_rows_removed": n_raw - len(recs),
         "n_cols": len(hdr),
-        "n_outliers_flagged": sum(1 for r in recs if r.get("_is_outlier")),
+        "n_outliers_flagged": sum(1 for r in recs if _as_flag(r.get("_is_outlier"))),
     }
     analyses_out: list[dict[str, Any]] = []
     stats_rows: list[dict[str, Any]] = []
@@ -1300,8 +1588,14 @@ def cmd_run(args: argparse.Namespace) -> int:
     for ai, an in enumerate(spec.get("analyses") or [], 1):
         aid = str(an.get("id") or f"A{ai}")
         kind = str(an.get("type") or "").lower()
+        if any(prev["id"]==aid for prev in analyses_out):raise ValueError("Duplicate analysis id: "+aid)
+        if kind not in ("describe","group_compare","correlation","corr_matrix","ols_regression","chi_square"):
+            raise ValueError("Unknown analysis type: "+kind)
         res_a: dict[str, Any] = {"id": aid, "type": kind}
-        sub_recs = [r for r in recs if not r.get("_is_outlier")] if an.get("exclude_flagged_outliers") else recs
+        flag=an.get("flag_col","_is_outlier")
+        if an.get("exclude_flagged_outliers") and flag not in hdr:raise ValueError("No such flag column "+flag)
+        if kind in ("describe","corr_matrix") and set(an.get("columns",[]))-set(hdr):raise ValueError("Unknown analysis field")
+        sub_recs = [r for r in recs if not _as_flag(r.get(flag))] if an.get("exclude_flagged_outliers") else recs
 
         if kind == "describe":
             cols = [c for c in (an.get("columns") or hdr) if c in hdr]
@@ -1327,83 +1621,112 @@ def cmd_run(args: argparse.Namespace) -> int:
                     gval, x = r.get(gcol), _to_float(r.get(vcol))
                     if not _is_missing(gval) and x is not None:
                         grps.setdefault(str(gval).strip(), []).append(x)
+                present={str(r[gcol]).strip() for r in sub_recs if not _is_missing(r.get(gcol))}
+                res_a.update(group_counts={g:len(grps.get(g,[])) for g in sorted(present)},
+                             n_excluded=len(recs)-sum(map(len,grps.values())))
+                if len(present)<2 or any(len(grps.get(g,[]))<2 for g in present):
+                    res_a["error"]="insufficient_group_size"
+                    warnings.append(aid+": no valid omnibus comparison; check group_counts")
+                    analyses_out.append(res_a)
+                    continue
+                primary=an.get("primary_test","auto")
                 g_stats_map = {k: _describe_nums(v) for k, v in sorted(grps.items())}
                 for gk, gs in g_stats_map.items():
-                    safe_g = re.sub(r"[^A-Za-z0-9_]+", "_", gk)
+                    safe_g = re.sub(r"[^\w]+", "_", gk)
+                    if f"{aid}.group.{safe_g}.n" in metrics_reg:raise ValueError("Group metric name collision: "+safe_g)
                     for sk in ("mean", "sd", "median", "n"):
                         metrics_reg[f"{aid}.group.{safe_g}.{sk}"] = gs[sk]
                 if len(grps) == 2:
-                    gkeys = sorted(grps.keys())
-                    st_res = _welch_t_and_mwu(grps[gkeys[0]], grps[gkeys[1]])
+                    gkeys=an.get("group_order",sorted(grps))
+                    if not isinstance(gkeys,list) or sorted(gkeys)!=sorted(grps):raise ValueError("Invalid group_order")
+                    st_res = _welch_t_and_mwu(grps[gkeys[0]], grps[gkeys[1]],primary)
                     st_res["groups"] = gkeys
                     st_res["group_stats"] = g_stats_map
                     res_a.update(st_res)
                     if "p_primary" in st_res:
                         hyp_pvals.append((aid, float(st_res["p_primary"])))
-                        metrics_reg[f"{aid}.p_primary"] = round(float(st_res["p_primary"]), 6)
-                        metrics_reg[f"{aid}.p_welch"] = round(float(st_res["p_welch"]), 6)
-                        metrics_reg[f"{aid}.p_mwu"] = round(float(st_res["p_mwu"]), 6)
+                        metrics_reg[f"{aid}.p_primary"] = float(st_res["p_primary"])
+                        metrics_reg[f"{aid}.p_welch"] = st_res["p_welch"]
+                        metrics_reg[f"{aid}.p_mwu"] = float(st_res["p_mwu"])
                         metrics_reg[f"{aid}.cohens_d"] = st_res["cohens_d"]
                         metrics_reg[f"{aid}.rank_biserial"] = st_res["rank_biserial"]
                         metrics_reg[f"{aid}.diff_mean"] = st_res["diff_mean"]
-                        stats_rows.append({"id": aid, "type": "group_compare_2", "target": f"{vcol}~{gcol}", "recommended": st_res["recommended_test"], "stat": f"t={st_res['welch_t']}, U={st_res['mwu_u']}", "effect": f"d={st_res['cohens_d']}, rb={st_res['rank_biserial']}", "p_primary": st_res["p_primary"]})
+                        stats_rows.append({"id": aid, "type": "group_compare_2", "target": f"{vcol}~{gcol}", "recommended": st_res["recommended_test"], "stat": f"U={st_res['mwu_u']:.6g}" if st_res["recommended_test"]=="mann_whitney_u" else f"t={st_res['welch_t']:.6g}, df={st_res['welch_df']:.6g}", "effect": f"rb={st_res['rank_biserial']:.6g}" if st_res["recommended_test"]=="mann_whitney_u" else f"d={st_res['cohens_d']:.6g}", "p_primary": st_res["p_primary"]})
                     _render_group_svg(f"{vcol} by {gcol}", vcol, g_stats_map, output_dir / f"chart_{aid}.svg")
                     artifacts.append(f"chart_{aid}.svg")
                     artifacts.extend(_try_mpl_group_and_box(f"{vcol} by {gcol}", vcol, grps, output_dir, f"chart_{aid}"))
                 else:
-                    st_res = _anova_and_kw(grps, include_posthoc=True)
+                    st_res = _anova_and_kw(grps, include_posthoc=True,method=primary)
+                    if min(map(len,grps.values()))<5:warnings.append(aid+": small groups, interpret asymptotic Kruskal-Wallis with caution")
+                    if st_res.get("welch_anova"):
+                        metrics_reg[aid+".p_welch_anova"]=st_res["welch_anova"]["p_value"]
                     res_a.update(st_res)
                     if "p_primary" in st_res:
                         hyp_pvals.append((aid, float(st_res["p_primary"])))
-                        metrics_reg[f"{aid}.p_primary"] = round(float(st_res["p_primary"]), 6)
-                        metrics_reg[f"{aid}.p_anova"] = round(float(st_res["p_anova"]), 6)
-                        metrics_reg[f"{aid}.p_kruskal"] = round(float(st_res["p_kruskal"]), 6)
-                        metrics_reg[f"{aid}.p_kw"] = round(float(st_res["p_kruskal"]), 6)
+                        metrics_reg[f"{aid}.p_primary"] = float(st_res["p_primary"])
+                        metrics_reg[f"{aid}.p_anova"] = float(st_res["p_anova"])
+                        metrics_reg[f"{aid}.p_kruskal"] = float(st_res["p_kruskal"])
+                        metrics_reg[f"{aid}.p_kw"] = float(st_res["p_kruskal"])
                         metrics_reg[f"{aid}.anova_f"] = st_res["anova_f"]
                         metrics_reg[f"{aid}.kruskal_h"] = st_res["kruskal_h"]
                         metrics_reg[f"{aid}.eta_squared"] = st_res["eta_squared"]
                         metrics_reg[f"{aid}.epsilon_squared"] = st_res["epsilon_squared"]
-                        stats_rows.append({"id": aid, "type": f"group_compare_{st_res['k_groups']}", "target": f"{vcol}~{gcol}", "recommended": st_res["recommended_test"], "stat": f"F={st_res['anova_f']}, H={st_res['kruskal_h']}", "effect": f"eta2={st_res['eta_squared']}, eps2={st_res['epsilon_squared']}", "p_primary": st_res["p_primary"]})
+                        stats_rows.append({"id": aid, "type": f"group_compare_{st_res['k_groups']}", "target": f"{vcol}~{gcol}", "recommended": st_res["recommended_test"], "stat": f"pooled F={st_res['anova_f']}, H={st_res['kruskal_h']}, Welch F={(st_res.get('welch_anova') or {}).get('f_stat')}", "effect": f"eta2={st_res['eta_squared']}, eps2={st_res['epsilon_squared']}", "p_primary": st_res["p_primary"]})
                     if "group_stats" in st_res:
                         _render_group_svg(f"{vcol} by {gcol}", vcol, st_res["group_stats"], output_dir / f"chart_{aid}.svg")
                         artifacts.append(f"chart_{aid}.svg")
                         artifacts.extend(_try_mpl_group_and_box(f"{vcol} by {gcol}", vcol, {k: v for k, v in grps.items() if len(v) >= 2}, output_dir, f"chart_{aid}"))
                 # Automatic sensitivity check excluding IQR-flagged outliers
-                if not an.get("exclude_flagged_outliers") and any(r.get("_is_outlier") for r in recs):
+                if not an.get("exclude_flagged_outliers") and any(_as_flag(r.get(flag)) for r in recs):
                     grps_no: dict[str, list[float]] = {}
                     for r in recs:
-                        if r.get("_is_outlier"):
+                        if _as_flag(r.get(flag)):
                             continue
                         gv, xv = r.get(gcol), _to_float(r.get(vcol))
                         if not _is_missing(gv) and xv is not None:
                             grps_no.setdefault(str(gv).strip(), []).append(xv)
                     sp_p = None
-                    if len(grps_no) == 2:
-                        gk2 = sorted(grps_no.keys())
-                        sp_p = _welch_t_and_mwu(grps_no[gk2[0]], grps_no[gk2[1]]).get("p_primary")
+                    if set(grps_no)!=set(grps):
+                        warnings.append(aid+": sensitivity subset loses an entire group")
+                    elif len(grps_no) == 2:
+                        gk2 = gkeys
+                        sp_p = _welch_t_and_mwu(grps_no[gk2[0]], grps_no[gk2[1]],st_res.get("recommended_test",primary)).get("p_primary")
                     elif len(grps_no) >= 3:
-                        sp_p = _anova_and_kw(grps_no, include_posthoc=False).get("p_primary")
+                        sp_p = _anova_and_kw(grps_no, include_posthoc=False,method=st_res.get("recommended_test",primary)).get("p_primary")
                     if sp_p is not None:
                         res_a["sensitivity_without_outliers_p"] = sp_p
-                        metrics_reg[f"{aid}.sensitivity_without_outliers_p"] = round(float(sp_p), 6)
+                        metrics_reg[f"{aid}.sensitivity_without_outliers_p"] = float(sp_p)
 
         elif kind == "correlation":
             xcol, ycol = str(an.get("x_col") or ""), str(an.get("y_col") or "")
+            if xcol==ycol or {xcol,ycol}-set(hdr):raise ValueError("Require distinct correlation fields")
             pairs = [(a, b) for r in sub_recs for a, b in [(_to_float(r.get(xcol)), _to_float(r.get(ycol)))] if a is not None and b is not None]
             xs, ys = [a for a, _ in pairs], [b for _, b in pairs]
             rp, pp = _pearson(xs, ys)
+            if rp is None:
+                res_a.update(n=len(xs),x_col=xcol,y_col=ycol,pearson_r=None,spearman_rho=None,
+                             status="insufficient_pairs" if len(xs)<3 else "constant_column")
+                warnings.append(f"{aid}: correlation undefined ({res_a['status']})")
+                analyses_out.append(res_a)
+                continue
             rs, ps = _pearson(_ranks(xs), _ranks(ys)) if len(xs) >= 3 else (0.0, None)
+            spearman=_spearman_probability(_ranks(xs),_ranks(ys),ps)
+            ps=spearman["p_value"]
+            test=an.get("primary_test","pearson")
+            if test not in {"pearson","spearman"}:raise ValueError("Choose pearson or spearman")
+            p_main=pp if test=="pearson" else ps
+            res_a.update(recommended_test=test,p_primary=p_main,spearman_method=spearman["method"])
             res_a.update({"x_col": xcol, "y_col": ycol, "n": len(xs), "pearson_r": round(rp, 5), "p_pearson": pp, "spearman_rho": round(rs, 5), "p_spearman": ps})
-            metrics_reg[f"{aid}.pearson_r"] = round(rp, 5)
-            metrics_reg[f"{aid}.spearman_rho"] = round(rs, 5)
+            metrics_reg[f"{aid}.pearson_r"] = rp
+            metrics_reg[f"{aid}.spearman_rho"] = rs
             metrics_reg[f"{aid}.n"] = len(xs)
             if pp is not None:
-                hyp_pvals.append((aid, pp))
-                metrics_reg[f"{aid}.p_pearson"] = round(pp, 6)
-                metrics_reg[f"{aid}.p_primary"] = round(pp, 6)
-                stats_rows.append({"id": aid, "type": "correlation", "target": f"{xcol} vs {ycol}", "recommended": "pearson+spearman", "stat": f"r={round(rp,4)}, rho={round(rs,4)}", "effect": f"r2={round(rp*rp,4)}", "p_primary": pp})
+                hyp_pvals.append((aid, p_main))
+                metrics_reg[f"{aid}.p_pearson"] = pp
+                metrics_reg[f"{aid}.p_primary"] = p_main
+                stats_rows.append({"id": aid, "type": "correlation", "target": f"{xcol} vs {ycol}", "recommended": test, "stat": f"r={round(rp,4)}, rho={round(rs,4)}", "effect": f"r2={round(rp*rp,4)}", "p_primary": p_main})
             if ps is not None:
-                metrics_reg[f"{aid}.p_spearman"] = round(ps, 6)
+                metrics_reg[f"{aid}.p_spearman"] = ps
             if len(xs) >= 3:
                 _render_scatter_svg(f"{ycol} vs {xcol}", xcol, ycol, xs, ys, output_dir / f"chart_{aid}_scatter.svg", subtitle=f"n={len(xs)}, Pearson r={rp:.3f}, Spearman rho={rs:.3f}")
                 artifacts.append(f"chart_{aid}_scatter.svg")
@@ -1412,7 +1735,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             req_cols = [str(c) for c in (an.get("columns") or hdr) if c in hdr and c != "_is_outlier"]
             num_cols = [c for c in req_cols if sum(1 for r in sub_recs if _to_float(r.get(c)) is not None) >= 3]
             m = len(num_cols)
-            rmat = [[1.0 if i == j else 0.0 for j in range(m)] for i in range(m)]
+            rmat = [[1.0 if i==j and len(set(_to_float(r.get(num_cols[i])) for r in sub_recs if _to_float(r.get(num_cols[i])) is not None))>1 else None for j in range(m)] for i in range(m)]
             pair_list: list[dict[str, Any]] = []
             raw_ps: list[tuple[str, float]] = []
             col_thresh = float(an.get("collinearity_threshold", 0.85))
@@ -1423,6 +1746,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                     if len(pts) >= 3:
                         xs, ys = [u for u, _ in pts], [v for _, v in pts]
                         rp, pp = _pearson(xs, ys)
+                        if rp is None:continue
                         rs, _ = _pearson(_ranks(xs), _ranks(ys))
                         rmat[i][j] = rmat[j][i] = round(rp, 5)
                         tag = f"{ca}~{cb}"
@@ -1434,12 +1758,13 @@ def cmd_run(args: argparse.Namespace) -> int:
                 row["p_adj_holm"] = hp.get(row["pair"])
             pair_list.sort(key=lambda d: abs(d["pearson_r"]), reverse=True)
             collinear = [d for d in pair_list if abs(d["pearson_r"]) >= col_thresh]
+            res_a["non_estimable_pairs"]=m*(m-1)//2-len(pair_list)
             if collinear:
                 warnings.append(f"analysis {aid}: {len(collinear)} highly collinear pair(s) (|r| >= {col_thresh}): {[c['pair'] for c in collinear[:5]]}")
             res_a.update({"columns": num_cols, "n_pairs": len(pair_list), "top_pairs": pair_list[:15], "high_collinearity_pairs": collinear})
             metrics_reg[f"{aid}.n_collinear_pairs"] = len(collinear)
             if pair_list:
-                metrics_reg[f"{aid}.max_abs_r"] = round(abs(pair_list[0]["pearson_r"]), 5)
+                metrics_reg[f"{aid}.max_abs_r"] = abs(pair_list[0]["pearson_r"])
             with (output_dir / f"correlation-matrix_{aid}.csv").open("w", encoding="utf-8", newline="") as fh:
                 w = csv.writer(fh)
                 w.writerow(["column"] + num_cols)
@@ -1453,6 +1778,8 @@ def cmd_run(args: argparse.Namespace) -> int:
         elif kind == "ols_regression":
             ycol = str(an.get("y_col") or "")
             xcols = [str(c) for c in (an.get("x_cols") or []) if c in hdr]
+            if ycol not in hdr or ycol in xcols or len(set(xcols))!=len(an.get("x_cols") or []):
+                raise ValueError("Missing or repeated model field, or predictor is the response")
             X_r, y_r = [], []
             for r in sub_recs:
                 yv = _to_float(r.get(ycol))
@@ -1463,6 +1790,8 @@ def cmd_run(args: argparse.Namespace) -> int:
             try:
                 ores, yhat = _fit_ols(X_r, y_r, xcols)
                 res_a.update(ores)
+                if ores.get("p_source")=="undefined_perfect_fit":
+                    warnings.append(aid+": residual variance numerically zero. No coefficient tests or intervals.")
                 if "r2" in ores:
                     for sk in ("r2", "adj_r2", "rmse", "mae", "n", "cv5_r2", "cv5_rmse", "cv5_mae"):
                         if sk in ores:
@@ -1485,6 +1814,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 
         elif kind == "chi_square":
             ca, cb = str(an.get("col_a") or ""), str(an.get("col_b") or "")
+            if ca==cb:raise ValueError("Require distinct categorical fields")
             if ca not in hdr or cb not in hdr:
                 res_a["error"] = f"missing column(s): {ca}, {cb}"
                 warnings.append(f"analysis {aid}: missing column {ca}/{cb}")
@@ -1492,14 +1822,14 @@ def cmd_run(args: argparse.Namespace) -> int:
                 cres = _chi_square_test(sub_recs, ca, cb)
                 res_a.update(cres)
                 if "p_chi2" in cres:
-                    hyp_pvals.append((aid, float(cres["p_chi2"])))
+                    hyp_pvals.append((aid, cres["p_primary"]))
                     metrics_reg[f"{aid}.chi2"] = cres["chi2"]
-                    metrics_reg[f"{aid}.p_chi2"] = round(float(cres["p_chi2"]), 6)
-                    metrics_reg[f"{aid}.p_primary"] = round(float(cres["p_chi2"]), 6)
+                    metrics_reg[f"{aid}.p_chi2"] = float(cres["p_chi2"])
+                    metrics_reg[f"{aid}.p_primary"] = cres["p_primary"]
                     metrics_reg[f"{aid}.cramers_v"] = cres["cramers_v"]
-                    if cres.get("low_expected_warning"):
+                    if cres.get("low_expected_warning") and cres["p_fisher"] is None:
                         warnings.append(f"analysis {aid}: chi-square min expected count {cres['min_expected_count']} < 5; consider Fisher exact test.")
-                    stats_rows.append({"id": aid, "type": "chi_square", "target": f"{ca} x {cb}", "recommended": "chi2" if not cres.get("low_expected_warning") else "fisher_exact", "stat": f"chi2={cres['chi2']} (df={cres['df']})", "effect": f"V={cres['cramers_v']}", "p_primary": cres["p_chi2"]})
+                    stats_rows.append({"id": aid, "type": "chi_square", "target": f"{ca} x {cb}", "recommended": cres["recommended_test"], "stat": (f"counts={cres['table']}" if cres["p_fisher"] is not None else f"chi2={cres['chi2']:.6g} (df={cres['df']})"), "effect": f"V={cres['cramers_v']}", "p_primary": cres["p_primary"]})
 
         analyses_out.append(res_a)
 
@@ -1508,7 +1838,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     for a in analyses_out:
         if a["id"] in holm:
             a["p_adj_holm"] = holm[a["id"]]
-            metrics_reg[f"{a['id']}.p_adj_holm"] = round(holm[a["id"]], 6)
+            metrics_reg[f"{a['id']}.p_adj_holm"] = holm[a["id"]]
     for sr in stats_rows:
         sr["p_adj_holm"] = holm.get(sr["id"], "")
 
@@ -1557,7 +1887,10 @@ def cmd_run(args: argparse.Namespace) -> int:
             val = metrics_reg[k_part]
             if fmt_part and SAFE_FMT_RE.match(fmt_part) and isinstance(val, (int, float)) and not isinstance(val, bool):
                 try:
-                    return format(val, fmt_part)
+                    shown=format(val,fmt_part)
+                    if val and re.fullmatch(r"[-+]?0+(?:\.0*)?",shown):return f"{val:.6g}"
+                    if val==0 and ".p_" in k_part:return "<1e-15"
+                    return shown
                 except Exception:
                     return str(val)
             return str(val)
@@ -1580,8 +1913,19 @@ def cmd_run(args: argparse.Namespace) -> int:
         for sr in stats_rows:
             pp_s = f"{sr['p_primary']:.4g}" if isinstance(sr["p_primary"], (int, float)) else ""
             pa_s = f"{sr['p_adj_holm']:.4g}" if isinstance(sr["p_adj_holm"], (int, float)) else ""
+            if pp_s=="0":pp_s="<1e-15"
+            if pa_s=="0":pa_s="<1e-15"
             rep.append(f"| `{sr['id']}` | `{sr['type']}` | `{sr['target']}` | `{sr['recommended']}` | {sr['stat']} | {sr['effect']} | `{pp_s}` | `{pa_s}` |")
     for a in analyses_out:
+        if a.get("error"):
+            rep.append(f"- {a['id']} unavailable ({a['error']}). Eligible counts {a.get('group_counts','see result.json')}.")
+        if a.get("type")=="group_compare" and a.get("groups") and a.get("p_primary") is not None:
+            left,right=a["groups"]
+            ci=a.get("ci95_mean_difference")
+            interval=f"[{ci[0]:.6g}, {ci[1]:.6g}]" if ci else "unavailable"
+            rep.append(f"- {a['id']} compares {left} (n={a['n_a']}) minus {right} (n={a['n_b']}). Mean difference {a['diff_mean']:.6g}, Welch 95% CI {interval}. Primary probability uses {a['p_source']}. The interval applies to the mean difference.")
+        if a.get("type")=="chi_square" and a.get("p_fisher") is not None:
+            rep.append(f"- {a['id']} Fisher table rows {a['row_levels']}, columns {a['col_levels']}. The auxiliary Pearson test gives p={a['p_chi2']:.5g}.")
         if a.get("pairwise_posthoc"):
             rep.append(f"\n### Pairwise Post-Hoc ({a['id']})\n| Pair | Diff Mean | Cohen's d | p_welch | p_welch_holm | p_mwu_holm |\n|---|---:|---:|---:|---:|---:|")
             for pw in a["pairwise_posthoc"]:
@@ -1600,13 +1944,32 @@ def cmd_run(args: argparse.Namespace) -> int:
     write_text_lf(output_dir / "analysis-report.md", "\n".join(rep))
     artifacts.append("analysis-report.md")
 
-    write_json_lf(output_dir / "pipeline-spec.snapshot.json", spec)
+    if args.report_template:
+        if not pathlib.Path(args.report_template).is_file():raise ValueError("Report template missing")
+        write_text_lf(output_dir/"report-template.snapshot.md",tpl_text)
+        artifacts.append("report-template.snapshot.md")
+    snapshot=json.loads(json.dumps(spec))
+    deps=[]
+    for item in [snapshot.get("primary_source",{})]+list(snapshot.get("sql_queries",[]))+[v for v in snapshot.get("cleaning_steps",[]) if v.get("op")=="left_join"]:
+        candidate=pathlib.Path(item["abs_path"]) if item.get("abs_path") and pathlib.Path(item["abs_path"]).is_file() else (input_dir or pathlib.Path("."))/item.get("file","")
+        if not candidate.is_file():continue
+        try:
+            item["file"]=candidate.resolve().relative_to(input_dir.resolve()).as_posix()
+            item.pop("abs_path",None)
+        except (AttributeError,ValueError):
+            item["file"]=str(candidate.resolve())
+        deps.append(dict(path=item["file"],sha256=sha256_file(candidate)))
+    write_json_lf(output_dir/"replay-inputs.json",deps)
+    artifacts.append("replay-inputs.json")
+    write_json_lf(output_dir / "pipeline-spec.snapshot.json", snapshot)
     _write_reproduce_pipeline_py(output_dir / "reproduce_pipeline.py", spec.get("case_id", "UNKNOWN"), src_sha)
     artifacts.extend(["pipeline-spec.snapshot.json", "reproduce_pipeline.py"])
 
     contract = extract_contract_schema(case_obj) if isinstance(case_obj, dict) else {}
     status_enum = parse_status_enum(contract)
     desired = "input_error" if (src_path is None or not src_path.is_file()) else str(spec.get("status") or ("answered" if recs else "partial"))
+    if errors or unresolved_keys or any(a.get("error") or a.get("status") in ("constant_column","insufficient_pairs") for a in analyses_out):
+        desired="partial"
     final_status = map_status_to_enum(desired, status_enum)
 
     artifacts = list(dict.fromkeys(["result.json", *artifacts, "validation.json"]))

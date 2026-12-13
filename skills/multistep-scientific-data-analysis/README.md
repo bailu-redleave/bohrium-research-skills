@@ -1,4 +1,4 @@
-# Multistep Scientific Data Analysis (`multistep-scientific-data-analysis` v2.0.0)
+# Multistep Scientific Data Analysis (`multistep-scientific-data-analysis` v2.2.0)
 
 零硬依赖（纯 Python 3.9+ 标准库含 `sqlite3`）的五段式可复现科研数据分析编排 Skill，覆盖只读多源导入、CSV-vs-SQLite 一致性核对、非静默清洗与派生账本、前提自检统计检验、可编辑矢量可视化与 `{{metric_key}}` 同源数字回填。
 
@@ -52,3 +52,19 @@ python3 -B scripts/pipeline_engine.py run \
 - **必需**：Python 3.9+ 标准库（含 `sqlite3`）。
 - **可选**：`scipy`（精确 $p$ 值 + Shapiro-Wilk + Levene）、`matplotlib`（`300 DPI` PNG/PDF 双面板图）。
 - **许可**：MIT License（见 [LICENSE.txt](LICENSE.txt)）。
+
+## 本版复核
+
+Python 标准库，推荐 NumPy、SciPy、Matplotlib。逐行字符串比较会保留格式差异，需核查原始精度。
+
+构造两张同均值表，行列重排判一致，交换对象观测值判不一致，截断抽样结果为未知。另测只读数据库、回归和异常值敏感性。
+
+运行方法与最新参数以 SKILL.md 末节为准。
+
+## 边界测试
+
+新增带匹配数和文件哈希的左连接。实测缺失复合键、错拼字段、重复右键、常量和微量数据。
+
+~~~bash
+python3 -B -m unittest discover -s tests -p test_stress.py -v
+~~~
