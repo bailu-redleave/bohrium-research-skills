@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scientific Reading Benchmark Authoring, 0/1/2 Scoring & Traceability Engine (v1.1.0).
+"""Scientific Reading Benchmark Authoring, 0/1/2 Scoring & Traceability Engine (v2.0.0).
 
 Zero-dependency Python 3.9+ stdlib core (+ optional silent PyMuPDF fallback for PDFs) for:
   1. `init`: Inventories 100pct of `/input/` workorders, paragraph/table scientific texts, and
@@ -61,7 +61,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.1.0"
+ENGINE_VERSION = "2.0.0"
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
 TEXT_EXTS = {".md", ".txt", ".json", ".jsonl", ".csv", ".tsv", ".yaml", ".yml", ".xml"}

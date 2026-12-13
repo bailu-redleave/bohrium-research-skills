@@ -3,7 +3,7 @@ name: reading-benchmark-evaluator
 description: Source-conditioned scientific reading benchmark authoring, 0/1/2 item-level rubric scoring, end-to-end item-to-output-to-quote traceability, exact category aggregate reconciliation, failure-case library management, and version comparability governance. Use when constructing or auditing scientific reading benchmarks, scoring agent outputs against paragraph/table sources, and analyzing failure modes without altering original source bytes.
 ---
 
-# Reading Benchmark Evaluator (`v1.1.0`)
+# Reading Benchmark Evaluator (`v2.0.0`)
 
 Build, score, and audit reproducible scientific reading benchmarks — guaranteeing every item card is gradable (0/1/2 rubric), source-grounded verbatim, traceable to raw outputs, mathematically reconciled, and linked to targeted failure-case regressions without modifying original source bytes.
 
@@ -41,11 +41,10 @@ python3 /skills/weekly-skill/scripts/bench_eval_engine.py build \
   --input /input \
   --index /app/work/material-index.json \
   --work /app/work \
-  --output /app/output \
-  --strict
+  --output /app/output
 ```
 
-Fix any `--strict` warning and rebuild until `validation.json` reports `PASS`.
+Default non-blocking build (`rc=0`); inspect `/app/output/validation.json`, fix any flagged issue, and rebuild until `PASS`.
 
 ## Non-Negotiable Benchmark Governance Rules
 

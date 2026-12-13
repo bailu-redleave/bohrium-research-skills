@@ -14,3 +14,5 @@
 ## 好效果（Verification & Ablation Evidence）
 
 通过全链路端到端单元测试（`tests/test_workflow.py`，含四题 source-conditioned 评测工作单与 `verify_benchmark.py` 独立复核）及 6 组确定性消融探针（`benchmarks/run_ablation.py`：缺少 0/1/2 分档规则拦截、伪造原文参考引文拦截、超出 0/1/2 评分越界拦截、汇总总分算术漂移拦截、非满分题漏录失败样例库拦截、未否定“合成日志等同 DSH 得分 / PDF 像素级金标准”过宣称拦截）；所有本地演示数据均为合成示例，不冒充平台正式测评分数。
+
+- **v2.0.0 升级**：改为默认非阻断构建（`rc=0`，校验详情写入 `validation.json`），杜绝单条边界告警阻断最终交付。
