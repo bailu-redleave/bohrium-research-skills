@@ -68,7 +68,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.3.0"
+ENGINE_VERSION = "2.1.0"
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
 TEXT_EXTS = {".md", ".txt", ".json", ".jsonl", ".yaml", ".yml"}
@@ -910,6 +910,55 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
             warnings.append(aid+": check homogeneity before interpreting pooled ANOVA")
         primary_p = {"welch_anova":welch["p_value"] if welch else None,
                      "kruskal_wallis":p_kw,"one_way_anova":p_anova}[recommended]
+        # Automatic Holm-adjusted pairwise post-hoc (Welch t + MWU) for k<=10 groups
+        pairwise_posthoc: list[dict[str, Any]] = []
+        if 2 <= k <= 10:
+            gnames = list(valid_groups.keys())
+            raw_pw: list[dict[str, Any]] = []
+            for gi in range(k):
+                for gj in range(gi + 1, k):
+                    ga_k, gb_k = gnames[gi], gnames[gj]
+                    va_l, vb_l = valid_groups[ga_k], valid_groups[gb_k]
+                    na_l, nb_l = len(va_l), len(vb_l)
+                    ma_l, mb_l = statistics.fmean(va_l), statistics.fmean(vb_l)
+                    var_a = statistics.variance(va_l)
+                    var_b = statistics.variance(vb_l)
+                    se_ab = math.sqrt(var_a / na_l + var_b / nb_l)
+                    md_ab = ma_l - mb_l
+                    if se_ab > 0:
+                        t_ab = md_ab / se_ab
+                        df_num = (var_a / na_l + var_b / nb_l) ** 2
+                        df_den = ((var_a / na_l) ** 2) / (na_l - 1) + ((var_b / nb_l) ** 2) / (nb_l - 1)
+                        df_ab = df_num / df_den if df_den > 0 else float(na_l + nb_l - 2)
+                        p_w_ab = _t_sf_two_sided(t_ab, df_ab)
+                    else:
+                        p_w_ab = 1.0 if md_ab == 0 else 0.0
+                    sp_ab = math.sqrt(((na_l - 1) * var_a + (nb_l - 1) * var_b) / max(1, na_l + nb_l - 2))
+                    d_ab = (md_ab / sp_ab) if sp_ab > 0 else 0.0
+                    rk_ab, ts_ab = _average_ranks(va_l + vb_l)
+                    r1_ab = sum(rk_ab[:na_l])
+                    u1_ab = r1_ab - na_l * (na_l + 1) / 2.0
+                    nt_ab = na_l + nb_l
+                    mu_u_ab = na_l * nb_l / 2.0
+                    var_u_ab = (na_l * nb_l / 12.0) * ((nt_ab + 1.0) - ts_ab / (nt_ab * (nt_ab - 1.0))) if nt_ab > 1 else 0.0
+                    z_ab = (u1_ab - mu_u_ab) / math.sqrt(var_u_ab) if var_u_ab > 0 else 0.0
+                    p_u_ab = _exact_rank_tail(rk_ab, na_l)
+                    if p_u_ab is None:
+                        p_u_ab = _norm_sf_two_sided(z_ab)
+                    rb_ab = 2.0 * u1_ab / (na_l * nb_l) - 1.0
+                    raw_pw.append({
+                        "pair": f"{ga_k} - {gb_k}", "mean_diff": round(md_ab, 6), "cohen_d": round(d_ab, 4),
+                        "rank_biserial_r": round(rb_ab, 4), "p_welch": p_w_ab, "p_mwu": p_u_ab,
+                    })
+            for p_key, adj_key in (("p_welch", "p_welch_holm"), ("p_mwu", "p_mwu_holm")):
+                ord_i = sorted(range(len(raw_pw)), key=lambda idx_i: raw_pw[idx_i][p_key])
+                m_pw = len(raw_pw)
+                rmax = 0.0
+                for rk_i, idx_i in enumerate(ord_i):
+                    rmax = max(rmax, min(1.0, raw_pw[idx_i][p_key] * (m_pw - rk_i)))
+                    raw_pw[idx_i][adj_key] = rmax
+            pairwise_posthoc = raw_pw
+
         res.update({
             "y_col": y_col,
             "group_col": g_col,
@@ -920,6 +969,7 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
             "welch_anova": welch,
             "one_way_anova": None if not ms_w else {"f_stat": f_stat, "df_between": df_b, "df_within": df_w, "p_value": p_anova, "eta_squared": round(eta_sq, 6), "omega_squared": round(omega_sq, 6)},
             "kruskal_wallis": {"h_stat": round(h_stat, 6), "df": k - 1, "p_value": p_kw, "epsilon_squared": round(eps_sq, 6)},
+            "pairwise_posthoc": pairwise_posthoc,
             "primary_p_value": primary_p,
             "primary_effect_size": f"eta_sq={eta_sq:.4f}; omega_sq={omega_sq:.4f}; kw_eps_sq={eps_sq:.4f}",
             "inferential": True,
@@ -1053,19 +1103,34 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
         p_model = _f_sf(f_stat, df_reg, df_res)
         t_c = _t_crit_95(df_res)
         names = ["(Intercept)"] + x_cols
+        sd_y = math.sqrt(sst / max(1, n))
+        vifs: dict[str, float] = {}
+        high_vifs: list[str] = []
         coefs = []
         for j, nm in enumerate(names):
             se_j = math.sqrt(max(0.0, mse * diag[j]))
             t_j = beta[j] / se_j if se_j > 0 else 0.0
             p_j = _t_sf_two_sided(t_j, df_res)
-            coefs.append({
+            c_rec: dict[str, Any] = {
                 "term": nm,
                 "estimate": beta[j],
                 "se": se_j,
                 "t_stat": round(t_j, 6),
                 "p_value": p_j,
                 "ci95": [beta[j] - t_c * se_j, beta[j] + t_c * se_j],
-            })
+            }
+            if j >= 1:
+                c_rec["std_beta"] = round(fit[j] / sd_y, 6) if sd_y > 0 else None
+                if len(x_cols) >= 2:
+                    vif_j = round(n * inv[j][j], 4)
+                    c_rec["vif"] = vif_j
+                    vifs[nm] = vif_j
+                    if vif_j >= 10.0:
+                        high_vifs.append(nm)
+            coefs.append(c_rec)
+        if high_vifs:
+            warnings.append(f"{aid}: high multicollinearity (VIF >= 10) detected in {high_vifs}")
+        dw = round(sum((resids[i] - resids[i - 1]) ** 2 for i in range(1, len(resids))) / sse, 4) if (len(resids) >= 2 and sse > 0) else None
         res.update({
             "y_col": y_col,
             "x_cols": x_cols,
@@ -1076,6 +1141,9 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
             "f_stat": round(f_stat, 6),
             "df_model": df_reg,
             "df_residual": df_res,
+            "durbin_watson": dw,
+            "vif": vifs,
+            "high_vif_features": high_vifs,
             "primary_p_value": p_model,
             "primary_effect_size": f"R2={r2:.4f}; adj_R2={adj_r2:.4f}; RMSE={rmse:.4f}",
             "coefficients": coefs,
@@ -1559,8 +1627,17 @@ def cmd_build(args: argparse.Namespace) -> int:
         if r.get("recommended_test")=="welch_anova" and r.get("welch_anova"):
             wa = r["welch_anova"]
             md_lines.append(f"- Welch F({wa['df_between']}, {wa['df_within']:.6g}) = {wa['f_stat']:.8g}. Eta and omega describe the ordinary ANOVA decomposition.")
+        if r.get("pairwise_posthoc"):
+            md_lines.append("- Pairwise post-hoc (Holm-Bonferroni adjusted):")
+            for pw in r["pairwise_posthoc"][:15]:
+                md_lines.append(f"  - `{pw['pair']}`: mean_diff={pw['mean_diff']}, d={pw['cohen_d']}, rb={pw['rank_biserial_r']}, p_welch_holm={pw['p_welch_holm']:.4g}, p_mwu_holm={pw['p_mwu_holm']:.4g}")
+        if r.get("durbin_watson") is not None:
+            md_lines.append(f"- Regression diagnostics: Durbin-Watson={r['durbin_watson']}, VIF={r.get('vif', {})}")
         for term in r.get("coefficients",[]):
-            md_lines.append(f"- {term['term']} estimate {term['estimate']:.8g}, 95% CI {term.get('ci95','unavailable')}")
+            extra_c = f", std_beta={term['std_beta']}" if term.get("std_beta") is not None else ""
+            if term.get("vif") is not None:
+                extra_c += f", VIF={term['vif']}"
+            md_lines.append(f"- {term['term']} estimate {term['estimate']:.8g}, 95% CI {term.get('ci95','unavailable')}{extra_c}")
         if "overall" in r:
             ov = r["overall"]
             md_lines.append(f"- Overall `{r.get('y_col')}`: n={ov['n']}, mean={ov['mean']} (SD={ov['sd']}, 95pct CI [{ov['ci95_low']}, {ov['ci95_high']}]), median={ov['median']} (IQR [{ov['q1']}, {ov['q3']}]), skew={ov['skewness']}, outliers={ov['iqr_outlier_count']}, normality=`{ov['normality_assessment']}`")
