@@ -49,6 +49,9 @@ def main():
         s5 = _base(); s5["target_svgs"] = []; s5["delivered_figures"] = []
         probes.append(("P5_empty_deliverables", _run(inp, work, out / "p5", s5) != 0))
         s6 = _base(); s6["term_replacements"] = {"OldTerm": "<broken"}
+        assert _run(inp, work, out/"escaped",s6)==0
+        assert "&lt;broken" in (out/"escaped"/"series_a.svg").read_text(encoding="utf8")
+        (inp/"series_a.svg").write_text("<svg><broken></svg>",encoding="utf8")
         probes.append(("P6_invalid_svg_xml_blocked", _run(inp, work, out / "p6", s6) != 0))
         passed = sum(1 for _, ok in probes if ok)
         for n, ok in probes:

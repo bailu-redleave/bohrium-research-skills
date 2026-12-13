@@ -1,20 +1,21 @@
-# SUBMISSION — `figure-series-style-unifier` (`v1.0.1`)
+# 科研绘图·系列图的素材与风格统一（v2.0）
 
 ## 好任务
 
-本 Skill 面向“科研绘图｜G01 系列图的素材与风格统一”（`challenge-c6011c12`）。典型输入为一组待统一或增补的科研系列图稿（SVG/PNG）、`style.json`、`assets_map.json`、共享图标素材与 `terms.csv`；期望产出为风格统一的系列图稿、可继续复用的样式配置与素材映射文件，以及符合 `output_contract` 的 `result.json`。本 Skill 不捏造未提供的实验数据，也不以文字建议代替真实生成的图稿文件。
+论文与科研汇报中的系列插图常出现同类对象画法各异、色板与字体割裂、术语写法不一，以及新增或替换单张图时难以沿用既有规范的问题。本 Skill 面向“同一系列科研图稿的素材复用、风格统一与增量沿用”，覆盖可编辑 SVG 矢量图与平台生图模型位图两类场景，在完整保留科学内容、对象数量、箭头方向与数值单位的前提下，交付风格一致的系列成图与可继续复用的样式/素材配置文件。不自行捏造科学内容，也不将单一审美当作唯一标准。
 
 ## 好作品
 
-本 Skill 基于零外部依赖 Python 3.9+ 标准库实现 `init -> build --strict` 双模式引擎（`scripts/series_style_engine.py`）：
-- `init` 自动扫描系列图稿、样式表、素材映射与术语表并输出 32 KB 摘要及预填配置。
-- `build --strict` 支持对 SVG 系列图执行确定性字体/色值/术语统一与 XML 合法性校验，同时兼容生图模型生成的 PNG/PDF 系列图产物校验，强制校验 `preserved_scientific_items[]` 零丢失，并输出可复用的 `unified-style-config.json`、`assets-mapping.json`、`result.json` 与独立核验脚本 `verify_series_style.py`。
-- 他人按 `SKILL.md` 与 `README.md` 即可直接复用于新的科研系列图案例。
+采用 `init → 选轨统一 → build + 联图目视复核` 闭环架构（入口 [SKILL.md](SKILL.md)，详尽规则见 [references/domain-rules.md](references/domain-rules.md)）：
+1. **自动画像与建账（`init`）**：扫描全部输入 SVG、位图、`style.json`、`assets_map.json`、`terms.csv` 与 `environment/resources.yaml`，自动提取每张 SVG 的 `viewBox`、色板、字体、图标槽位 ID 和标签列表，并自动将 `terms.csv` 预填为 `term_replacements`。
+2. **双轨统一引擎（`scripts/series_style_engine.py`）**：
+   - **SVG 轨**：支持 `#rgb`/`#rrggbb`/`rgb()` 色值归一、整词术语替换、带 ID 隔离与 SHA-256 追溯的素材槽位绑定（支持 `rect`/`image` 与显式 `<g>` 占位组）、`<marker>` 感知的多后端 PNG 渲染，以及逐标签数值/单位大小写/比较符/上下标/变换矩阵硬核验。
+   - **生图模型轨**：提供跨图风格锁提示词规范、位图非空/尺寸/区域墨迹/直箭头方向检查，并与 SVG 轨共享跨面板联审拼版图 `series_contact_sheet.png` 与 `consistency_audit`。
+3. **非阻断交付与独立验真（`build` + `verify_series_style.py`）**：默认非阻断输出统一成图、`unified-style-config.json`、`assets-mapping.json`、`validation.json`、`result.json` 与独立复核脚本。
 
 ## 好效果
 
-我们在本地洁净室完成以下实测验证（不编造平台分数）：
-1. **端到端单测**（`tests/test_workflow.py`）：构造两张样式与术语不一致的 SVG 系列图及 `style.json`，验证统一后两图共享同一字体与配色、术语规范同步、科学标识零丢失，且 `verify_series_style.py` 独立通过。
-2. **6 探针护栏消融**（`benchmarks/run_ablation.py`）：实测 `6/6` 拦截率（拦截缺失字体样式配置、拦截缺失目标图稿、拦截声明交付图不存在、拦截科学保留项丢失、拦截空交付列表、拦截非法 SVG 损坏输出；洁净对照通过）。
-3. **14 项预检**（`preflight_skill.py`）：纯文本资源合规、零 `.pyc` 泄漏、`--help` 冒烟与全测试通过。
-4. **已知限制**：对纯位图重绘类案例的视觉一致性细微差异仍需结合沙箱生图模型多图参考与目视复核。
+全部验证基于本地合成 SVG 与合成位图离线完成（未接触平台隐藏素材，不编造线上分数）：
+- **全量单测**：通过 `tests/` 全部测试（涵盖 XML/CSS 归一、`#rgb`/`rgb()` 颜色映射、`<g>` 占位组与 `rect`/`image` 素材绑定与真实落位渲染、嵌套变换/数值/单位大小写/上下标/比较符防漂移、位图箭头方向检测、`init` 自动 SVG 画像与 `terms.csv` 导入及 `series_contact_sheet.png` 联图生成），0 失败、0 跳过。
+- **消融对抗**：通过 `benchmarks/run_ablation.py` 全部 6 项反作弊探针（缺风格令牌、缺目标 SVG、缺声明交付图、科学项丢失、空交付拦截、恶意/非法 SVG XML 拦截）。
+- **限制说明**：复杂 SVG 滤镜或字体缺失场景仍须目视核对联审图；位图区域墨迹与直箭头检查不替代对曲线箭头与复杂对象身份的人工/视觉模型核查。
