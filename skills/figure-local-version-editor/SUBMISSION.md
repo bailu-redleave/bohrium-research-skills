@@ -1,4 +1,4 @@
-# SUBMISSION — `figure-local-version-editor` (`v1.0.0`)
+# SUBMISSION — `figure-local-version-editor` (`v2.0.0`)
 
 ## 好任务
 
@@ -18,3 +18,5 @@
 2. **6 探针护栏消融**（`benchmarks/run_ablation.py`）：实测 `6/6` 拦截率（拦截缺失底图、拦截缺失真实 `figure.png`、拦截缺失受保护区域声明、拦截缺失目标编辑说明、验证局部框回贴使框外像素差精确为 0、验证 `verify_local_edit.py` 拦截缺失 `before_after.png`）。
 3. **14 项预检**（`preflight_skill.py`）：全部为纯文本文件、零 `.pyc` 泄漏、`--help` 冒烟与全测试通过。
 4. **已知限制**：不规则复杂遮挡边缘的局部无缝融合效果仍取决于沙箱生图编辑模型的视觉生成能力，需结合 `before_after.png` 目视复核。
+
+- **v2.0.0 升级**：新增 `scripts/zero_drift_compositor.py`（坐标网格图、分辨率自动对齐、框内羽化零漂移回贴数学保证 `outside_changed_pixels == 0` 及 `Before|After|Diff(×6)` 审核板）与默认非阻断构建。

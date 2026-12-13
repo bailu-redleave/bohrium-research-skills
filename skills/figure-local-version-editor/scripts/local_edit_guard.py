@@ -39,7 +39,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "2.0.0"
 
 
 def _safe_rel(p: pathlib.Path, root: pathlib.Path) -> str:
