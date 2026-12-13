@@ -1,13 +1,46 @@
 {
-  "case_id": "CASE_ID",
-  "mode": "from_template",
+  "case_id": "SYNTH-9",
+  "deck_title": "Rainfall across field sites",
+  "audience": "Research group",
+  "slide_count_target": 3,
+  "time_budget_minutes": 3,
+  "slides": [
+    {
+      "slide_number": 2,
+      "narrative_role": "localized correction",
+      "edit_reason": "Revised gauge table",
+      "chart": {
+        "source_rel": "rain.csv",
+        "category": "Site",
+        "series": [
+          "Rainfall (mm)"
+        ],
+        "kind": "column",
+        "axis_title": "Rainfall (mm)",
+        "shape_id": 5,
+        "expected_labels": [
+          "North",
+          "Central",
+          "South"
+        ]
+      },
+      "patches": [
+        {
+          "shape_id": 3,
+          "old": "19 mm",
+          "new": "21 mm"
+        }
+      ],
+      "source_anchors": [
+        {
+          "source_rel": "brief.md",
+          "locator": "Results",
+          "quote": "The central site had the most rain."
+        }
+      ]
+    }
+  ],
+  "mode": "edit_existing",
   "template_rel": "",
-  "starting_deck_rel": "",
-  "deck_title": "Academic Presentation",
-  "audience": "Domain researchers",
-  "time_budget_minutes": 10,
-  "slide_count_target": 5,
-  "slides": [],
-  "exceptions": [],
-  "contract_fields": {}
+  "starting_deck_rel": "starting-deck.pptx"
 }

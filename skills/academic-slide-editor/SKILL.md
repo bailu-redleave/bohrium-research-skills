@@ -1,65 +1,43 @@
 ---
 name: academic-slide-editor
-description: Academic presentation generation and localized iterative editing engine supporting `edit_existing` (preserving untouched slides and master themes intact) and `from_template` modes via python-pptx (with pure-stdlib OpenXML fallback), slide-by-slide diff ledgers (`slide-diff-ledger.json`), audience/time/slide-count compliance, verbatim numeric and source-anchor grounding (`snap_quote_5level`), real aspect-ratio-locked figure insertion, headless LibreOffice PDF/PNG previews, and standalone `verify_pptx_deck.py`.
+description: Perform surgical, evidence-grounded generation and localized object-level editing on existing academic PPTX decks (updating specific text runs, embedded chart data/workbooks, and notes while preserving untouched slides, masters, and layouts) with automatic PDF fixfit overflow protection, structured notes, and full diff-ledger auditing.
+license: MIT
+metadata:
+  version: "2.0.0"
+  compatibility: "Python 3.9+ with python-pptx, Pillow (optional PyMuPDF / LibreOffice)"
 ---
 
-# Academic Presentation Generator & Localized Editor (`v1.0.0`)
+# 学术 PPT 生成与对象级编辑引擎（Academic Slide Editor v2.0）
 
-Generate or iteratively edit editable academic `.pptx` slide decks while protecting untouched slides, master layouts, and footers from collateral corruption — recording every localized slide edit in `slide-diff-ledger.json`, grounding all numbers and claims verbatim in `/input/`, enforcing concise slide readability, and inspecting rendered PDF/PNG previews.
+> 预算护栏：**64 请求 / 900 秒 / 16,384 tokens**。按 **盘点源稿 (`init`) → 定位目标对象与证据 → 执行精准局部修改/生成与预览核验 (`build`)** 两命令闭环；详尽字段字典（`patches`、`chart` 改数守卫、`claim_links`、结构化讲稿与 `fixfit`）见 [references/domain-rules.md](./references/domain-rules.md)。
 
-## Fast 2-Step Workflow
+## 硬红线
+1. **未授权页面零破坏**：`edit_existing` 模式下仅修改工单点名的页面与对象，其余页面保持 XML、图表、图片与备注 SHA-256 100% 不变（由 `audit_deck` 自动守护），绝不重绘整套母版。
+2. **局部改字/改数严防截断与失真**：`patches` 必须提供完整数字、正负号与完整单位（禁止替换更长数字或词的一部分）；改图表时同步更新内嵌工作簿，默认锁定分类顺序、系列名/单位与坐标轴上下界（仅工单明确授权才开 `allow_*`）。
+3. **单页精简 + 逐字证据 + 控时去复读**：每页必带真实 `source_anchors[]`，数值/单位（`mW`≠`MW`）/不等号方向严格忠于原文；新生成页面遵循 `<= 6` 要点、`usable_seconds` 控时、去复读结构化讲稿与敌对 `backup_qa`。
 
-### Step 1: Inventory Starting Deck, Template Layouts, Paper & Figures (`init`)
-
-```bash
-python3 /skills/weekly-skill/scripts/ppt_engine.py init \
-  --case /input/case.json \
-  --input /input \
-  --work /app/work \
-  --output /app/output
-```
-
-Read `/app/work/corpus-digest.md` (32 KB) and `/app/work/pptx-inventory.json`. Inspect every existing slide (titles, body text, shapes, notes) in the starting `.pptx` deck, master layouts, source papers/tables/figures, and `/input/case.json` fixed audience/time/slide-count/edit instructions.
-
-### Step 2: Populate Generation or Localized-Edit Spec & Build Verified `.pptx` (`build`)
-
-Update `/app/work/deck-spec.starter.json` -> `/app/work/deck-spec.json`:
-- **Mode Selection**:
-  - Use **`mode: "edit_existing"`** with **`starting_deck_rel`** when revising an existing starting `.pptx` deck — ONLY slides listed in `slides[]` (matched by `slide_number`) are updated in place while all untouched slides, masters, and footers stay intact!
-  - Use **`mode: "from_template"`** with **`template_rel`** when authoring a new deck from a master template.
-- **`slides[]`**: Specify each created or edited slide cleanly:
-  - `slide_number`, `layout_index`, `narrative_role`, `edit_reason` (logged verbatim into `slide-diff-ledger.json`),
-  - `title`, concise `bullets[]` (`<= 6` bullets, `<= 140` words / `<= 280` CJK chars),
-  - `image_rel` (real `/input/` figure file only; never placeholders), `verified_metrics[]`, `speaker_notes`, `source_anchors[]` (`snap_quote_5level`), and `uncertainty_note`.
-- **`contract_fields`**: Populate any extra keys required by `/input/case.json`.
-
-Optionally write `/app/work/answer.md`, then run:
+## 第 1 步：盘点起始稿、母版与全部对象 ID（`init`）
 
 ```bash
-python3 /skills/weekly-skill/scripts/ppt_engine.py build \
-  --spec /app/work/deck-spec.json \
-  --answer-file /app/work/answer.md \
-  --case /input/case.json \
-  --input /input \
-  --index /app/work/material-index.json \
-  --work /app/work \
-  --output /app/output \
-  --strict
+S=/skills/weekly-skill/scripts/ppt_engine.py
+python3 "$S" init --case /input/case.json --input /input --work /app/work --output /app/output
+cp /app/work/deck-spec.starter.json /app/work/deck-spec.json
 ```
 
-Inspect rendered `/app/output/academic-presentation-slide*.png` previews visually for layout integrity and zero text overflow; fix any `--strict` issue until `validation.json` reports `PASS`.
+只首次复制规格（勿覆盖修订）。阅读 `/app/work/corpus-digest.md` 与 `/app/work/pptx-inventory.json`（完整列出源 PPTX 每页 `shape_id`、占位符索引、文本与图表系列名），核对 `/input/case.json` `output_contract` 要求的输出文件名（默认 `presentation.pptx`，若合同指定其他 `.pptx` 名自动对齐）。
 
-## Non-Negotiable Slide Editing & Generation Rules
+## 第 2 步：按工单选模式编写 `deck-spec.json`
+- **局部编辑（`mode: "edit_existing"` + `starting_deck_rel`）**：
+  - 仅列出需要修改的页（`slide_number`）；对现有文本框用 `patches: [{"shape_id": ..., "old": "...", "new": "..."}]` 保原样式 Run 级替换（不与整页 `title`/`bullets` 重写混用）；
+  - 对现有原生图表用 `chart` 传入 `shape_id`、`expected_labels` 与新 CSV/TSV 数据，自动保持内嵌工作簿与图表一致；无需改动备注时设 `keep_notes: true`。
+- **从模板新建（`mode: "from_template"` + `template_rel`）**：按真实 `layout_index` 生成页面，支持原生图表、`image_rel`、`pdf_crop`、结构化 `speaker_notes`（`transition`/`emphasis`/`backup`）、`omitted_items` 与 `backup_qa`。
 
-1. **Zero Collateral Damage on Untouched Slides**: In `edit_existing` mode, modify only targeted slide/shape slots and leave untouched slides, masters, and footers intact.
-2. **Traceable Slide-by-Slide Diff Ledger**: Log every localized change (`before_title`, `after_title`, `action`, `reason`) in `slide-diff-ledger.json` for clean audit and rollback.
-3. **Verbatim Numeric, Figure & Quote Fidelity**: Never alter source metrics from memory or insert dummy figure placeholders; anchor every slide to `/input/` via `snap_quote_5level`.
-4. **Honest Technical vs Scientific Boundary**: Technical file checks confirm openability and grounding only; never claim they certify scientific validity or presentation quality.
+## 第 3 步：构建、自动 `fixfit` 与视觉/防篡改复核（`build`）
 
-## Deliverables Under `/app/output/`
+```bash
+python3 "$S" build --spec /app/work/deck-spec.json --index /app/work/material-index.json \
+  --case /input/case.json --input /input --work /app/work --output /app/output
+python3 /app/output/verify_pptx_deck.py /app/output /input
+```
 
-- `academic-presentation.pptx` (editable `.pptx`), plus rendered `academic-presentation.pdf` & `academic-presentation-slide*.png`
-- `result.json`, `slide-plan-table.csv`, `speaker-notes.md`, `slide-diff-ledger.json`, `input-provenance-audit.json`, `operations-log.json`, `validation.json`
-- Standalone `verify_pptx_deck.py`
-
-In your final reply, concisely summarize created or locally edited slides, preserved untouched slides/masters, diff ledger entries, grounded metrics and rendered preview checks, and `/app/output/` deliverables.
+脚本自动输出原生 `.pptx`、真 PDF 预览、`slide-diff-ledger.json`（含修改前后 SHA-256）、`claim-source-map.json` 与 `page-audit.json`（新建页若 PDF 溢出自动触发最多 2 轮 `fixfit` 缩字重渲）。目视核对 PDF/PNG 确认改字无截断、未改页零漂移，按 `validation.json` 修正至 `BUILD PASS` 后简明汇报改动与交付清单。
