@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end verification tests (CSV + dynamic SQLite) for research-data-visualizer (v1.0.0)."""
+"""End-to-end verification tests (CSV + dynamic SQLite) for research-data-visualizer (v1.2.0)."""
 from __future__ import annotations
 
 import sys
@@ -82,6 +82,8 @@ class TestResearchDataVisualizer(unittest.TestCase):
                 "--index", str(work / "material-index.json"), "--work", str(work), "--output", str(out), "--strict",
             ])
             self.assertEqual(r_bld.returncode, 0, r_bld.stdout + r_bld.stderr)
+            recheck=subprocess.run([sys.executable,"-B",str(out/"plot_repro.py"),str(in_dir),str(out/"new")],capture_output=True,text=True)
+            self.assertEqual(recheck.returncode,0,recheck.stdout+recheck.stderr)
 
             val = json.loads((out / "validation.json").read_text(encoding="utf-8"))
             self.assertEqual(val["status"], "PASS")

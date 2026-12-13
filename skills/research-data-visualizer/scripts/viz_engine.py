@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publication-Grade Research Data Visualization & Provenance Audit Engine (v1.0.0).
+"""Publication-Grade Research Data Visualization & Provenance Audit Engine (v1.2.0).
 
 Zero-dependency Python 3.9+ stdlib core (native CSV/TSV/JSON + SQLite3 reader + pure-SVG fallback)
 plus optional Matplotlib publication rendering (editable SVG `svg.fonttype='none'`, PDF `fonttype=42`,
@@ -64,7 +64,27 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "2.0.0"
+
+_T_CRIT_95 = {
+    1: 12.706205, 2: 4.302653, 3: 3.182446, 4: 2.776445, 5: 2.570582,
+    6: 2.446912, 7: 2.364624, 8: 2.306004, 9: 2.262157, 10: 2.228139,
+    11: 2.200985, 12: 2.178813, 13: 2.160369, 14: 2.144787, 15: 2.131450,
+    16: 2.119905, 17: 2.109816, 18: 2.100922, 19: 2.093024, 20: 2.085963,
+    21: 2.079614, 22: 2.073873, 23: 2.068658, 24: 2.063899, 25: 2.059539,
+    26: 2.055529, 27: 2.051831, 28: 2.048407, 29: 2.045230, 30: 2.042272,
+}
+
+def _t_crit_95(df: int) -> float:
+    try:
+        from scipy.stats import t as _st_t
+        return float(_st_t.ppf(0.975, df))
+    except Exception:
+        if df in _T_CRIT_95:
+            return _T_CRIT_95[df]
+        # Cornish-Fisher approximation accurate to <1e-4 for df > 30
+        z = 1.959963984540054
+        return z + (z**3 + z) / (4.0 * df) + (5 * z**5 + 16 * z**3 + 3 * z) / (96.0 * df * df)
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
 TEXT_EXTS = {".md", ".txt", ".json", ".jsonl", ".yaml", ".yml"}
@@ -133,22 +153,32 @@ def _load_table_rows(input_dir: pathlib.Path, source_rel: str, table_name: str =
         delim = "\t" if ext == ".tsv" else ","
         try:
             with p.open("r", encoding="utf-8-sig", newline="") as fh:
-                rdr = csv.DictReader(fh, delimiter=delim)
+                rdr = csv.DictReader(fh, delimiter=delim, strict=True)
                 cols = list(rdr.fieldnames or [])
-                rows = list(rdr)
+                keys=[s.strip() for s in cols]
+                if not keys or not all(keys) or len(set(keys))!=len(cols):
+                    return [], [], "missing or duplicate column name"
+                rows=[]
+                for row in rdr:
+                    if None in row or None in row.values():
+                        return [], [], f"row width mismatch at physical line {rdr.line_num}"
+                    rows.append(row)
             return cols, rows, ""
         except Exception as exc:
             return [], [], f"csv_error:{type(exc).__name__}"
     if ext in DB_EXTS:
         try:
-            con = sqlite3.connect(f"file:{p.resolve()}?mode=ro", uri=True)
+            con = sqlite3.connect(p.resolve().as_uri()+"?mode=ro", uri=True)
             con.row_factory = sqlite3.Row
             cur = con.cursor()
             tables = [r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall()]
             if not tables:
                 con.close()
                 return [], [], "sqlite_no_tables"
-            tgt = table_name if table_name in tables else tables[0]
+            if (table_name and table_name not in tables) or (not table_name and len(tables)>1):
+                con.close()
+                return [], [], "specify one of the available SQLite tables: "+repr(tables[:20])
+            tgt = table_name or tables[0]
             q_tgt = '"' + tgt.replace('"', '""') + '"'
             raw_rows = cur.execute(f"SELECT * FROM {q_tgt}").fetchall()
             cols = list(raw_rows[0].keys()) if raw_rows else [r[1] for r in cur.execute(f"PRAGMA table_info({q_tgt})").fetchall()]
@@ -241,7 +271,7 @@ def cmd_init(args: argparse.Namespace) -> int:
                 inventory.append({"source_rel": rel, "kind": "tabular_dataset", "ext": ext, "bytes": size, "sha256": sha, "readable": True, "issue": "", "row_count": prof["row_count"]})
         elif ext in DB_EXTS:
             try:
-                con = sqlite3.connect(f"file:{p.resolve()}?mode=ro", uri=True)
+                con = sqlite3.connect(p.resolve().as_uri()+"?mode=ro", uri=True)
                 tables = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall()]
                 con.close()
                 total_r = 0
@@ -423,7 +453,7 @@ def _render_pure_svg_fallback(chart: dict[str, Any], rows: list[dict[str, Any]],
             plotted = len(pts)
     else:
         # Bar/histogram fallback
-        vals = [x for x in (_to_float(r.get(ycol or xcol)) for r in rows) if x is not None]
+        vals = [x for x in (_to_float(r.get(xcol or ycol)) for r in rows) if x is not None]
         if vals:
             bins = 10
             vmin, vmax = min(vals), max(vals)
@@ -449,8 +479,26 @@ def _render_chart(chart: dict[str, Any], rows: list[dict[str, Any]], output_dir:
     png_p = output_dir / f"{basename}.png"
     pdf_p = output_dir / f"{basename}.pdf"
 
+    fig=None
+    meta={}
+    def fail(msg):return {"exported":[],"plotted_points":0,"backend":"failed","error":msg}
+    kind=chart.get("chart_type","")
+    required={"line":["x_col","y_col"],"scatter":["x_col","y_col"],"box":["y_col"],"bar_with_error":["y_col"]}
+    if kind not in VALID_CHART_TYPES or kind=="passthrough":return fail("Unsupported chart")
+    if any(not chart.get(k) for k in required.get(kind,[])):return fail("Missing axis mapping")
+    if not rows or any(chart.get(k) and chart[k] not in rows[0] for k in ["x_col","y_col","group_col"]):
+        return fail("Missing input column or empty table")
+    if kind=="histogram" and (chart.get("group_col") or bool(chart.get("x_col"))==bool(chart.get("y_col"))):
+        return fail("Supply one histogram variable. Split grouped data into separate panels.")
+    if kind in ("bar_with_error","box") and chart.get("x_col") and chart.get("group_col") and chart["x_col"]!=chart["group_col"]:
+        return fail("Select one categorical axis or create a combined factor")
+    if kind!="bar_with_error" and chart.get("error_bar_definition","none")!="none" and not (kind=="box" and chart.get("error_bar_definition")=="iqr"):
+        return fail("Error bars supported only for bar_with_error")
+    
     mpl = try_import_optional("matplotlib")
     if mpl is None:
+        if chart.get("group_col") or chart.get("chart_type") not in ("scatter","histogram"):
+            return {"exported":[],"plotted_points":0,"backend":"failed","error":"matplotlib required"}
         return _render_pure_svg_fallback(chart, rows, svg_p)
 
     try:
@@ -464,6 +512,18 @@ def _render_chart(chart: dict[str, Any], rows: list[dict[str, Any]], output_dir:
 
         ctype = str(chart.get("chart_type") or "scatter").lower()
         xcol, ycol, gcol = str(chart.get("x_col") or ""), str(chart.get("y_col") or ""), str(chart.get("group_col") or "")
+        from matplotlib import font_manager
+        tags="".join(str(chart.get(k) or "") for k in ("title","x_label","y_label"))+"".join(str(v) for v in chart.get("columns",[]))
+        field=gcol or (xcol if ctype in ("bar_with_error","box") else "")
+        if field:tags+="".join({str(r.get(field,"")) for r in rows})
+        if re.search(r"[\u3400-\u9fff]",tags):
+            names={f.name for f in font_manager.fontManager.ttflist}
+            family=next((s for s in ("Noto Sans CJK SC","Microsoft YaHei","SimHei","SimSun","WenQuanYi Zen Hei") if s in names),None)
+            if not family:raise ValueError("Install a CJK font before rendering Chinese text")
+            plt.rcParams["font.family"]=[family,"DejaVu Sans"]
+        else:plt.rcParams["font.family"]=["DejaVu Sans"]
+        mpl.rcParams["svg.hashsalt"]="research-v2"
+        plt.rcParams["text.parse_math"]=False
         fig, ax = plt.subplots(figsize=(6.8, 4.4), dpi=300)
         plotted = 0
 
@@ -478,7 +538,19 @@ def _render_chart(chart: dict[str, Any], rows: list[dict[str, Any]], output_dir:
                     by_g[g][1].append(yv)
                     plotted += 1
             for i, (g, (xs, ys)) in enumerate(sorted(by_g.items())):
-                ax.scatter(xs, ys, label=f"{g} (n={len(xs)})", color=OKABE_ITO[i % len(OKABE_ITO)], marker=MARKERS[i % len(MARKERS)], alpha=0.8, s=26, edgecolors="white", linewidths=0.4)
+                col_c = OKABE_ITO[i % len(OKABE_ITO)]
+                ax.scatter(xs, ys, label=f"{g} (n={len(xs)})", color=col_c, marker=MARKERS[i % len(MARKERS)], alpha=0.8, s=26, edgecolors="white", linewidths=0.4)
+                if chart.get("show_trendline") and len(xs) >= 3:
+                    mx, my = statistics.fmean(xs), statistics.fmean(ys)
+                    sxx = sum((a - mx) ** 2 for a in xs)
+                    if sxx > 0:
+                        slope = sum((a - mx) * (b - my) for a, b in zip(xs, ys)) / sxx
+                        intercept = my - slope * mx
+                        xlo, xhi = min(xs), max(xs)
+                        ax.plot([xlo, xhi], [slope * xlo + intercept, slope * xhi + intercept], color=col_c, linestyle="--", linewidth=1.3, alpha=0.85)
+                        syy = sum((b - my) ** 2 for b in ys)
+                        r2 = ((sum((a - mx) * (b - my) for a, b in zip(xs, ys)) ** 2) / (sxx * syy)) if syy > 0 else 0.0
+                        meta.setdefault("trendlines", []).append({"group": g, "slope": round(slope, 6), "intercept": round(intercept, 6), "r2": round(r2, 4), "n": len(xs)})
             if len(by_g) > 1:
                 ax.legend(frameon=False, fontsize=8.5)
         elif ctype == "box" and ycol:
@@ -489,7 +561,7 @@ def _render_chart(chart: dict[str, Any], rows: list[dict[str, Any]], output_dir:
                     g = str(r.get(gcol or xcol, "All")) if (gcol or xcol) else "All"
                     by_g_v.setdefault(g, []).append(yv)
                     plotted += 1
-            labels = sorted(by_g_v.keys())
+            labels = list(chart["group_order"]) if isinstance(chart.get("group_order"), list) and all(k in by_g_v for k in chart["group_order"]) else sorted(by_g_v.keys())
             data = [by_g_v[k] for k in labels]
             try:
                 bp = ax.boxplot(data, tick_labels=[f"{k}\n(n={len(by_g_v[k])})" for k in labels], patch_artist=True)
@@ -498,6 +570,10 @@ def _render_chart(chart: dict[str, Any], rows: list[dict[str, Any]], output_dir:
             for i, patch in enumerate(bp["boxes"]):
                 patch.set_facecolor(OKABE_ITO[i % len(OKABE_ITO)])
                 patch.set_alpha(0.65)
+            if chart.get("show_points"):
+                for j, k in enumerate(labels, 1):
+                    vs = sorted(by_g_v[k])
+                    ax.scatter([j + 0.22 * ((z * 0.618034) % 1 - 0.5) for z in range(len(vs))], vs, s=16, facecolor="white", edgecolor="#1b2736", linewidth=0.75, alpha=0.85, zorder=4)
         elif ctype == "bar_with_error" and ycol:
             by_g_v = {}
             for r in rows:
@@ -508,70 +584,165 @@ def _render_chart(chart: dict[str, Any], rows: list[dict[str, Any]], output_dir:
                     plotted += 1
             labels = sorted(by_g_v.keys())
             means = [statistics.fmean(by_g_v[k]) for k in labels]
-            edef = str(chart.get("error_bar_definition") or "sd").lower()
+            edef = str(chart.get("error_bar_definition") or "none").lower()
             errs = []
             for k in labels:
                 vs = by_g_v[k]
+                if edef not in VALID_ERROR_DEFS:raise ValueError("Undefined uncertainty measure")
+                if len(vs)==1 and edef!="none":raise ValueError(f"{k}: n=1 cannot estimate uncertainty. Display raw values.")
+                if edef=="iqr":
+                    q1,q2,q3=statistics.quantiles(vs,n=4,method="inclusive")
+                    means[len(errs)]=q2
+                    errs.append([q2-q1,q3-q2])
+                    continue
                 sd = statistics.stdev(vs) if len(vs) > 1 else 0.0
                 if edef == "se":
                     errs.append(sd / math.sqrt(len(vs)))
                 elif edef == "ci95":
-                    errs.append(1.96 * sd / math.sqrt(len(vs)))
+                    errs.append(_t_crit_95(len(vs) - 1) * sd / math.sqrt(len(vs)) if len(vs) > 1 else math.nan)
                 elif edef == "none":
                     errs.append(0.0)
                 else:
                     errs.append(sd)
+            meta["plot_data"]=[dict(group=k,n=len(by_g_v[k]),estimate=v,error=e,center="median" if edef=="iqr" else "mean",definition=edef)
+                                for k,v,e in zip(labels,means,errs)]
+            if edef=="iqr":errs=list(zip(*errs))
+            ax.axhline(0,color="#45556A",linewidth=0.9)
+            ax.set_axisbelow(True)
             xs_idx = list(range(len(labels)))
             ax.bar(xs_idx, means, yerr=errs if edef != "none" else None, capsize=4, color=[OKABE_ITO[i % len(OKABE_ITO)] for i in xs_idx], edgecolor="#0F172A", linewidth=0.8)
             ax.set_xticks(xs_idx)
             ax.set_xticklabels([f"{k}\n(n={len(by_g_v[k])})" for k in labels], fontsize=8.5)
-            ax.set_ylim(bottom=0)
+            if chart.get("show_points"):
+                for j,k in enumerate(labels):
+                    vs=sorted(by_g_v[k])
+                    ax.scatter([j+0.24*((z*0.618034)%1-0.5) for z in range(len(vs))],vs,s=18,facecolor="white",edgecolor="#1b2736",linewidth=.8,zorder=4)
+            low,high=ax.get_ylim()
+            ax.set_ylim(min(0,low),max(0,high))
         elif ctype == "line" and xcol and ycol:
-            pts = sorted([(x, y) for r in rows if (x := _to_float(r.get(xcol))) is not None and (y := _to_float(r.get(ycol))) is not None])
-            if pts:
-                ax.plot([p[0] for p in pts], [p[1] for p in pts], color=OKABE_ITO[0], marker="o", markersize=3.5, linewidth=1.6)
-                plotted = len(pts)
+            curves={}
+            meta["plot_data"]=[]
+            for row in rows:
+                x,y=_to_float(row.get(xcol)),_to_float(row.get(ycol))
+                if x is None:continue
+                group=str(row[gcol]) if gcol and row[gcol] not in (None,"") else ("(missing)" if gcol else "All")
+                curves.setdefault(group,{}).setdefault(x,[]).append(y)
+            for i,(group,buckets) in enumerate(sorted(curves.items())):
+                pts=[]
+                for x,raw in sorted(buckets.items()):
+                    vs=[v for v in raw if v is not None]
+                    if len(vs)>1 and chart.get("replicates") not in ("mean","median"):
+                        raise ValueError(f"Repeated x={x} in {group}. Set replicates to mean/median or group by trajectory.")
+                    y=(statistics.median(vs) if chart.get("replicates")=="median" else statistics.fmean(vs)) if vs else None
+                    meta["plot_data"].append(dict(group=group,x=x,y=y,n=len(vs),missing=len(raw)-len(vs)))
+                    plotted+=int(y is not None)
+                    pts.append((x,y if y is not None else math.nan))
+                ax.plot(*zip(*pts),label=group,linewidth=1.7,markersize=5,color=OKABE_ITO[i%len(OKABE_ITO)],
+                        linestyle=["-","--","-.",":"][i%4],marker=MARKERS[i%len(MARKERS)])
+            if gcol and curves:ax.legend(frameon=False)
+
+
+
+
+
+
+
+
+
+
+
         elif ctype == "heatmap_corr":
             num_cols = [c for c in (list(rows[0].keys()) if rows else []) if sum(1 for r in rows if _to_float(r.get(c)) is not None) >= max(2, len(rows) * 0.8)][:10]
+            if chart.get("columns"):num_cols=list(chart["columns"])
+            if not 2<=len(num_cols)<=10 or len(set(num_cols))!=len(num_cols) or set(num_cols)-set(rows[0]):
+                raise ValueError("Choose 2 to 10 different numeric variables")
+            counts=[]
+            fig.set_size_inches(max(6,1+len(num_cols)*.78),max(4.8,1.5+len(num_cols)*.65))
             mat = []
             for c1 in num_cols:
                 row_c = []
+                counts.append([])
                 for c2 in num_cols:
                     pairs = [(a, b) for r in rows if (a := _to_float(r.get(c1))) is not None and (b := _to_float(r.get(c2))) is not None]
+                    counts[-1].append(len(pairs))
                     if len(pairs) > 2:
                         xs, ys = [p[0] for p in pairs], [p[1] for p in pairs]
                         mx, my = statistics.fmean(xs), statistics.fmean(ys)
                         num = sum((a - mx) * (b - my) for a, b in pairs)
                         den = math.sqrt(sum((a - mx) ** 2 for a in xs) * sum((b - my) ** 2 for b in ys))
-                        row_c.append(num / den if den > 0 else 0.0)
+                        row_c.append(num / den if den > 0 else math.nan)
                     else:
-                        row_c.append(0.0)
+                        row_c.append(math.nan)
                 mat.append(row_c)
+            if not any(math.isfinite(mat[i][j]) for i in range(len(mat)) for j in range(i)):
+                raise ValueError("No estimable variable pair")
+            meta.update(columns=num_cols,pair_counts=counts,correlations=[[v if math.isfinite(v) else None for v in a] for a in mat])
+            for i,a in enumerate(mat):
+                for j,v in enumerate(a):
+                    label=f"{v:.2f}" if math.isfinite(v) else "NA"
+                    ax.text(j,i,label+"\n"+f"n={counts[i][j]}",ha="center",va="center",fontsize=7.5,
+                            color="white" if v<0.05 else "#101625")
             im = ax.imshow(mat, cmap="cividis", vmin=-1, vmax=1)
             fig.colorbar(im, ax=ax, label="Pearson r")
             ax.set_xticks(range(len(num_cols)))
             ax.set_xticklabels(num_cols, rotation=45, ha="right", fontsize=7.5)
             ax.set_yticks(range(len(num_cols)))
             ax.set_yticklabels(num_cols, fontsize=7.5)
-            plotted = len(rows)
+            plotted=sum(any(_to_float(r.get(c)) is not None for c in num_cols) for r in rows)
         else:
             vals = [x for x in (_to_float(r.get(xcol or ycol)) for r in rows) if x is not None]
             if vals:
                 ax.hist(vals, bins=min(25, max(8, int(math.sqrt(len(vals))))), color=OKABE_ITO[0], edgecolor="white", alpha=0.85)
                 plotted = len(vals)
 
+        if not plotted:raise ValueError("No valid points")
+        meta["source_rows"]=len(rows)
         ax.set_title(str(chart.get("title") or basename), fontsize=11, fontweight="bold", pad=10)
         ax.set_xlabel(str(chart.get("x_label") or xcol), fontsize=9.5)
         ax.set_ylabel(str(chart.get("y_label") or ycol), fontsize=9.5)
-        ax.grid(True, linestyle="--", alpha=0.25)
-        fig.tight_layout()
+        if ctype!="heatmap_corr":ax.grid(axis="y",linestyle="--",alpha=0.25)
+        if ctype in ("bar_with_error","box"):
+            ticks=[t for t in ax.get_xticklabels() if t.get_text()]
+            fig.set_figwidth(max(6.8,min(16,len(ticks)*0.72)))
+            import textwrap
+            positions=ax.get_xticks()
+            original=[t.get_text() for t in ticks]
+            def wrap(t):
+                name,sep,count=t.rpartition("\n")
+                lines=textwrap.wrap(name,width=13,break_long_words=False,break_on_hyphens=False,
+                                    replace_whitespace=False,drop_whitespace=True)
+                return "\n".join(lines)+sep+count if len(lines)<=3 else t
+            for angle,wrapped in ((0,False),(0,True),(30,False),(55,False),(90,False)):
+                ax.set_xticks(positions)
+                ticks=ax.set_xticklabels([wrap(t) for t in original] if wrapped else original,fontsize=8.5)
+                for label in ticks:
+                    label.set_rotation(angle)
+                    label.set_ha("right" if angle and angle!=90 else "center")
+                    label.set_rotation_mode("default")
+                    label.set_va("top")
+                fig.tight_layout()
+                fig.canvas.draw()
+                rects=[t.get_window_extent(fig.canvas.get_renderer()) for t in ticks]
+                if (all(fig.bbox.contains(*xy) for r in rects for xy in r.get_points())
+                    and all(r.y1<ax.bbox.y0 for r in rects) and ax.bbox.height>fig.bbox.height*.34
+                    and not any(r.expanded(1.03,1).overlaps(q) for j,r in enumerate(rects) for q in rects[:j])):
+                    meta["tick_layout"]={"angle":angle,"wrapped":wrapped,"checked":len(ticks),"overlap":False,"clearance_px":round(float(min(ax.bbox.y0-r.y1 for r in rects)),2)}
+                    break
+            else:raise ValueError("Category labels overlap or extend outside canvas. Split the panel or use approved shorter labels.")
+        else:fig.tight_layout()
+        import warnings
+        with warnings.catch_warnings():
+            warnings.filterwarnings("error",message="Glyph .*missing.*")
+            fig.canvas.draw()
         fig.savefig(str(svg_p), format="svg")
         fig.savefig(str(pdf_p), format="pdf")
         fig.savefig(str(png_p), format="png", dpi=300)
         plt.close(fig)
-        return {"exported": [svg_p.name, pdf_p.name, png_p.name], "plotted_points": plotted, "backend": "matplotlib"}
-    except Exception:
-        return _render_pure_svg_fallback(chart, rows, svg_p)
+        return {**meta,"exported": [svg_p.name, pdf_p.name, png_p.name], "plotted_points": plotted, "backend": "matplotlib"}
+    except Exception as exc:
+        if fig is not None:plt.close(fig)
+
+        return {"exported":[],"plotted_points":0,"backend":"failed","error":str(exc)}
 
 
 def _emit_verify_data_viz_py(output_dir: pathlib.Path) -> None:
@@ -615,6 +786,8 @@ def main() -> int:
         p = od / f
         if not p.is_file() or p.stat().st_size == 0:
             errors.append(f"Exported figure missing or empty: {f}")
+        elif aud.get("asset_sha256",dict()).get(f)!=sha256_file(p):
+            errors.append("Figure changed: "+f)
         elif p.suffix.lower() == ".svg":
             try:
                 ET.fromstring(p.read_text(encoding="utf-8"))
@@ -669,10 +842,14 @@ def cmd_build(args: argparse.Namespace) -> int:
         chart_issues += 1
         warnings.append("[charts] charts[] is empty; must render real figures from /input/ data")
 
+    used=set()
     for ch in charts:
         if not isinstance(ch, dict):
             continue
         chid = str(ch.get("chart_id") or "fig")
+        name=re.sub(r"[^A-Za-z0-9_.-]+","_",str(ch.get("basename") or chid)).casefold()
+        if name in used:raise ValueError("Duplicate chart filename: "+name)
+        used.add(name)
         ctype = str(ch.get("chart_type") or "").strip().lower()
         srel = str(ch.get("source_rel") or "").strip()
         tname = str(ch.get("table_name") or "").strip()
@@ -708,6 +885,11 @@ def cmd_build(args: argparse.Namespace) -> int:
             warnings.append(f"[provenance:{chid}] reported_n={rep_n} != actual source row_count={actual_n} in {srel!r}")
 
         res = _render_chart(ch, rows, output_dir) if ctype != "passthrough" else {"exported": list(ch.get("passthrough_files") or []), "plotted_points": actual_n, "backend": "passthrough"}
+        if ctype=="passthrough" and any(pathlib.Path(f).name!=f or not (output_dir/f).is_file() or not (output_dir/f).stat().st_size for f in res["exported"]):
+            res={"exported":[],"plotted_points":0,"backend":"failed","error":"Missing external figure"}
+        if not res["exported"] or not res["plotted_points"]:
+            chart_issues += 1
+            warnings.append(f"{chid}: no usable plot: {res.get('error','empty series')}")
         exported_files.extend(res["exported"])
         stats_rows.append({
             "chart_id": chid,
@@ -725,20 +907,17 @@ def cmd_build(args: argparse.Namespace) -> int:
             f"## {chid}: {ch.get('title', '')}",
             "",
             str(ch.get("figure_caption") or ""),
-            f"- *Source*: `{srel}`" + (f" (table `{tname}`)" if tname else "") + f" | *N*: `{actual_n}` | *Units*: {ch.get('units_note', 'as labeled')} | *Error bars*: `{edef}` | *Files*: `{', '.join(res['exported'])}`",
+            f"- *Source*: `{srel}`" + (f" (table `{tname}`)" if tname else "") + f" | *Source rows*: {actual_n} | *Plotted*: {res['plotted_points']} | *Units*: {ch.get('units_note', 'as labeled')} | *Error bars*: `{edef}` | *Files*: `{', '.join(res['exported'])}`",
             "",
         ])
 
     write_text_lf(output_dir / "figure-captions.md", "\n".join(caption_lines))
 
     # Emit reproducible plotting script
-    repro_py = (
-        "#!/usr/bin/env python3\n"
-        '"""Reproducible figure generation snapshot."""\n'
-        "import json, pathlib, sys\n"
-        "print('Re-run viz_engine.py build with viz-spec.snapshot.json against /input to reproduce all figures.')\n"
-    )
-    write_text_lf(output_dir / "plot_repro.py", repro_py)
+    import shutil
+    for source in [pathlib.Path(__file__),pathlib.Path(__file__).with_name("core_guardrails.py")]:
+        shutil.copyfile(source,output_dir/source.name)
+    write_text_lf(output_dir/"plot_repro.py",'"""Usage: python3 plot_repro.py INPUT NEW_DIRECTORY. Recompute from the source snapshot configuration."""\nimport sys,json\nfrom pathlib import Path\nsys.dont_write_bytecode=True\nroot=Path(__file__).resolve().parent\ninp=Path(sys.argv[1]) if len(sys.argv)>1 else Path("/input")\ndest=Path(sys.argv[2]) if len(sys.argv)>2 else root/"recomputed"\nimport hashlib\nfor rec in json.loads((root/"operations-log.json").read_text(encoding="utf8"))["input_manifest"]:\n    source=inp/rec["source_rel"]\n    if not source.is_file() or hashlib.sha256(source.read_bytes()).hexdigest()!=rec["sha256"]:raise ValueError("Input changed: "+str(source))\ndest.mkdir(exist_ok=False,parents=True)\nspec=json.loads((root/"viz-spec.snapshot.json").read_text(encoding="utf8"))\nimport viz_engine as engine\nfor ch in spec["charts"]:\n    if ch.get("chart_type")=="passthrough":raise ValueError("externally produced chart requires its own source script")\n    cols,rows,error=engine._load_table_rows(inp,ch["source_rel"],ch.get("table_name",""))\n    if error:raise ValueError(error)\n    result=engine._render_chart(ch,rows,dest)\n    if not result["exported"] or not result["plotted_points"]:raise ValueError(result)\n    for f in result["exported"]:\n        if f.endswith(".png") and hashlib.sha256((dest/f).read_bytes()).digest()!=hashlib.sha256((root/f).read_bytes()).digest():raise ValueError("Image differs from previous render: "+f)\n    print(ch["chart_id"],result["plotted_points"],result["exported"])\n')
     write_json_lf(output_dir / "viz-spec.snapshot.json", spec)
 
     # Overclaim & unreadable quarantine
@@ -771,6 +950,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         "case_id": cid,
         "cleaning_rules": list(spec.get("cleaning_rules") or []),
         "exported_figures": exported_files,
+        "asset_sha256": {rel:sha256_file(output_dir/rel) for rel in exported_files if (output_dir/rel).is_file()},
         "chart_audits": chart_audits,
     })
     write_json_lf(output_dir / "operations-log.json", {
@@ -814,6 +994,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         "cleaning_rules": list(spec.get("cleaning_rules") or []),
         "charts": chart_audits,
         "exported_figures": exported_files,
+        "asset_sha256": {rel:sha256_file(output_dir/rel) for rel in exported_files if (output_dir/rel).is_file()},
         "sources": [{"source_id": r["source_rel"], "sha256": r["sha256"]} for r in indexed_inv],
         "uncertainties": list(spec.get("uncertainties") or []),
         "exceptions": exc_list,
@@ -860,7 +1041,7 @@ def cmd_build(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Publication-Grade Research Data Visualization & Provenance Audit Engine (v1.0.0)")
+    p = argparse.ArgumentParser(description="Publication-Grade Research Data Visualization & Provenance Audit Engine (v1.2.0)")
     sub = p.add_subparsers(dest="cmd", required=True)
     p_init = sub.add_parser("init", help="Profile CSV/TSV/JSON and SQLite databases; dump 32 KB digest and starter.")
     p_init.add_argument("--case", required=True)

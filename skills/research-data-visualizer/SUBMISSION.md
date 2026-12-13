@@ -1,16 +1,25 @@
-# SUBMISSION — `research-data-visualizer` (`v1.0.0`)
+# 科研数据可视化
 
-## 好任务（Problem Worth Solving）
+## 好任务
 
-科研数据可视化中，通用 Agent 常犯五类典型错误：只给“建议画柱状图”的文字而不产出真实图件；不核对真实 CSV/SQLite 表行数（甚至残留 3 行占位数据）导致样本量口径失真；截断柱状图基线、漏写误差线定义或使用色盲不可辨配色；图注缺少单位、样本量与统计方法；以及将旧论文案例/旧基线错误套用到新版归属数据集上。
+让读者能从图形回到原始观测，并避免把不同实验组的时间序列错误连线。
 
-## 好作品（Architecture & Usage）
+## 好作品
 
-`research-data-visualizer` 提供零外部依赖 Python 3.9+ 核心（原生支持 CSV/TSV 与只读 SQLite3 数据库剖析 + 纯标准库 SVG 兜底）并自动调用 Matplotlib 输出发表级矢量/位图引擎（`scripts/viz_engine.py`）：
+按任务制定图形规格，从表或数据库读取记录。按组排序绘制，显式缺测处断线，均值图保留负值，置信区间注明定义。交付矢量与栅格图、图注及复跑脚本。
 
-1. **`init`**：全量剖析 `/input/` CSV/TSV 与 SQLite `.db`/`.sqlite` 数据表，精确计算真实行数、重复行、缺失率、数值分布与分类水平，输出 `data-profile.json`、32 KB `corpus-digest.md`、预填 `viz-spec.starter.json` 与诚实 `partial` 检查点。
-2. **`build`**：直接从真实数据表渲染可编辑 `.svg`（`svg.fonttype='none'`）、矢量 `.pdf`（`pdf.fonttype=42`）与 300-DPI `.png`，同步校验 `reported_n` 与源表行数一致、柱状图零基线（禁止截断基线）、误差线口径（`sd`/`se`/`ci95`/`iqr`/`none`）、Okabe-Ito 色盲友好配色与差异化点形、独立发表级图注（`figure-captions.md`）、防旧基线错标/伪造批准过宣称门禁、可复现脚本 `plot_repro.py` 以及独立核验脚本 `verify_data_viz.py`。
+从 SKILL.md 的命令开始，调用 scripts/viz_engine.py。先运行 init 读取材料，再按实际任务填写工作区规格，执行第二步并核验输出。Matplotlib，t 区间需要 SciPy。外部透传图须另附完整绘图代码，复杂图不能用简化图替代。
 
-## 好效果（Verification & Ablation Evidence）
+## 好效果
 
-通过端到端单元测试（`tests/test_workflow.py`，含真实 CSV 与动态构建 SQLite 数据库双源测试及 `verify_data_viz.py` 独立核验）及 6 组确定性对抗消融探针（`benchmarks/run_ablation.py`：申报样本量与真实表行数不符拦截、柱状图截断基线拦截、非法误差线定义拦截、关闭色盲友好配色拦截、缺失图注/坐标轴标注拦截、未否定旧基线错标或伪造批准过宣称拦截），本地演示均为合成夹具。
+新增重复横坐标、错误分组列、逐对有效样本量、单样本误差和 t 区间测试。
+
+两组各四点，重读 SVG 确认保留两个组标，合计绘制八点。另测试 CSV 与 SQLite 绘图输出。
+
+在本目录执行 `python3 -B -m unittest discover -s tests -v` 和 `python3 -B benchmarks/run_ablation.py` 可复查合成用例和异常处理。上述验证限于本地样例，不代表平台测评分数。
+
+### 让长标签可读
+
+绘图前检查数据源，按字体实测标签占位。优先按词换行，必要时再旋转。检查边界和标签之间的间距。8 组英文长标签在默认布局下挤在一起。修订后自动换行，保留每个样本名和分母。标签超出可用空间时建议拆图。
+
+在本目录运行 `python -B -m unittest discover -s tests -p test_integrity.py -v` 可复核上述关键行为。样例使用合成输入。
