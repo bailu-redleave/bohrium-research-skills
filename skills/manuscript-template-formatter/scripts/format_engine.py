@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Academic Manuscript Template Formatting & Fidelity Audit Engine (v1.0.0).
+"""Academic Manuscript Template Formatting & Fidelity Audit Engine (v2.0.0).
 
 Zero-dependency Python 3.9+ stdlib core (native Markdown/TXT/LaTeX/JSON/DOCX XML reader +
 valid OpenXML `.docx` writer configured with supplied `Liberation Serif` + optional LibreOffice
@@ -72,7 +72,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "2.0.0"
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
 TEXT_EXTS = {".md", ".txt", ".tex", ".json", ".yaml", ".yml", ".bib", ".cls", ".sty", ".css", ".html", ".htm"}

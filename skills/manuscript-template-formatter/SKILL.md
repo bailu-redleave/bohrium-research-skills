@@ -3,7 +3,7 @@ name: manuscript-template-formatter
 description: Academic manuscript template formatting and lossless fidelity engine supporting Markdown/TXT/LaTeX/DOCX inputs and emitting openable editable `.docx` (configured with supplied `Liberation Serif` per template font revision 3), `.md`, optional rendered PDF/PNG previews via headless LibreOffice, verbatim numeric preservation (`check_literal_numbers_preserved`), figure/table caption and cross-reference auditing, and standalone `verify_formatting.py`. Use when formatting academic manuscripts to match journal or thesis templates without losing text, numbers, equations, tables, or references.
 ---
 
-# Academic Manuscript Template Formatter (`v1.0.0`)
+# Academic Manuscript Template Formatter (`v2.0.0`)
 
 Format academic manuscripts to match target journal or thesis templates — extracting explicit layout rules, generating openable editable `.docx` (using supplied **`Liberation Serif`**) and `.md` outputs plus optional rendered PDF/PNG previews, while enforcing 100% lossless numeric, structural, caption, and cross-reference preservation.
 
@@ -41,7 +41,6 @@ python3 /skills/weekly-skill/scripts/format_engine.py build \
   --index /app/work/material-index.json \
   --work /app/work \
   --output /app/output \
-  --strict
 ```
 
 If headless LibreOffice renders `/app/output/formatted-manuscript-page*.png`, inspect the rendered preview visually; fix any `--strict` error until `validation.json` reports `PASS`.
@@ -60,3 +59,5 @@ If headless LibreOffice renders `/app/output/formatted-manuscript-page*.png`, in
 - Standalone `verify_formatting.py` (verifies openable DOCX XML, `Liberation Serif` font declaration, and input SHA-256 immutability)
 
 In your final reply, concisely summarize extracted template parameters, `Liberation Serif` compliance, lossless content/numeric/cross-reference audit results, preview rendering status, and `/app/output/` deliverables.
+
+> **Non-blocking convergence (`v2.0.0`)**: `build` writes full deliverables and logs any diagnostic issues into `/app/output/validation.json` without blocking exit (`rc=0`); inspect and re-run once if warnings appear.

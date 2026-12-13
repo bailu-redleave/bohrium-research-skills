@@ -1,4 +1,4 @@
-# Academic Manuscript Template Formatter (`v1.0.0`)
+# Academic Manuscript Template Formatter (`v2.0.0`)
 
 Zero-dependency Python 3.9+ Skill for academic manuscript template formatting, openable `Liberation Serif` OpenXML `.docx` export, optional PDF/PNG rendering, and lossless numeric/structural/cross-reference fidelity auditing.
 
