@@ -3,7 +3,7 @@ name: experimental-anomaly-interpreter
 description: Five-section experimental result interpretation and anomaly investigation across multi-sheet Excel (.xlsx) workbooks, batch CSV/TSV traces, MATLAB (.m) scripts, and full papers — with pure-stdlib OOXML sheet profiling, robust IQR outlier screening, localized anomaly attribution, evidence-ranked candidate causes with correlation-vs-causation guards, executable second-person verification steps, and explicit source-ambiguity retention. Use when interpreting experimental readings, locating sample/batch/channel anomalies, ranking root-cause hypotheses, and planning targeted follow-up checks.
 ---
 
-# Experimental Anomaly Interpreter (`v1.1.1`)
+# Experimental Anomaly Interpreter (`v1.1.2`)
 
 Transform raw experimental readings, multi-sheet `.xlsx` workbooks, batch trace directories, MATLAB scripts, and full papers into a verifiable 5-section scientific audit: **Trends -> Localized Anomalies -> Evidence-Ranked Causes -> Executable Verification Steps -> Follow-Up Experiments**.
 
@@ -41,11 +41,10 @@ python3 /skills/weekly-skill/scripts/anomaly_engine.py build \
   --input /input \
   --index /app/work/material-index.json \
   --work /app/work \
-  --output /app/output \
-  --strict
+  --output /app/output
 ```
 
-Fix any `--strict` warning and rebuild until `validation.json` reports `PASS`.
+Default non-blocking build (`rc=0`); inspect `/app/output/validation.json`, fix any flagged issue, and rebuild until `PASS`.
 
 ## Non-Negotiable Scientific Interpretation Rules
 
