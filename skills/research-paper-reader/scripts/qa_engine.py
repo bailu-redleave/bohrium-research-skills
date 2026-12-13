@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evidence-Linked Scientific Paper Question Answering Engine (v1.0.0).
+"""Evidence-Linked Scientific Paper Question Answering Engine (v2.0.0).
 
 Zero-dependency Python 3.9+ stdlib engine designed for structured numbered-paragraph
 scientific paper QA (supporting both `/skills/literature-qa` and `/skills/weekly-skill`,
@@ -836,7 +836,7 @@ def cmd_build(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Evidence-Linked Scientific Paper QA Engine (v1.0.0)")
+    p = argparse.ArgumentParser(description="Evidence-Linked Scientific Paper QA Engine (v2.0.0)")
     sub = p.add_subparsers(dest="cmd", required=True)
     p_init = sub.add_parser("init", help="Index numbered paper paragraphs, dump 34 KB digest and starter QA spec.")
     p_init.add_argument("--case", required=True)

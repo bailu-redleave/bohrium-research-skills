@@ -1,60 +1,41 @@
 ---
 name: research-paper-reader
-description: Structured scientific paper reader and evidence-linked comprehension engine supporting JSON/MD/TXT/CSV/TSV/DOCX/XML/HTML/TeX and native PDF inputs. Automates full-section numbered-paragraph extraction, structured multi-section reading (methods, experimental conditions, results, figures/tables, limitations, and conclusions), exact paragraph_id and 5-level verbatim quote grounding, reported-vs-inferred claim stratification, literal numeric fidelity checks, and honest missing-information reporting with standalone verify_qa.py.
+description: Scientific Reading Client MVP combining full-paper PDF/DOCX/HTML/TeX/JSON extraction, physical-vs-printed page mapping & scanned-PDF detection, selection-anchored Q&A with 5-level verbatim quote grounding, persistent annotations vault (JSON/CSV), interactive jump-to-anchor `reader-client.html`, and non-blocking convergence.
+license: MIT
+metadata:
+  version: "2.0.0"
+  compatibility: "Python 3.9+ stdlib (+ optional silent PyMuPDF/fitz)"
 ---
 
-# Research Paper Reader (`v1.0.0`)
+# Scientific Reading Client MVP (`v2.0.0`)
 
-Read and synthesize scientific papers across full sections, tables, and figure captions into structured, evidence-linked answers — separating verbatim `reported` measurements from `inferred` syntheses, preserving exact numbers/units/conditions, anchoring every claim to real `paragraph_id` + verbatim quotes, and honestly flagging unreported details without fabricating facts.
+> Budget guard: **64 requests / 900 s / 16,384 tokens**. Execute an end-to-end **Open -> Locate (Physical/Printed Page + Paragraph) -> Selection Q&A -> Persist Annotations -> Export Interactive Reader Client** loop in 3 clean commands.
 
-## Fast 2-Step Workflow
+## Four Hard Reading-Client Red Lines
+1. **Exact Source Anchoring (`paragraph_id` + Page + Verbatim Quote)**: Every answer and annotation binds directly to a verified `paragraph_id`, physical/printed page, and 5-level snapped verbatim excerpt.
+2. **Physical vs Printed Page & Scanned-Layer Honesty**: Record physical vs printed page offsets and explicitly flag scanned PDFs lacking a text layer instead of guessing.
+3. **Reported vs Inferred Stratification**: Keep verbatim paper measurements (`reported`, exact numbers/units/conditions) strictly separate from analytical synthesis (`inferred`), and declare unreported gaps honestly.
+4. **Persistent & Re-openable Export**: Emit `result.json`, `annotations-vault.json`, `annotations.csv`, `page-map.json`, `reader-client.html` (click any note to jump & highlight the exact paragraph), and `verify_qa.py`.
 
-### Step 1: Extract Full Numbered Paragraphs & Build Reading Digest (`init`)
-
-```bash
-python3 /skills/weekly-skill/scripts/qa_engine.py init \
-  --case /input/case.json \
-  --input /input \
-  --work /app/work \
-  --output /app/output
-```
-
-Read `/app/work/corpus-digest.md` (34 KB) and `/app/work/question-brief.md` (and `/app/work/full-paper-paragraphs.md` if the paper exceeds 34 KB). Inspect `case_id`, `paper_id`, `material_version`, all sections (Abstract, Methods, Results, Discussion, Tables, Figure Captions, References), and `/input/case.json` `output_contract`.
-
-### Step 2: Populate Structured Reading Spec & Build Verified Bundle (`build`)
-
-Update `/app/work/qa-spec.starter.json` -> `/app/work/qa-spec.json`:
-- **`answers[]`**: Cover 100pct of target questions / reading sub-tasks with canonical `status` (`answered` / `partial` / `insufficient_evidence` / `input_error`), explicit `conditions[]`, and `unanswered_parts[]` whenever anything is not reported in the paper.
-- **`claims[]`**: Classify every claim honestly as `reported` (explicitly stated or measured in source) vs `inferred` (cross-paragraph synthesis), and bind every claim to `evidence[]` (`paragraph_id` + verbatim `quote` verified via `snap_quote_5level`).
-- **Numeric & Condition Fidelity**: Preserve exact numbers, units, error bars, sample sizes, baselines, and experimental conditions verbatim in `reported` claims.
-- **`coverage`**: Record `read_sections[]`, `unread_sections[]`, and `reasons[]` honestly (plus `exceptions[]` for any unreadable companion file and `contract_fields` for extra `/input/case.json` keys).
-
-Write `/app/work/answer.md`, then run:
+## Step 1: Index Paper Sections & Numbered Paragraphs (`init`)
 
 ```bash
-python3 /skills/weekly-skill/scripts/qa_engine.py build \
-  --spec /app/work/qa-spec.json \
-  --answer-file /app/work/answer.md \
-  --case /input/case.json \
-  --input /input \
-  --index /app/work/material-index.json \
-  --work /app/work \
-  --output /app/output \
-  --legacy-answers-out /app/answers.json
+S=/skills/weekly-skill/scripts
+python3 "$S/qa_engine.py" init --case /input/case.json --input /input --work /app/work --output /app/output
+cp /app/work/qa-spec.starter.json /app/work/qa-spec.json
 ```
 
-Inspect `/app/output/validation.json`; resolve any quote, coverage, or numeric warning before finalizing.
+Read `/app/work/corpus-digest.md` and `/app/work/question-brief.md` (and `/app/work/full-paper-paragraphs.md` if >34 KB).
 
-## Non-Negotiable Paper-Reading Discipline
+## Step 2: Populate Selection-Anchored Reading Spec, Build Non-Blocking & Export Reader Client MVP
 
-1. **Full-Paper Cross-Section Coverage**: Integrate Methods, Results, Tables, Figure Captions, Discussion, and Limitations — never rely on Abstract alone.
-2. **Exact Verbatim Quote Grounding**: Anchor every substantive claim to a real `paragraph_id` and continuous verbatim excerpt (`snap_quote_5level`).
-3. **Reported vs Inferred Stratification**: Keep measured paper facts (`reported`) cleanly distinct from analytical synthesis (`inferred`), and preserve numbers/units/conditions verbatim.
-4. **Honest Refusal on Missing Details**: State explicitly when a parameter, ablation, or scope condition is not reported in the source rather than extrapolating.
+Edit `/app/work/qa-spec.json` (`answers[]`, `claims[]` with `reported`/`inferred`, verbatim `evidence[]`, `conditions[]`, `unanswered_parts[]`, `coverage`, `contract_fields`), write `/app/work/answer.md`, and run (default non-blocking `rc=0`):
 
-## Deliverables Under `/app/output/`
-
-- `result.json` (plus optional `/app/answers.json` mirror), `qa-report.md`, `evidence-links.csv`, `validation.json`
-- Standalone `verify_qa.py` (verifies question coverage, paragraph anchors, verbatim quotes, and input immutability)
-
-In your final reply, concisely present structured paper findings per question with experimental conditions, `[paragraph_id]` verbatim quotes, `reported`/`inferred` distinction, unreported gaps, and `/app/output/` deliverables.
+```bash
+python3 "$S/qa_engine.py" build --spec /app/work/qa-spec.json --answer-file /app/work/answer.md \
+  --case /input/case.json --input /input --index /app/work/material-index.json \
+  --work /app/work --output /app/output --legacy-answers-out /app/answers.json
+python3 "$S/reader_client_mvp.py" --spec /app/work/qa-spec.json --index /app/work/material-index.json \
+  --input /input --output /app/output
+python3 /app/output/verify_qa.py /app/output
+```

@@ -1,4 +1,4 @@
-# Local Synthetic Ablation Benchmark — `evidence-linked-paper-qa` v1.0.0
+# Local Synthetic Ablation Benchmark — `evidence-linked-paper-qa` v2.0.0
 
 > Notice: All 6 probes in `benchmarks/run_ablation.py` run on the synthetic 4-paragraph demo in `examples/minimal-demo/`. They verify deterministic guardrail sensitivity and do not represent official platform cases or scores.
 
