@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic Statistical Analysis, Hypothesis Testing & Interpretation Engine (v1.0.0).
+"""Deterministic Statistical Analysis, Hypothesis Testing & Interpretation Engine (v1.3.0).
 
 Zero-dependency Python 3.9+ stdlib core (with optional scipy.stats / numpy acceleration when present):
   1. `init`: Profiles 100pct of `/input/` CSV/TSV/JSON tables and read-only SQLite `.db`/`.sqlite`/`.sqlite3`
@@ -68,7 +68,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "1.3.0"
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
 TEXT_EXTS = {".md", ".txt", ".json", ".jsonl", ".yaml", ".yml"}
@@ -76,7 +76,7 @@ TABLE_EXTS = {".csv", ".tsv"}
 DB_EXTS = {".db", ".sqlite", ".sqlite3"}
 
 VALID_ANALYSIS_TYPES = {
-    "descriptive",
+    "descriptive", "paired_t",
     "two_group_comparison",
     "multi_group_comparison",
     "correlation",
@@ -323,7 +323,7 @@ def _moments(vals: list[float]) -> dict[str, Any]:
     t_crit = _t_crit_95(n - 1) if n > 1 else 0.0
     ci_lo = mean - t_crit * se
     ci_hi = mean + t_crit * se
-    outliers = sum(1 for v in vals if v < q1 - 1.5 * iqr or v > q3 + 1.5 * iqr) if iqr > 0 else 0
+    outliers = sum(1 for v in vals if v < q1 - 1.5 * iqr or v > q3 + 1.5 * iqr)
     skew = 0.0
     kurt = 0.0
     if n >= 3 and sd > 0:
@@ -335,22 +335,24 @@ def _moments(vals: list[float]) -> dict[str, Any]:
     jb_stat = (n / 6.0) * (skew ** 2 + 0.25 * (kurt ** 2)) if n >= 8 else 0.0
     jb_p = _chi2_sf(jb_stat, 2.0) if n >= 8 else 1.0
     normality_note = "approx_normal" if (n >= 8 and abs(skew) <= 1.0 and abs(kurt) <= 2.0 and jb_p >= 0.05) else ("non_normal_or_skewed" if n >= 8 else "small_sample_check_nonparametric")
+    if n>1 and sd==0:normality_note="constant"
     return {
         "n": n,
-        "mean": round(mean, 6),
-        "sd": round(sd, 6),
-        "se": round(se, 6),
-        "ci95_low": round(ci_lo, 6),
-        "ci95_high": round(ci_hi, 6),
-        "min": round(sv[0], 6),
-        "q1": round(q1, 6),
-        "median": round(med, 6),
-        "q3": round(q3, 6),
-        "iqr": round(iqr, 6),
-        "max": round(sv[-1], 6),
+        "mean":mean,
+        "sd": sd if n>1 else None, "se":se if n>1 else None,
+        "ci95_low": ci_lo if n>1 else None, "ci95_high": ci_hi if n>1 else None,
+
+
+
+        "min": sv[0],
+        "q1": q1,
+        "median": med,
+        "q3": q3,
+        "iqr": iqr,
+        "max": sv[-1],
         "skewness": round(skew, 4),
         "excess_kurtosis": round(kurt, 4),
-        "jb_p_value": round(jb_p, 6),
+        "jb_p_value": jb_p if n>=8 and sd else None,
         "normality_assessment": normality_note,
         "iqr_outlier_count": outliers,
         "zero_variance": (n > 1 and sd == 0.0),
@@ -426,22 +428,32 @@ def _load_table_rows(input_dir: pathlib.Path, source_rel: str, table_name: str =
         delim = "\t" if ext == ".tsv" else ","
         try:
             with p.open("r", encoding="utf-8-sig", newline="") as fh:
-                rdr = csv.DictReader(fh, delimiter=delim)
+                rdr = csv.DictReader(fh, delimiter=delim, strict=True)
                 cols = list(rdr.fieldnames or [])
-                rows = list(rdr)
+                keys=[s.strip() for s in cols]
+                if not keys or not all(keys) or len(set(keys))!=len(cols):
+                    return [], [], "missing or duplicate column name"
+                rows=[]
+                for row in rdr:
+                    if None in row or None in row.values():
+                        return [], [], f"row width mismatch at physical line {rdr.line_num}"
+                    rows.append(row)
             return cols, rows, ""
         except Exception as exc:
             return [], [], f"csv_error:{type(exc).__name__}"
     if ext in DB_EXTS:
         try:
-            con = sqlite3.connect(f"file:{p.resolve()}?mode=ro", uri=True)
+            con = sqlite3.connect(p.resolve().as_uri()+"?mode=ro", uri=True)
             con.row_factory = sqlite3.Row
             cur = con.cursor()
             tables = [r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall()]
             if not tables:
                 con.close()
                 return [], [], "sqlite_no_tables"
-            tgt = table_name if table_name in tables else tables[0]
+            if (table_name and table_name not in tables) or (not table_name and len(tables)>1):
+                con.close()
+                return [], [], "specify one of the available SQLite tables: "+repr(tables[:20])
+            tgt = table_name or tables[0]
             q_tgt = '"' + tgt.replace('"', '""') + '"'
             raw_rows = cur.execute(f"SELECT * FROM {q_tgt}").fetchall()
             cols = list(raw_rows[0].keys()) if raw_rows else [r[1] for r in cur.execute(f"PRAGMA table_info({q_tgt})").fetchall()]
@@ -505,6 +517,89 @@ def _profile_rows(cols: list[str], rows: list[dict[str, Any]]) -> dict[str, Any]
 
 # ---------- Real Statistical Executors ----------
 
+def _exact_rank_tail(ranks, n1):
+    # Conditional on pooled ranks, every assignment of row indices is equally likely, including ties.
+    n=len(ranks)
+    k=min(n1,n-n1)
+    if n>64 and k>1:return None
+    observed=abs(round(2*sum(ranks[:n1]))-n1*(n+1))
+    if not observed:return 1.0
+    if k==1:return sum(abs(round(2*r)-n-1)>=observed for r in ranks)/n
+    # Count subsets by cardinality and twice the midrank sum. Repeated ranks
+    # are separate observations. Downward iteration prevents reusing a row.
+    dist=[{0:1}]+[{} for _ in range(k)]
+    for i,r in enumerate(ranks,1):
+        step=int(2*r)-(n+1)
+        for j in range(min(i,k),0,-1):
+            dest=dist[j]
+            for total,count in dist[j-1].items():
+                key=total+step
+                dest[key]=dest.get(key,0)+count
+    return sum(c for t,c in dist[k].items() if abs(t)>=observed)/math.comb(n,k)
+
+def _fisher_tail(table):
+    (a,b),(c,d)=table
+    k=a+c
+    lo,hi=max(0,k-c-d),min(k,a+b)
+    if a+b+c+d>5000:
+        sp=try_import_optional("scipy.stats")
+        if sp is None:raise ValueError("Install SciPy for large exact tables")
+        return float(sp.fisher_exact(table)[1])
+    def weight(x):return math.comb(a+b,x)*math.comb(c+d,k-x)
+    ref=weight(a)
+    return sum(w for x in range(lo,hi+1) if (w:=weight(x))<=ref)/math.comb(a+b+c+d,k)
+
+
+def _spread_diagnostics(samples):
+    """Brown-Forsythe variant of Levene using absolute deviations from group medians."""
+    devs = []
+    for group in samples:
+        center = statistics.median(group)
+        devs.append([abs(v-center) for v in group])
+    sizes = list(map(len, devs))
+    centers = list(map(statistics.fmean, devs))
+    grand = statistics.fmean(v for group in devs for v in group)
+    between = math.fsum(n*(m-grand)**2 for m,n in zip(centers, sizes))
+    within = math.fsum((v-m)**2 for group,m in zip(devs, centers) for v in group)
+    d1, d2 = len(samples)-1, sum(sizes)-len(samples)
+    f = (between/d1)/(within/d2) if within and d1 and d2 else None
+    return dict(center="median", f_stat=f, df_between=d1, df_within=d2,
+                p_value=None if f is None else _f_sf(f, d1, d2))
+
+
+def _welch_anova(samples):
+    variances = [statistics.variance(v) for v in samples]
+    if min(variances) <= 0:
+        return None
+    w = [len(g)/v for g,v in zip(samples, variances)]
+    k, total = len(w), math.fsum(w)
+    means = list(map(statistics.fmean, samples))
+    center = math.fsum(a*m for a,m in zip(w,means))/total
+    correction = math.fsum((1-a/total)**2/(len(g)-1) for a,g in zip(w, samples))
+    numerator = math.fsum(a*(m-center)**2 for a,m in zip(w,means))/(k-1)
+    f = numerator/(1 + 2*(k-2)*correction/(k*k-1))
+    d2 = (k*k-1)/(3*correction)
+    return dict(f_stat=f, df_between=k-1, df_within=d2, p_value=_f_sf(f,k-1,d2))
+
+
+def _spearman_probability(rx, ry, asymptotic):
+    """Use labeled permutations, including multiplicity of ties. Two-sided absolute tail."""
+    from itertools import permutations
+    n = len(rx)
+    if n > 8:
+        return dict(method="t_approximation", p_value=asymptotic)
+    # Twice the centered midrank is integer even when observations tie.
+    x = [int(2*r-n-1) for r in rx]
+    y = [int(2*r-n-1) for r in ry]
+    def score(perm):
+        return abs(sum(a*b for a,b in zip(x,perm)))
+    threshold = score(y)
+    tail = sum(score(v) >= threshold for v in permutations(y))
+    total = math.factorial(n)
+    return dict(method="exact_absolute_permutation", p_value=tail/total,
+                extreme_permutations=tail, permutations=total)
+
+
 def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[dict[str, Any], list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
@@ -526,7 +621,7 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
         if not p.is_file() or p.suffix.lower() not in DB_EXTS:
             return {"analysis_id": aid, "status": "failed"}, [f"{aid}: SQLite database not found at `{src}`"], warnings
         try:
-            con = sqlite3.connect(f"file:{p.resolve()}?mode=ro", uri=True)
+            con = sqlite3.connect(p.resolve().as_uri()+"?mode=ro", uri=True)
             con.row_factory = sqlite3.Row
             rows = [dict(r) for r in con.execute(sql).fetchall()]
             con.close()
@@ -570,6 +665,72 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
         "status": "ok",
     }
 
+    defaults = ["","NA","N/A","null","none","nan","?"]
+    raw_tokens = spec_item.get("missing_tokens", defaults)
+    overrides = spec_item.get("missing_tokens_by_column", {})
+    if (not isinstance(raw_tokens,list) or not isinstance(overrides,dict)
+            or any(k not in cols or not isinstance(v,list) for k,v in overrides.items())):
+        return {**res,"status":"failed"}, [aid+": invalid missing tokens or unknown column"], warnings
+    def token_set(items):
+        return {str(t).strip().casefold() for t in items} | {""}
+    tokens = token_set(raw_tokens)
+    units = spec_item.get("units", {})
+    if not isinstance(units,dict) or any(k not in cols or not isinstance(v,str) for k,v in units.items()):
+        return {**res,"status":"failed"},[aid+": units must map source fields to strings"],warnings
+    res["units"] = units
+    # Apply tokens only to the chosen fields. Preserve source rows, labels and original row counts.
+    fields = {str(spec_item.get(k,"")).strip() for k in ("x_col","y_col","group_col")}
+    fields.update(str(k).strip() for k in spec_item.get("x_cols",[]) or [])
+    fields = sorted(fields.intersection(cols))
+    missing = {}
+    clean_rows = [dict(r) for r in rows]
+    for col in fields:
+        markers = token_set(overrides[col]) if col in overrides else tokens
+        numeric_markers = {_to_float(t) for t in markers} - {None}
+        numeric = (atype != "categorical_chi2" and col != spec_item.get("group_col")) or (
+            atype in {"correlation","ols_regression","paired_t"})
+        count = invalid = 0
+        for r in clean_rows:
+            v = r.get(col)
+            if (v is None or str(v).strip().casefold() in markers
+                    or (numeric and numeric_markers and _to_float(v) in numeric_markers)):
+                count += 1
+                r[col] = None
+            elif numeric and _to_float(v) is None:
+                invalid += 1
+        if invalid:
+            warnings.append(f"{aid}: {invalid} unparseable or non-finite values in {col}")
+        missing[col] = dict(missing=count, invalid_numeric=invalid)
+    rows = clean_rows
+    res["field_audit"] = missing
+    def level(v):
+        if v is None:return ""
+        s=str(v).strip()
+        return s
+    method=spec_item.get("primary_test","auto")
+    allowed={"multi_group_comparison":["one_way_anova","welch_anova","kruskal_wallis"],"two_group_comparison":["mann_whitney_u","welch_t"],"correlation":["pearson","spearman"],
+             "categorical_chi2":["fisher_exact","pearson_chi2"]}
+    if method!="auto" and method not in allowed.get(atype,[]):
+        return {**res,"status":"failed"},[aid+": primary_test incompatible with analysis_type"],warnings
+    if atype == "paired_t":
+        x,y=spec_item.get("x_col"),spec_item.get("y_col")
+        if x not in cols or y not in cols or x==y or spec_item.get("deduplicate_exact"):
+            return {**res,"status":"failed"},[f"{aid}: require two different columns and independent rows without deduplication"],warnings
+        pairs=[(_to_float(r.get(x)),_to_float(r.get(y))) for r in rows]
+        diff=[b-a for a,b in pairs if a is not None and b is not None]
+        n=len(diff)
+        res.update(x_col=x,y_col=y,differences=_moments(diff),n_included=n,excluded_rows=len(rows)-n,n_pairs=n,excluded_pairs=len(rows)-n,contrast=f"{y} - {x}",assumption="Independent subjects, approximately normal within-pair differences")
+        if n<2 or not statistics.stdev(diff):
+            return {**res,"status":"insufficient_sample" if n<2 else "zero_variance"},errors,[aid+": no estimable paired standard error"]
+        sd=statistics.stdev(diff)
+        se=sd/math.sqrt(n)
+        delta=statistics.fmean(diff)
+        crit=_t_crit_95(n-1)
+        res.update(inferential=True,recommended_test="paired_t",df=n-1,mean_diff=delta,
+                   primary_effect_size=f"mean difference={delta:.8g}, Cohen dz={delta/sd:.6g}",sd_diff=sd,cohen_dz=delta/sd,t_stat=delta/se,ci95_diff=[delta-crit*se,delta+crit*se],
+                   primary_p_value=_t_sf_two_sided(delta/se,n-1))
+        return res,errors,warnings
+
     if atype == "descriptive":
         y_col = str(spec_item.get("y_col", "")).strip()
         g_col = str(spec_item.get("group_col", "")).strip()
@@ -580,6 +741,7 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
             return {**res, "status": "failed"}, [f"{aid}: y_col `{y_col}` has 0 numeric values"], warnings
         res["y_col"] = y_col
         res["overall"] = _moments(vals)
+        res.update(n_included=len(vals), excluded_rows=len(rows)-len(vals))
         if g_col:
             if g_col not in cols:
                 errors.append(f"{aid}: group_col `{g_col}` not in columns")
@@ -587,11 +749,12 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
                 groups: dict[str, list[float]] = {}
                 for r in rows:
                     v = _to_float(r.get(y_col))
-                    gv = str(r.get(g_col, "")).strip()
+                    gv = level(r.get(g_col))
                     if v is not None and gv:
                         groups.setdefault(gv, []).append(v)
                 res["group_col"] = g_col
                 res["by_group"] = {k: _moments(v) for k, v in sorted(groups.items())}
+                res["missing_group_with_numeric_outcome"] = len(vals)-sum(map(len,groups.values()))
         return res, errors, warnings
 
     if atype == "two_group_comparison":
@@ -602,25 +765,30 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
         groups: dict[str, list[float]] = {}
         for r in rows:
             v = _to_float(r.get(y_col))
-            gv = str(r.get(g_col, "")).strip()
+            gv = level(r.get(g_col))
             if v is not None and gv:
                 groups.setdefault(gv, []).append(v)
         ga = str(spec_item.get("group_a", "")).strip()
         gb = str(spec_item.get("group_b", "")).strip()
         keys = sorted(groups.keys())
+        if (ga and ga==gb) or (bool(ga)!=bool(gb)) or (not ga and len(keys)>2):
+            return {**res,"status":"failed"},[aid+": specify two distinct groups for the contrast"],warnings
         if not ga or not gb:
             if len(keys) < 2:
                 return {**res, "status": "failed"}, [f"{aid}: need >=2 non-empty groups in `{g_col}`, found {keys}"], warnings
             ga, gb = keys[0], keys[1]
         xa, xb = groups.get(ga, []), groups.get(gb, [])
+        res.update(group_a=ga,group_b=gb,n_included=len(xa)+len(xb),
+                   excluded_rows=len(rows)-len(xa)-len(xb),group_counts={ga:len(xa),gb:len(xb)})
         if len(xa) < 2 or len(xb) < 2:
             warnings.append(f"{aid}: insufficient sample size for two-group test ({ga}={len(xa)}, {gb}={len(xb)})")
             res["status"] = "insufficient_sample"
             return res, errors, warnings
+        res["levene_median"] = _spread_diagnostics([xa,xb])
         ma, mb = _moments(xa), _moments(xb)
         va = statistics.variance(xa)
         vb = statistics.variance(xb)
-        if va == 0.0 and vb == 0.0:
+        if va == 0.0 and vb == 0.0 and (xa[0]==xb[0] or method=="welch_t"):
             warnings.append(f"{aid}: zero within-group variance in both groups `{ga}` and `{gb}`")
             res.update({"group_a": ga, "group_b": gb, "stats_a": ma, "stats_b": mb, "status": "zero_variance"})
             return res, errors, warnings
@@ -632,7 +800,7 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
         df_welch = num / den if den > 0 else float(len(xa) + len(xb) - 2)
         p_welch = _t_sf_two_sided(t_stat, df_welch)
         t_c = _t_crit_95(df_welch)
-        diff_ci = [round(mean_diff - t_c * se_diff, 6), round(mean_diff + t_c * se_diff, 6)]
+        diff_ci = [mean_diff - t_c * se_diff, mean_diff + t_c * se_diff]
         s_pooled = math.sqrt(((len(xa) - 1) * va + (len(xb) - 1) * vb) / max(1, len(xa) + len(xb) - 2))
         cohen_d = mean_diff / s_pooled if s_pooled > 0 else 0.0
         j_corr = 1.0 - 3.0 / max(1.0, 4.0 * (len(xa) + len(xb) - 2) - 1.0)
@@ -650,9 +818,13 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
         var_u = (n1 * n2 / 12.0) * ((N + 1.0) - tie_term)
         z_u = (u1 - mu_u) / math.sqrt(var_u) if var_u > 0 else 0.0
         p_mwu = _norm_sf_two_sided(z_u)
+        exact=_exact_rank_tail(ranks,n1)
+        if exact is not None:p_mwu=exact
+        res.update(n_included=N,excluded_rows=len(rows)-N,contrast="group_a minus group_b")
         rank_biserial = 2.0 * u1 / (n1 * n2) - 1.0
         var_ratio = (max(va, vb) / min(va, vb)) if min(va, vb) > 0 else float("inf")
         recommended = "welch_t" if (ma["normality_assessment"] == "approx_normal" and mb["normality_assessment"] == "approx_normal") else "mann_whitney_u"
+        if method!="auto":recommended=method
         primary_p = p_welch if recommended == "welch_t" else p_mwu
         res.update({
             "y_col": y_col,
@@ -663,10 +835,10 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
             "stats_b": mb,
             "variance_ratio": round(var_ratio, 4) if math.isfinite(var_ratio) else "inf",
             "recommended_test": recommended,
-            "welch_t": {"t_stat": round(t_stat, 6), "df": round(df_welch, 4), "p_value": round(p_welch, 8), "mean_diff": round(mean_diff, 6), "ci95_diff": diff_ci, "cohen_d": round(cohen_d, 6), "hedges_g": round(hedges_g, 6)},
-            "mann_whitney_u": {"u_stat": round(min(u1, u2), 4), "z_stat": round(z_u, 6), "p_value": round(p_mwu, 8), "rank_biserial_r": round(rank_biserial, 6)},
-            "primary_p_value": round(primary_p, 8),
-            "primary_effect_size": f"Hedges_g={hedges_g:.4f}; rank_biserial_r={rank_biserial:.4f}",
+            "welch_t": None if se_diff==0 else {"t_stat": round(t_stat, 6), "df": round(df_welch, 4), "p_value": p_welch, "mean_diff": mean_diff, "ci95_diff": diff_ci, "cohen_d": round(cohen_d, 6), "hedges_g": round(hedges_g, 6)},
+            "mann_whitney_u": {"method":"conditional_exact" if exact is not None else "normal_tie_corrected", "u_a":u1,"u_stat": round(min(u1, u2), 4), "z_stat": round(z_u, 6), "p_value": p_mwu, "rank_biserial_r": round(rank_biserial, 6)},
+            "primary_p_value": primary_p,
+            "primary_effect_size": (f"rank_biserial_r={rank_biserial:.4f}" if not se_diff else f"Hedges_g={hedges_g:.4f}; rank_biserial_r={rank_biserial:.4f}"),
             "inferential": True,
         })
         return res, errors, warnings
@@ -679,10 +851,16 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
         groups: dict[str, list[float]] = {}
         for r in rows:
             v = _to_float(r.get(y_col))
-            gv = str(r.get(g_col, "")).strip()
+            gv = level(r.get(g_col))
             if v is not None and gv:
                 groups.setdefault(gv, []).append(v)
-        valid_groups = {k: v for k, v in sorted(groups.items()) if len(v) >= 2}
+        observed = sorted({level(r.get(g_col)) for r in rows} - {""})
+        counts = {g:len(groups.get(g,[])) for g in observed}
+        res.update(group_counts=counts,n_included=sum(counts.values()),excluded_rows=len(rows)-sum(counts.values()),
+                   by_group={g:_moments(groups.get(g,[])) for g in observed})
+        if any(n<2 for n in counts.values()):
+            return {**res,"status":"insufficient_sample"},errors,warnings+[aid+": group with fewer than two valid observations; no group discarded"]
+        valid_groups = dict(sorted(groups.items()))
         if len(valid_groups) < 2:
             return {**res, "status": "insufficient_sample"}, errors, warnings + [f"{aid}: fewer than 2 groups with n>=2"]
         all_vals = [x for vals in valid_groups.values() for x in vals]
@@ -690,7 +868,12 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
         k = len(valid_groups)
         grand_mean = statistics.fmean(all_vals)
         ss_between = sum(len(vals) * (statistics.fmean(vals) - grand_mean) ** 2 for vals in valid_groups.values())
-        ss_within = sum(sum((x - statistics.fmean(vals)) ** 2 for x in vals) for vals in valid_groups.values())
+        samples = list(valid_groups.values())
+        if min(all_vals)==max(all_vals):
+            return {**res,"status":"zero_variance"},errors,warnings+[aid+": no outcome variation"]
+        res["levene_median"] = _spread_diagnostics(samples)
+        welch = _welch_anova(samples)
+        ss_within = math.fsum(statistics.variance(v)*(len(v)-1) for v in samples)
         ss_total = ss_between + ss_within
         df_b = k - 1
         df_w = N - k
@@ -716,8 +899,17 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
         eps_sq = max(0.0, (h_stat - k + 1.0) / (N - k)) if N > k else 0.0
         g_moments = {g: _moments(v) for g, v in valid_groups.items()}
         all_normal = all(m["normality_assessment"] == "approx_normal" for m in g_moments.values())
-        recommended = "one_way_anova" if all_normal else "kruskal_wallis"
-        primary_p = p_anova if recommended == "one_way_anova" else p_kw
+        recommended = method
+        if method=="auto":
+            recommended = "welch_anova" if all_normal and welch else "kruskal_wallis"
+        if (recommended=="one_way_anova" and not ms_w) or (recommended=="welch_anova" and welch is None):
+            return {**res,"status":"zero_variance"}, errors, warnings+[aid+": selected ANOVA has no estimable variance"]
+        if min(map(len,samples))<5:
+            warnings.append(aid+": groups below five observations; Kruskal-Wallis chi-square approximation may be unreliable")
+        if recommended=="one_way_anova" and (res["levene_median"]["p_value"] or 0)<.05:
+            warnings.append(aid+": check homogeneity before interpreting pooled ANOVA")
+        primary_p = {"welch_anova":welch["p_value"] if welch else None,
+                     "kruskal_wallis":p_kw,"one_way_anova":p_anova}[recommended]
         res.update({
             "y_col": y_col,
             "group_col": g_col,
@@ -725,9 +917,10 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
             "total_n": N,
             "by_group": g_moments,
             "recommended_test": recommended,
-            "one_way_anova": {"f_stat": round(f_stat, 6), "df_between": df_b, "df_within": df_w, "p_value": round(p_anova, 8), "eta_squared": round(eta_sq, 6), "omega_squared": round(omega_sq, 6)},
-            "kruskal_wallis": {"h_stat": round(h_stat, 6), "df": k - 1, "p_value": round(p_kw, 8), "epsilon_squared": round(eps_sq, 6)},
-            "primary_p_value": round(primary_p, 8),
+            "welch_anova": welch,
+            "one_way_anova": None if not ms_w else {"f_stat": f_stat, "df_between": df_b, "df_within": df_w, "p_value": p_anova, "eta_squared": round(eta_sq, 6), "omega_squared": round(omega_sq, 6)},
+            "kruskal_wallis": {"h_stat": round(h_stat, 6), "df": k - 1, "p_value": p_kw, "epsilon_squared": round(eps_sq, 6)},
+            "primary_p_value": primary_p,
             "primary_effect_size": f"eta_sq={eta_sq:.4f}; omega_sq={omega_sq:.4f}; kw_eps_sq={eps_sq:.4f}",
             "inferential": True,
         })
@@ -738,6 +931,8 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
         y_col = str(spec_item.get("y_col", "")).strip()
         if x_col not in cols or y_col not in cols:
             return {**res, "status": "failed"}, [f"{aid}: x_col `{x_col}` or y_col `{y_col}` missing in `{src}`"], warnings
+        if x_col==y_col:
+            return {**res,"status":"failed"},[aid+": correlation requires distinct fields"],warnings
         pairs = []
         for r in rows:
             xv, yv = _to_float(r.get(x_col)), _to_float(r.get(y_col))
@@ -756,12 +951,12 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
         r_p = max(-1.0, min(1.0, sxy / math.sqrt(sxx * syy)))
         t_p = r_p * math.sqrt((n - 2) / max(1e-15, 1.0 - r_p * r_p))
         p_p = _t_sf_two_sided(t_p, n - 2)
-        if abs(r_p) < 0.999999:
+        if abs(r_p) < 1.0:
             fz = math.atanh(r_p)
             se_z = 1.0 / math.sqrt(n - 3)
-            ci_r = [round(math.tanh(fz - 1.959964 * se_z), 6), round(math.tanh(fz + 1.959964 * se_z), 6)]
+            ci_r = [math.tanh(fz - 1.959964 * se_z), math.tanh(fz + 1.959964 * se_z)]
         else:
-            ci_r = [round(r_p, 6), round(r_p, 6)]
+            ci_r = [r_p, r_p]
         # Spearman rho
         rx, _ = _average_ranks(xs)
         ry, _ = _average_ranks(ys)
@@ -772,16 +967,22 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
         rho = max(-1.0, min(1.0, rho))
         t_s = rho * math.sqrt((n - 2) / max(1e-15, 1.0 - rho * rho))
         p_s = _t_sf_two_sided(t_s, n - 2)
+        rank_test = _spearman_probability(rx,ry,p_s)
+        p_s = rank_test["p_value"]
         mx_info, my_info = _moments(xs), _moments(ys)
         recommended = "pearson" if (mx_info["normality_assessment"] == "approx_normal" and my_info["normality_assessment"] == "approx_normal") else "spearman"
+        if method!="auto":recommended=method
+        if recommended=="spearman" and 8<n<=500:
+            warnings.append(aid+": approximate Spearman p; check by permutation before interpreting a small sample")
+        res.update(n_included=n,excluded_rows=len(rows)-n)
         res.update({
             "x_col": x_col,
             "y_col": y_col,
             "n_pairs": n,
             "recommended_test": recommended,
-            "pearson": {"r": round(r_p, 6), "r_squared": round(r_p * r_p, 6), "ci95": ci_r, "t_stat": round(t_p, 6), "df": n - 2, "p_value": round(p_p, 8)},
-            "spearman": {"rho": round(rho, 6), "t_stat": round(t_s, 6), "df": n - 2, "p_value": round(p_s, 8)},
-            "primary_p_value": round(p_p if recommended == "pearson" else p_s, 8),
+            "pearson": {"r": r_p, "r_squared": r_p * r_p, "ci95": ci_r, "t_stat": round(t_p, 6), "df": n - 2, "p_value": p_p},
+            "spearman": {"rho": rho, **rank_test, **({"t_stat":t_s,"df":n-2} if n>8 else {})},
+            "primary_p_value": p_p if recommended == "pearson" else p_s,
             "primary_effect_size": f"Pearson_r={r_p:.4f} (95pct CI {ci_r}); Spearman_rho={rho:.4f}",
             "inferential": True,
         })
@@ -794,6 +995,8 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
             x_cols = [str(spec_item.get("x_col")).strip()]
         if y_col not in cols or not x_cols or any(c not in cols for c in x_cols):
             return {**res, "status": "failed"}, [f"{aid}: missing y_col `{y_col}` or x_cols `{x_cols}` in `{src}`"], warnings
+        if y_col in x_cols or len(x_cols)!=len(set(x_cols)):
+            return {**res,"status":"failed"},[aid+": predictors must be distinct and exclude the response"],warnings
         X_mat: list[list[float]] = []
         y_vec: list[float] = []
         for r in rows:
@@ -806,17 +1009,39 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
         p_dim = len(x_cols) + 1
         if n <= p_dim + 1:
             return {**res, "status": "insufficient_sample"}, errors, warnings + [f"{aid}: n={n} too small for {len(x_cols)} predictors"]
-        XtX = [[sum(X_mat[i][a] * X_mat[i][b] for i in range(n)) for b in range(p_dim)] for a in range(p_dim)]
-        Xty = [sum(X_mat[i][a] * y_vec[i] for i in range(n)) for a in range(p_dim)]
-        beta = _solve_linear_system(XtX, Xty)
-        inv_XtX = _invert_matrix(XtX)
-        if beta is None or inv_XtX is None:
-            return {**res, "status": "collinear_or_singular"}, errors, warnings + [f"{aid}: design matrix singular/collinear"]
-        y_hat = [sum(X_mat[i][j] * beta[j] for j in range(p_dim)) for i in range(n)]
-        resids = [y_vec[i] - y_hat[i] for i in range(n)]
-        y_bar = statistics.fmean(y_vec)
-        sse = sum(e * e for e in resids)
-        sst = sum((y - y_bar) ** 2 for y in y_vec)
+        res.update(n_included=n,n_complete=n,excluded_rows=len(rows)-n,recommended_test="ols_regression")
+        if min(y_vec)==max(y_vec):
+            return {**res,"status":"zero_variance"},errors,warnings+[aid+": constant response"]
+        # Center relative to a real observation before computing moments, then rescale to unit RMS.
+        anchors = X_mat[0][1:]
+        offsets = [statistics.fmean(row[j+1]-a for row in X_mat) for j,a in enumerate(anchors)]
+        means = [a+d for a,d in zip(anchors,offsets)]
+        centered = [[(v-a)-d for v,a,d in zip(row[1:],anchors,offsets)] for row in X_mat]
+        scales = [math.sqrt(statistics.fmean(v*v for v in col)) for col in zip(*centered)]
+        if not all(scales):
+            return {**res,"status":"collinear_or_singular"}, errors, warnings+[aid+": constant predictor"]
+        X_mat = [[1.0]+[v/scale for v,scale in zip(row,scales)] for row in centered]
+        y0 = y_vec[0]
+        dy = statistics.fmean(v-y0 for v in y_vec)
+        yc = [(v-y0)-dy for v in y_vec]
+        XtX = [[math.fsum(row[a]*row[b] for row in X_mat) for b in range(p_dim)] for a in range(p_dim)]
+        Xty = [math.fsum(row[a]*v for row,v in zip(X_mat,yc)) for a in range(p_dim)]
+        fit = _solve_linear_system(XtX, Xty)
+        inv = _invert_matrix(XtX)
+        if fit is None or inv is None or max(inv[i][i]*n for i in range(p_dim)) > 1e10:
+            return {**res,"status":"collinear_or_singular"},errors,warnings+[aid+": design matrix singular or ill-conditioned"]
+        slopes = [c/d for c,d in zip(fit[1:],scales)]
+        beta = [math.fsum([y0,dy,fit[0]]+[-c*m for c,m in zip(slopes,means)])]+slopes
+        # Transform the entire covariance of the intercept, including off-diagonal terms.
+        weights = [1.0]+[-mu/d for mu,d in zip(means,scales)]
+        var0 = math.fsum(a*b*inv[i][j] for i,a in enumerate(weights) for j,b in enumerate(weights))
+        diag = [var0]+[inv[j][j]/(d*d) for j,d in enumerate(scales,1)]
+        resids = [v-math.fsum(a*b for a,b in zip(row,fit)) for v,row in zip(yc,X_mat)]
+        sse = math.fsum(e*e for e in resids)
+        sst = math.fsum(v*v for v in yc)
+        if sse <= sst * 1e-28:
+            return {**res,"status":"perfect_fit","r_squared":1.0,
+                    "coefficients":[dict(term=t,estimate=c) for t,c in zip(["(Intercept)"]+x_cols,beta)]},errors,warnings+[aid+": residual variance numerically zero; no inferential p or interval"]
         ssr = max(0.0, sst - sse)
         r2 = ssr / sst if sst > 0 else 0.0
         df_res = n - p_dim
@@ -830,16 +1055,16 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
         names = ["(Intercept)"] + x_cols
         coefs = []
         for j, nm in enumerate(names):
-            se_j = math.sqrt(max(0.0, mse * inv_XtX[j][j]))
+            se_j = math.sqrt(max(0.0, mse * diag[j]))
             t_j = beta[j] / se_j if se_j > 0 else 0.0
             p_j = _t_sf_two_sided(t_j, df_res)
             coefs.append({
                 "term": nm,
-                "estimate": round(beta[j], 6),
-                "se": round(se_j, 6),
+                "estimate": beta[j],
+                "se": se_j,
                 "t_stat": round(t_j, 6),
-                "p_value": round(p_j, 8),
-                "ci95": [round(beta[j] - t_c * se_j, 6), round(beta[j] + t_c * se_j, 6)],
+                "p_value": p_j,
+                "ci95": [beta[j] - t_c * se_j, beta[j] + t_c * se_j],
             })
         res.update({
             "y_col": y_col,
@@ -847,11 +1072,11 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
             "n_complete": n,
             "r_squared": round(r2, 6),
             "adj_r_squared": round(adj_r2, 6),
-            "rmse": round(rmse, 6),
+            "rmse": rmse,
             "f_stat": round(f_stat, 6),
             "df_model": df_reg,
             "df_residual": df_res,
-            "primary_p_value": round(p_model, 8),
+            "primary_p_value": p_model,
             "primary_effect_size": f"R2={r2:.4f}; adj_R2={adj_r2:.4f}; RMSE={rmse:.4f}",
             "coefficients": coefs,
             "residual_diagnostics": _moments(resids),
@@ -868,7 +1093,7 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
         r_levels: set[str] = set()
         c_levels: set[str] = set()
         for r in rows:
-            xv, yv = str(r.get(x_col, "")).strip(), str(r.get(y_col, "")).strip()
+            xv,yv=level(r.get(x_col)),level(r.get(y_col))
             if xv and yv:
                 r_levels.add(xv)
                 c_levels.add(yv)
@@ -892,15 +1117,22 @@ def _run_analysis(spec_item: dict[str, Any], input_dir: pathlib.Path) -> tuple[d
         df = (len(rl) - 1) * (len(cl) - 1)
         p_val = _chi2_sf(chi2, df)
         cramers_v = math.sqrt(chi2 / (N * max(1, min(len(rl) - 1, len(cl) - 1)))) if N > 0 else 0.0
+        table=[[counts.get((rr,cc),0) for cc in cl] for rr in rl]
+        use_exact=method=="fisher_exact" or (method=="auto" and len(rl)==len(cl)==2 and (low_exp or N<40))
+        if use_exact and len(rl)+len(cl)!=4:
+            return {**res,"status":"failed"},[aid+": Fisher option requires a 2 by 2 table"],warnings
+        res.update(n_included=N,table=table,row_levels=rl,column_levels=cl,excluded_rows=len(rows)-N,pearson_chi2_p=p_val,
+                   recommended_test="fisher_exact" if use_exact else "pearson_chi2")
+        if use_exact:p_val=_fisher_tail(table)
         if low_exp > 0:
-            warnings.append(f"{aid}: {low_exp} contingency cell(s) have expected count < 5; consider Fisher exact test")
+            if not use_exact:warnings.append(f"{aid}: {low_exp} contingency cell(s) have expected count < 5; consider Fisher exact test")
         res.update({
             "x_col": x_col,
             "y_col": y_col,
             "n_total": N,
             "chi2_stat": round(chi2, 6),
             "df": df,
-            "primary_p_value": round(p_val, 8),
+            "primary_p_value": p_val,
             "cramers_v": round(cramers_v, 6),
             "primary_effect_size": f"Cramers_V={cramers_v:.4f}",
             "cells_expected_lt_5": low_exp,
@@ -921,7 +1153,7 @@ def _apply_holm_bonferroni(results: list[dict[str, Any]]) -> None:
     for rank, (idx, pval) in enumerate(inf):
         adj = min(1.0, pval * (m - rank))
         running_max = max(running_max, adj)
-        results[idx]["p_value_holm"] = round(running_max, 8)
+        results[idx]["p_value_holm"] = running_max
         results[idx]["multiple_testing_m"] = m
 
 
@@ -968,7 +1200,7 @@ def cmd_init(args: argparse.Namespace) -> int:
                 inventory.append({"source_rel": rel, "kind": "tabular_dataset", "ext": ext, "bytes": size, "sha256": sha, "readable": True, "issue": "", "row_count": prof["row_count"]})
         elif ext in DB_EXTS:
             try:
-                con = sqlite3.connect(f"file:{p.resolve()}?mode=ro", uri=True)
+                con = sqlite3.connect(p.resolve().as_uri()+"?mode=ro", uri=True)
                 tables = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall()]
                 con.close()
                 total_r = 0
@@ -1147,25 +1379,6 @@ def cmd_init(args: argparse.Namespace) -> int:
 
 # ---------- Reproducibility & Standalone Verification Scripts ----------
 
-def _render_repro_script(analyses_spec: list[dict[str, Any]]) -> str:
-    return f"""#!/usr/bin/env python3
-\"\"\"Reproducible statistical execution script exported by statistical-analysis-interpreter v{ENGINE_VERSION}.\"\"\"
-import json, pathlib, sqlite3, csv, statistics
-
-ANALYSES = {json.dumps(analyses_spec, ensure_ascii=False, indent=2)}
-
-def main():
-    inp = pathlib.Path("/input")
-    print(f"Reproducing {{len(ANALYSES)}} statistical analysis item(s) against {{inp}}")
-    for item in ANALYSES:
-        src = inp / item.get("source_rel", "")
-        print(" -", item.get("analysis_id"), item.get("analysis_type"), "source=", src, "exists=", src.exists())
-
-if __name__ == "__main__":
-    main()
-"""
-
-
 def _render_verify_script() -> str:
     return f"""#!/usr/bin/env python3
 \"\"\"Standalone statistical audit & reproducibility verifier (generated by statistical-analysis-interpreter v{ENGINE_VERSION}).\"\"\"
@@ -1190,7 +1403,7 @@ def main() -> int:
         audit = json.loads(audit_p.read_text(encoding="utf-8"))
         for rec in audit.get("input_files", []):
             fp = inp / rec["source_rel"]
-            if fp.is_file() and sha256_file(fp) != rec["sha256"]:
+            if not fp.is_file() or sha256_file(fp) != rec["sha256"]:
                 errs.append(f"input_hash_changed:{{rec['source_rel']}}")
     if errs:
         print("VERIFY FAIL:", errs)
@@ -1243,6 +1456,7 @@ def cmd_build(args: argparse.Namespace) -> int:
 
     _apply_holm_bonferroni(computed_results)
     result_by_id = {r["analysis_id"]: r for r in computed_results}
+    if len(result_by_id)!=len(computed_results):errors.append("Duplicate analysis_id; interpretations are ambiguous")
 
     interpretations = spec.get("interpretations") if isinstance(spec.get("interpretations"), list) else []
     if not interpretations:
@@ -1283,7 +1497,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         csv_buf,
         fieldnames=[
             "analysis_id", "analysis_type", "source_rel", "table_name",
-            "source_row_count", "recommended_test", "primary_p_value",
+            "source_row_count", "n_included", "excluded_rows", "recommended_test", "primary_p_value",
             "p_value_holm", "primary_effect_size", "status",
         ],
     )
@@ -1295,7 +1509,8 @@ def cmd_build(args: argparse.Namespace) -> int:
             "source_rel": r.get("source_rel", ""),
             "table_name": r.get("table_name", ""),
             "source_row_count": r.get("source_row_count", r.get("returned_rows", "")),
-            "recommended_test": r.get("recommended_test", "descriptive"),
+            "n_included":r.get("n_included",""), "excluded_rows":r.get("excluded_rows",""),
+            "recommended_test": r.get("recommended_test",r.get("analysis_type","")),
             "primary_p_value": r.get("primary_p_value", ""),
             "p_value_holm": r.get("p_value_holm", ""),
             "primary_effect_size": r.get("primary_effect_size", ""),
@@ -1320,15 +1535,39 @@ def cmd_build(args: argparse.Namespace) -> int:
     for r in computed_results:
         md_lines.append(f"### {r['analysis_id']} — `{r.get('analysis_type')}` on `{r.get('source_rel')}` (status=`{r.get('status')}`)")
         if "source_row_count" in r:
-            md_lines.append(f"- Exact source rows: `N={r['source_row_count']}` (analyzed=`{r.get('analyzed_rows_after_dedup')}`, dedup_removed=`{r.get('dedup_removed', 0)}`)")
+            md_lines.append(f"- Exact source rows: `N={r['source_row_count']}` (after deduplication=`{r.get('analyzed_rows_after_dedup')}`, dedup_removed=`{r.get('dedup_removed', 0)}`)")
+        if "n_included" in r:
+            md_lines.append(f"- Complete eligible rows after deduplication = {r['n_included']}, excluded = {r['excluded_rows']}")
+        if r.get("units"):
+            md_lines.append("- Declared units — "+", ".join(f"{k} ({v})" for k,v in r["units"].items()))
+        for col, info in r.get("field_audit",{}).items():
+            md_lines.append(f"- Field {col} — {info['missing']} missing, {info['invalid_numeric']} invalid numeric values")
+        if "group_counts" in r:
+            md_lines.append("- Valid outcomes by group — "+str(r["group_counts"]))
+        if "levene_median" in r:
+            md_lines.append("- Median-centered Levene diagnostic — "+str(r["levene_median"]))
         if r.get("inferential"):
             md_lines.append(f"- Recommended test: `{r.get('recommended_test', '')}` | primary p=`{r.get('primary_p_value')}` | Holm-adjusted p=`{r.get('p_value_holm', r.get('primary_p_value'))}`")
             md_lines.append(f"- Effect size(s): `{r.get('primary_effect_size', '')}`")
+        if r.get("welch_t"):
+            w = r["welch_t"]
+            md_lines.append(f"- {r['group_a']} minus {r['group_b']} mean difference {w['mean_diff']:.8g}, Welch 95% CI {w['ci95_diff']}. This interval concerns the mean, independent of the rank test.")
+        if "ci95_diff" in r:
+            md_lines.append(f"- {r['contrast']} mean difference {r['mean_diff']:.8g}, paired 95% CI {r['ci95_diff']}, df {r['df']}")
+        if "spearman" in r:
+            md_lines.append(f"- Spearman rho {r['spearman']['rho']:.8g} ({r['spearman']['method']}). The Fisher interval applies to Pearson r only.")
+        if r.get("recommended_test")=="welch_anova" and r.get("welch_anova"):
+            wa = r["welch_anova"]
+            md_lines.append(f"- Welch F({wa['df_between']}, {wa['df_within']:.6g}) = {wa['f_stat']:.8g}. Eta and omega describe the ordinary ANOVA decomposition.")
+        for term in r.get("coefficients",[]):
+            md_lines.append(f"- {term['term']} estimate {term['estimate']:.8g}, 95% CI {term.get('ci95','unavailable')}")
         if "overall" in r:
             ov = r["overall"]
             md_lines.append(f"- Overall `{r.get('y_col')}`: n={ov['n']}, mean={ov['mean']} (SD={ov['sd']}, 95pct CI [{ov['ci95_low']}, {ov['ci95_high']}]), median={ov['median']} (IQR [{ov['q1']}, {ov['q3']}]), skew={ov['skewness']}, outliers={ov['iqr_outlier_count']}, normality=`{ov['normality_assessment']}`")
         md_lines.append("")
 
+    if warnings:
+        md_lines.extend(["### Analysis warnings", *["- "+w for w in warnings], ""])
     md_lines.append("## 3. Evidence-Bound Interpretations & Limitations")
     for cl in interpretations:
         if isinstance(cl, dict):
@@ -1341,7 +1580,11 @@ def cmd_build(args: argparse.Namespace) -> int:
         md_lines.extend(["", "## 4. Executive Narrative", answer_text])
     write_text_lf(output_dir / "statistical-report.md", "\n".join(md_lines) + "\n")
 
-    write_text_lf(output_dir / "reproduce_stats.py", _render_repro_script(analyses_spec))
+    write_json_lf(output_dir/"statistics.snapshot.json",computed_results)
+    import shutil
+    for source in [pathlib.Path(__file__),pathlib.Path(__file__).with_name("core_guardrails.py")]:
+        shutil.copyfile(source,output_dir/source.name)
+    write_text_lf(output_dir/"reproduce_stats.py",'"""Usage: python3 reproduce_stats.py INPUT NEW_DIRECTORY. Recompute from the source snapshot configuration."""\nimport sys,json\nfrom pathlib import Path\nsys.dont_write_bytecode=True\nroot=Path(__file__).resolve().parent\ninp=Path(sys.argv[1]) if len(sys.argv)>1 else Path("/input")\ndest=Path(sys.argv[2]) if len(sys.argv)>2 else root/"recomputed"\nimport hashlib\nfor rec in json.loads((root/"data-provenance-audit.json").read_text(encoding="utf8"))["input_files"]:\n    source=inp/rec["source_rel"]\n    if not source.is_file() or hashlib.sha256(source.read_bytes()).hexdigest()!=rec["sha256"]:raise ValueError("Input changed: "+str(source))\ndest.mkdir(exist_ok=False,parents=True)\nspec=json.loads((root/"stats-spec.snapshot.json").read_text(encoding="utf8"))\nimport stats_engine as engine\nitems=[]\nfor task in spec["analyses"]:\n    r,e,w=engine._run_analysis(task,inp)\n    if e:raise ValueError(e)\n    items.append(r)\nengine._apply_holm_bonferroni(items)\nengine.write_json_lf(dest/"recomputed.json",items)\nexpected=json.loads((root/"statistics.snapshot.json").read_text(encoding="utf8"))\nif items!=expected:raise ValueError("results changed; inspect recomputed.json")\nprint("Recomputed",len(items),"analyses; results match")\n')
     write_text_lf(output_dir / "verify_stats_analysis.py", _render_verify_script())
     write_json_lf(output_dir / "stats-spec.snapshot.json", spec)
 
@@ -1381,7 +1624,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         "statistical_results": computed_results,
         "interpretations": interpretations,
         "exceptions": spec.get("exceptions", []),
-        "summary": answer_text or f"Executed {len(computed_results)} deterministic statistical analysis item(s) with assumption checks, effect sizes, 95pct CIs, and Holm-Bonferroni adjustment.",
+        "summary": answer_text or f"Processed {len(computed_results)} analyses. {sum(bool(r.get('inferential')) for r in computed_results)} primary tests entered Holm adjustment. Review individual statuses and assumptions.",
         "deliverables": [
             "result.json",
             "statistical-results.csv",
@@ -1402,7 +1645,14 @@ def cmd_build(args: argparse.Namespace) -> int:
     }
     extra_cf = spec.get("contract_fields")
     if isinstance(extra_cf, dict):
-        base_result.update(extra_cf)
+        for key,value in extra_cf.items():
+            if key in base_result and base_result[key]!=value:
+                errors.append(f"contract_fields cannot override computed field {key}")
+            else:
+                base_result[key]=value
+        if errors:
+            base_result["status"] = map_status_to_enum("partial",status_enum) if status_enum else "partial"
+            write_json_lf(output_dir / "operations-log.json", ops_log)
 
     adapted = adapt_result_to_contract(base_result, case_obj)
     write_json_lf(output_dir / "result.json", adapted)

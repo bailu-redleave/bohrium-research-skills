@@ -1,13 +1,27 @@
-# Submission Summary — `statistical-analysis-interpreter` (`v1.0.0`)
+# 统计分析与结果解读
 
-- **Target Challenge**: `challenge-c0e1e220` — 统计分析与结果解读 (Statistical Analysis & Result Interpretation)
-- **Architecture**: Zero-dependency Python 3.9+ stdlib statistical computation & guardrail engine (`scripts/stats_engine.py`, `scripts/core_guardrails.py`), with automatic `scipy.stats` acceleration when present and pure-stdlib exact continued-fraction special functions (`betainc`, `gammaincc`, `erfc`) as fallback.
-- **Core Capabilities**:
-  1. Native CSV/TSV/JSON and read-only SQLite (`mode=ro`) profiling with exact row counts, duplicate counts, missingness %, IQR outlier counts, skewness/kurtosis normality diagnostics, and zero-variance flags.
-  2. Deterministic execution of `descriptive`, `two_group_comparison` (Welch `t` + Hedges' `g`/Cohen's `d` + 95% CI & Mann-Whitney `U` + rank-biserial `r`), `multi_group_comparison` (one-way ANOVA + `eta^2`/`omega^2` & Kruskal-Wallis + `epsilon^2`), `correlation` (Pearson `r` + Fisher-z 95% CI & Spearman `rho`), `ols_regression` (`R^2`, adj-`R^2`, `F`, RMSE, per-term `beta`/`SE`/`t`/`p`/95% CI), `categorical_chi2` (`chi^2`, Cramér's `V`, expected `< 5` alert), and read-only `sql_query`.
-  3. Automatic Holm-Bonferroni multiple-testing correction across all inferential tests in a case.
-  4. Strict guardrails: exact `reported_n` reconciliation, explicit cleaning-rule enforcement, causal-overclaim detection on observational datasets, dataset-provenance anti-relabeling & anti-fabricated-approval guard, and read-only SQLite enforcement.
-- **Verification**:
-  - End-to-end unit tests (`tests/test_workflow.py`) covering CSV + dynamically generated SQLite databases, all 7 statistical executors, Holm adjustment, and guardrail rejection tests.
-  - 6-probe deterministic ablation harness (`benchmarks/run_ablation.py`) achieving `6/6` (100% guardrail catch rate vs 0% baseline).
-  - Clean-room 14-gate preflight verified (`preflight_skill.py`).
+## 好任务
+
+区分独立样本与同一对象的重复测量，使效应方向、缺失和检验选择可核查。
+
+## 好作品
+
+根据数据字典选择检验，读入表格或只读数据库，计算效应、区间及 Holm 校正。由可复跑脚本重新读取原始行，和统计快照对照。
+
+从 SKILL.md 的命令开始，调用 scripts/stats_engine.py。先运行 init 读取材料，再按实际任务填写工作区规格，执行第二步并核验输出。Python 标准库，可选 SciPy。配对检验假定行间独立、差值近似正态。复杂纵向设计需另建模型。
+
+## 好效果
+
+增加 5 项边界测试。用固定种子与 SciPy 核对 132 项计算，覆盖 Welch、配对检验、精确 U、含并列的置换、Fisher 和 Pearson。
+
+四行前后测样例保留三对，后减前的均差为 2，双侧配对检验与解析值核对一致。另跑 CSV 与 SQLite 示例并实际复算。
+
+在本目录执行 `python3 -B -m unittest discover -s tests -v` 和 `python3 -B benchmarks/run_ablation.py` 可复查合成用例和异常处理。上述验证限于本地样例，不代表平台测评分数。
+
+另用 benchmarks/crosscheck_extended.py 跑 12 组模拟数据共 216 项数值比对，覆盖 Welch 多组检验、方差诊断、最小二乘系数及区间、含并列秩的小样本 Spearman 置换概率。各项共享输入，不能用来估算真实任务成功率。
+
+### 避免选错数据源
+
+重名列、行宽不一致和错误 SQLite 表名会停止分析。两组秩检验按整数秩和计数，保留并列值。两组各 12 个互不交叉的观测，共 2,704,156 种分配。双侧精确概率等于 2/2,704,156。另用含并列的 20 个观测逐项穷举交叉验证。
+
+在本目录运行 `python -B -m unittest discover -s tests -p test_integrity.py -v` 可复核上述关键行为。样例使用合成输入。

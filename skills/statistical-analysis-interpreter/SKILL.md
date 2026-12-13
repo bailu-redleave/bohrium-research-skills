@@ -1,68 +1,40 @@
 ---
 name: statistical-analysis-interpreter
-description: Deterministic statistical analysis, hypothesis-testing, and scientific interpretation engine supporting CSV/TSV/JSON tables and native read-only SQLite databases (including complete UCI Concrete/Iris-Bezdek/Wine snapshots). Automates distribution profiling, exact row-count reconciliation, assumption diagnostics, paired parametric and non-parametric tests (Welch t, Mann-Whitney U, one-way ANOVA, Kruskal-Wallis, Pearson/Spearman, OLS regression, Chi-square), effect sizes with 95pct CIs, Holm-Bonferroni correction, observational vs causal guardrails, and standalone reproducibility verification.
+description: Reproducible, assumption-checked statistical analysis engine for CSV, TSV, JSON and read-only SQLite scientific datasets. Supports per-column missing-value codes, descriptive stats, Welch t / exact DP Mann-Whitney U (n<=64 with ties), paired_t, Welch & one-way ANOVA, Kruskal-Wallis, exact small-sample Spearman & 2x2 Fisher, standardized/CI OLS regression, read-only SQL, Holm-Bonferroni correction, and independent reproduce_stats.py delivery.
+license: MIT
+metadata:
+  version: "2.0.0"
+  compatibility: "Python 3.9+ stdlib core (incl. sqlite3); optional NumPy/SciPy"
 ---
 
-# Statistical Analysis Interpreter (`v1.0.0`)
+# Statistical Analysis Interpreter（科研统计分析与结果解读引擎 v2.0）
 
-Execute reproducible, assumption-checked statistical analyses directly on `/input/` scientific tables and SQLite databases — binding every conclusion to exact row counts (`N`), computed test statistics, effect sizes, 95% confidence intervals, Holm-Bonferroni adjusted p-values, and honest non-causal/provenance boundaries without fabricating numbers or relabeling legacy baselines.
+> 预算护栏：**64 请求 / 900 秒 / 16,384 tokens**。坚持 **2 步闭环（`init` 画像 → 先定统计口径并写 `stats-spec.json` → `build` 执行与解读）**；详尽按列缺失码、配对检验、精确动态规划秩检验与复跑规范见 [references/domain-rules.md](./references/domain-rules.md)。
 
-## Fast 2-Step Workflow
+## 硬红线
+1. **先定口径与主检验，绝不看 $p$ 值选检验**：先明确研究设计（`observational_dataset` 等）、独立观测单位、配对依据、比较方向（`group_a - group_b`）、主检验与多重检验族；多表 SQLite 必写 `table_name`，CSV 重名列/错宽行会自动停机核查。
+2. **精确 `N` 对账与按列缺失码**：所有统计量直接从 `/input/` 计算，`reported_n` 严格等于源表行数；当不同列复用同一编码（如 `NA` 为有效组名、`-999` 为数值缺失）时，必用 `missing_tokens_by_column` 按列配置。
+3. **假设核查、效应量、区间与多重校正**：同时给出参数与非参数结果、效应量、有效 95% CI（严禁把均差区间解释为秩效应区间）及未舍入原始 $p$ 与 Holm-Bonferroni 校正 $p$；观测数据绝不作因果定论，单观测组（$n\le 1$）、零方差或奇异回归不强报推断 $p$ 值。
 
-### Step 1: Profile CSV/TSV Tables & Read-Only SQLite Databases (`init`)
+## 第 1 步：只读数据画像与结构体检（`init`）
 
 ```bash
 python3 /skills/weekly-skill/scripts/stats_engine.py init \
-  --case /input/case.json \
-  --input /input \
-  --work /app/work \
-  --output /app/output
+  --case /input/case.json --input /input --work /app/work --output /app/output
+cp /app/work/stats-spec.starter.json /app/work/stats-spec.json
 ```
 
-Read `/app/work/corpus-digest.md` (32 KB) and `/app/work/data-profile.json`. Inspect exact table row counts (e.g., Concrete `1030`, Iris Bezdek variant `150`, Wine `178`), SQLite table schemas, duplicate rows, missingness percentages, skewness/kurtosis normality flags, IQR outliers, zero-variance columns, and `/input/case.json` `output_contract`.
+阅读 `/app/work/corpus-digest.md`（32 KB）与 `/app/work/data-profile.json`，核对精确行数、SQLite 表清单、重复行、缺测率、偏度/峰度、IQR 异常值、零方差列及 `/input/case.json` `output_contract`。
 
-### Step 2: Populate Statistical Spec & Execute Deterministic Analyses (`build`)
-
-Update `/app/work/stats-spec.starter.json` -> `/app/work/stats-spec.json`:
-- **`study_design`**: Set honestly (`observational_dataset` unless experimental randomization is verified in `/input/`).
-- **`cleaning_rules[]`**: Explicitly document missing-value, duplicate-row, outlier, and unit handling (never silently drop or impute rows).
-- **`analyses[]`**: Configure real computations executed directly against `/input/` (`source_rel`, optional `table_name`, optional `deduplicate_exact`, exact `reported_n`):
-  - `descriptive` (mean/SD/95% CI, median/IQR, skewness, kurtosis, outliers, grouped by `group_col`),
-  - `two_group_comparison` (auto-checks normality & variance ratio; emits both Welch `t` + Hedges' `g`/Cohen's `d` + 95% CI and Mann-Whitney `U` + rank-biserial `r`),
-  - `multi_group_comparison` (emits both one-way ANOVA + `eta^2`/`omega^2` and Kruskal-Wallis + `epsilon^2`),
-  - `correlation` (Pearson `r` + Fisher-z 95% CI and Spearman `rho`),
-  - `ols_regression` (simple/multiple OLS `R^2`, adj-`R^2`, `F`, RMSE, per-term `beta`/`SE`/`t`/`p`/95% CI, residual diagnostics),
-  - `categorical_chi2` (contingency `chi^2`, `df`, `p`, Cramér's `V`, expected `< 5` warning),
-  - `sql_query` (read-only `SELECT`/`WITH` query against SQLite).
-- **`interpretations[]`**: Bind every conclusion to a verified `analysis_id`, separating statistical significance from practical effect magnitude and noting assumptions/non-causal limits.
-- **`contract_fields`**: Populate any extra keys required by `/input/case.json`.
-
-Optionally write `/app/work/answer.md`, then run:
+## 第 2 步：编写分析规格并执行确定性统计（`build`）
+在 `/app/work/stats-spec.json` 填写 `study_design`、`cleaning_rules[]`、唯一 `analysis_id` 的 `analyses[]`（支持 `descriptive`、`two_group_comparison`、`paired_t`、`multi_group_comparison`、`correlation`、`ols_regression`、`categorical_chi2`、`sql_query`）、绑定 `analysis_id` 的 `interpretations[]` 与 `contract_fields`，可选写 `/app/work/answer.md`，运行：
 
 ```bash
 python3 /skills/weekly-skill/scripts/stats_engine.py build \
-  --spec /app/work/stats-spec.json \
-  --answer-file /app/work/answer.md \
-  --case /input/case.json \
-  --input /input \
-  --index /app/work/material-index.json \
-  --work /app/work \
-  --output /app/output \
-  --strict
+  --spec /app/work/stats-spec.json --answer-file /app/work/answer.md \
+  --case /input/case.json --input /input --index /app/work/material-index.json \
+  --work /app/work --output /app/output
+python3 /app/output/verify_stats_analysis.py --output-dir /app/output --input-dir /input
 ```
 
-Inspect `/app/output/validation.json` and `/app/output/statistical-report.md`; resolve any `--strict` error until `validation.json` reports `PASS`.
-
-## Non-Negotiable Statistical Discipline
-
-1. **Real Computation & Exact `N`**: Every statistic is computed directly from `/input/` rows; `reported_n` must match exact source row counts (`Concrete=1030`, `Iris=150`, `Wine=178`, etc.).
-2. **Assumptions, Effect Sizes & Multiplicity**: Pair parametric and non-parametric checks, report effect sizes + 95% CIs alongside exact p-values, and apply Holm-Bonferroni correction across multiple tests.
-3. **Associational & Provenance Honesty**: Never assert causal proof on observational data, relabel legacy paper cases/baselines as current snapshots, or fabricate author/organizer approvals.
-4. **Edge-Case Protection**: Gracefully flag small samples (`n < 3`), zero variance, low chi-square expected counts (`< 5`), corrupt files, and block non-read-only SQLite commands.
-
-## Deliverables Under `/app/output/`
-
-- `result.json`, `statistical-results.csv`, `statistical-report.md`, `data-provenance-audit.json`, `stats-spec.snapshot.json`, `reproduce_stats.py`, `operations-log.json`, `validation.json`
-- Standalone `verify_stats_analysis.py` (verifies deliverables and SHA-256 input immutability)
-
-In your final reply, concisely summarize profiled datasets/SQLite tables and exact row counts, assumption checks and test selections, key effect sizes with 95% CIs and Holm-adjusted p-values, limitations, and `/app/output/` deliverables.
+核查 `/app/output/validation.json`、`statistics.snapshot.json`（确认 `field_audit` 与有效分母）与 `statistical-report.md`，修正告警后重跑至 `PASS`。默认非阻断收敛（退出码 `0`），最终回复简明汇报数据行数、假设核查与主检验选择、效应量/95% CI/原始与 Holm 校正 $p$ 值、非因果边界与 `/app/output/` 清单。

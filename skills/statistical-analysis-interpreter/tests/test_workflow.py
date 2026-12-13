@@ -102,6 +102,8 @@ class TestStatisticalAnalysisInterpreter(unittest.TestCase):
                 capture_output=True, text=True,
             )
             self.assertEqual(r_build.returncode, 0, r_build.stdout + r_build.stderr)
+            recheck=subprocess.run([sys.executable,"-B",str(out/"reproduce_stats.py"),str(inp),str(out/"new")],capture_output=True,text=True)
+            self.assertEqual(recheck.returncode,0,recheck.stdout+recheck.stderr)
             res = json.loads((out / "result.json").read_text(encoding="utf-8"))
             self.assertEqual(res["status"], "completed")
             by_id = {x["analysis_id"]: x for x in res["statistical_results"]}
