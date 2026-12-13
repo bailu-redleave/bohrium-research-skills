@@ -1,4 +1,4 @@
-# SUBMISSION — `academic-bilingual-translator` (`v1.0.2`)
+# SUBMISSION — `academic-bilingual-translator` (`v2.0.0`)
 
 ## 好任务（Problem Worth Solving）
 

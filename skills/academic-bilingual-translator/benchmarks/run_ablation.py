@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Six deterministic ablation probes for academic-bilingual-translator (v1.0.2)."""
+"""Six deterministic ablation probes for academic-bilingual-translator (v2.0.0)."""
 from __future__ import annotations
 
 import sys
