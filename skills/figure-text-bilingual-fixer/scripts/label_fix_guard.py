@@ -42,7 +42,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "2.0.0"
+ENGINE_VERSION = "2.1.0"
 VALID_LANG_MODES = {"zh", "en", "bilingual"}
 VALID_EDIT_MODES = {"typeset", "model_composite", "model_full_canvas", "external"}
 
@@ -54,41 +54,53 @@ def _extract_terms(terms_obj: Any) -> list[dict[str, Any]]:
     def _from_row(it: dict[str, Any]) -> None:
         has_explicit = any(
             it.get(k) is not None
-            for k in ("source", "target", "original", "replacement", "translated", "old", "new", "from", "to", "before", "after", "wrong", "correct", "src", "dst")
+            for k in (
+                "source", "target", "original", "replacement", "translated", "old", "new",
+                "from", "to", "before", "after", "wrong", "correct", "incorrect", "corrected",
+                "src", "dst", "from_text", "to_text", "original_label", "target_label",
+            )
         )
         src = str(
             it.get("source")
             or it.get("original")
+            or it.get("original_label")
             or it.get("old")
             or it.get("from")
+            or it.get("from_text")
             or it.get("before")
             or it.get("wrong")
+            or it.get("incorrect")
             or it.get("src")
             or it.get("en")
             or it.get("english")
             or it.get("en_text")
+            or it.get("english_text")
             or ""
         ).strip()
         tgt = str(
             it.get("target")
+            or it.get("target_label")
             or it.get("replacement")
             or it.get("translated")
             or it.get("new")
             or it.get("to")
+            or it.get("to_text")
             or it.get("after")
             or it.get("correct")
+            or it.get("corrected")
             or it.get("dst")
             or it.get("zh")
             or it.get("chinese")
             or it.get("zh_text")
+            or it.get("chinese_text")
             or ""
         ).strip()
         if src or tgt:
             rec: dict[str, Any] = {
                 "source": src,
                 "target": tgt,
-                "en": str(it.get("en") or it.get("english") or it.get("en_text") or "").strip(),
-                "zh": str(it.get("zh") or it.get("chinese") or it.get("zh_text") or "").strip(),
+                "en": str(it.get("en") or it.get("english") or it.get("en_text") or it.get("english_text") or "").strip(),
+                "zh": str(it.get("zh") or it.get("chinese") or it.get("zh_text") or it.get("chinese_text") or "").strip(),
                 "explicit_dir": bool(has_explicit),
             }
             out.append(rec)
@@ -102,6 +114,12 @@ def _extract_terms(terms_obj: Any) -> list[dict[str, Any]]:
             or terms_obj.get("entries")
             or terms_obj.get("pairs")
             or terms_obj.get("labels")
+            or terms_obj.get("replacements")
+            or terms_obj.get("translations")
+            or terms_obj.get("terminology")
+            or terms_obj.get("confirmed_terms")
+            or terms_obj.get("term_map")
+            or terms_obj.get("dictionary")
         )
         if isinstance(items, list):
             for it in items:
@@ -264,7 +282,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         "```",
         "",
         "## 3. 权威术语对照 (`terms.json`)",
-        *[f"- `{t['source']}` => `{t['target']}`" for t in terms_list[:50]],
+        *[f"- `{t['source']}` => `{t['target']}`" for t in terms_list[:200]],
         "",
     ]
     if ocr_info.get("boxes"):
@@ -366,6 +384,11 @@ def cmd_composite(args: argparse.Namespace) -> int:
             f"{report['after_outside_changed_pixels']} | protected_mae {report['raw_protected_mae']} -> 0.0"
         )
         print(f"  report={rep_path.name} | audit_sheet={audit_meta['audit_sheet']} ({audit_meta['crops_rendered']} zoomed crops)")
+        edge_warns = report.get("edge_touch_warnings") or []
+        if edge_warns:
+            print(f"  EDGE_CLIP_WARNING ({len(edge_warns)} box(es)): edited text approaches box edge; widen by 8-16px if clipped:")
+            for ew in edge_warns[:8]:
+                print(f"    - box[{ew['box_index']}]={ew['box']} (edge_hi_delta_px={ew['edge_high_delta_pixels']})")
         return 0
     except Exception as exc:
         print(f"COMPOSITE FAIL: {exc}", file=sys.stderr)
@@ -598,9 +621,12 @@ def cmd_build(args: argparse.Namespace) -> int:
         explicit = [x["box"] for x in labels if isinstance(x, dict) and x.get("box")]
         boxes = spec.get("edit_boxes") or explicit
 
-        # Load composite report first if Track A (model_composite)
-        if spec.get("composite_report"):
-            cp = (work_dir / spec["composite_report"]).resolve()
+        # Load composite report first if Track A (model_composite), auto-discovering default report in /app/work
+        comp_rel = spec.get("composite_report")
+        if not comp_rel and edit_mode == "model_composite" and (work_dir / "composite-report.json").is_file():
+            comp_rel = "composite-report.json"
+        if comp_rel:
+            cp = (work_dir / comp_rel).resolve()
             if not cp.is_relative_to(work_dir.resolve()):
                 raise ValueError("composite_report outside work")
             composite_ev = read_json_strict(cp)
@@ -610,6 +636,10 @@ def cmd_build(args: argparse.Namespace) -> int:
                 errors.append("stale composite input")
             if composite_ev.get("after_outside_changed_pixels", 1) != 0:
                 errors.append("composite report outside_changed_pixels non-zero")
+            for ew in composite_ev.get("edge_touch_warnings") or []:
+                warnings.append(
+                    f"composite_box_edge_touch: box {ew.get('box')} has {ew.get('edge_high_delta_pixels')} high-delta border pixels; verify no clipping"
+                )
             if not boxes and isinstance(composite_ev.get("edit_boxes"), list):
                 boxes = composite_ev["edit_boxes"]
 
@@ -623,8 +653,11 @@ def cmd_build(args: argparse.Namespace) -> int:
             if not (composite_ev and composite_ev.get("auto_detected_boxes")) and len(boxes) != len(labels):
                 errors.append("each label requires its own edit box")
 
-        if spec.get("typeset_report"):
-            rp = (work_dir / spec["typeset_report"]).resolve()
+        ts_rel = spec.get("typeset_report")
+        if not ts_rel and edit_mode == "typeset" and (work_dir / "layout.json").is_file():
+            ts_rel = "layout.json"
+        if ts_rel:
+            rp = (work_dir / ts_rel).resolve()
             if not rp.is_relative_to(work_dir.resolve()):
                 raise ValueError("typeset_report outside work")
             evidence = read_json_strict(rp)
@@ -721,11 +754,23 @@ def cmd_build(args: argparse.Namespace) -> int:
         base_result["status"] = "partial"
         base_result["uncertainty"] = errors
 
+    # Check for unrequested extra language-variant image files in /app/output/
+    extra_fig_variants = sorted(
+        p.name for p in output_dir.glob("*.png")
+        if p.name != "figure.png" and re.search(r"(?:_zh|_en|_cn|_bilingual|_dual|figure[_-])", p.name, re.I)
+    )
+    if extra_fig_variants:
+        warnings.append(
+            f"unrequested_language_variant_files_in_output: {extra_fig_variants} (deliver ONLY the requested language version in figure.png)"
+        )
+    language_version_only_verified = (lang in VALID_LANG_MODES) and (not extra_fig_variants)
+
     labels_check = {
         "case_id": cid,
         "engine_version": ENGINE_VERSION,
         "edit_mode": edit_mode,
         "requested_language_mode": lang,
+        "language_version_only_verified": language_version_only_verified,
         "font_rules_followed": bool(spec.get("font_rules_followed", False)),
         "non_target_graphics_preserved": bool(spec.get("non_target_graphics_preserved", False)),
         "terms_glossary_count": len(req_terms),

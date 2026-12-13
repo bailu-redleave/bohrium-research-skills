@@ -3,11 +3,11 @@ name: figure-text-bilingual-fixer
 description: Correct scientific labels, symbols, formulas and Chinese/English/bilingual text on raster figures (G04). Combines AI image-model editing with zero-drift feathered back-compositing and surgical Pillow typesetting, plus coordinate grid/font discovery, zoomed visual audit sheets, glossary/font-rule verification, and contract-safe delivery.
 license: MIT
 metadata:
-  version: "2.0.0"
+  version: "2.1.0"
   compatibility: "Python 3.9+ with Pillow (optional fontTools / tesseract)"
 ---
 
-# 科研绘图｜G04 文字修正与中英双语排版（v2.0）
+# 科研绘图｜G04 文字修正与中英双语排版（v2.1）
 
 > 预算护栏：**64 请求 / 900 秒 / 16,384 tokens**。按 **盘点定位 (`init`) → 选轨改图与零漂移回贴 → 目视复核与交付 (`build`)** 3 步闭环，详尽字段字典、生图提示词模板与特例规则见 [references/domain-rules.md](./references/domain-rules.md)。
 
@@ -39,8 +39,9 @@ python3 "$S/label_fix_guard.py" composite \
   --work /app/work --feather 3 --tone-match
 ```
 
+- **扩框与防裁切**：长标题替换、公式修正或双语两行增宽时，回贴 `box` 须覆盖新文字完整外接框并留足 `8–16 px` 余量（同时避开 `protected_boxes`）；若 `composite` 输出 `EDGE_CLIP_WARNING`，立即扩框重跑回贴。
 - 仅当未手填逐项 `box` 时可加 `--auto-boxes` 自动聚类高变化区；在 `labels-spec.json` 写 `"edit_mode": "model_composite"` 与 `"composite_report": "composite-report.json"`。
-- 若整图流程图所有节点框整体随译文伸缩导致无法局部回贴，可直存模型终图至 `/app/output/figure.png`，在规格设 `"edit_mode": "model_full_canvas"` 并填写关键 `protected_boxes` 核验漂移。
+- 若整图流程图所有节点框整体随译文伸缩导致无法局部回贴，可直存模型终图至 `/app/output/figure.png`，在规格设 `"edit_mode": "model_full_canvas"` 并填写关键 `protected_boxes` 核验漂移（若整图尺寸变化，优先在核验无偏移后保持原图高分辨或按需回贴）。
 
 ### 轨道 B（确定性精排：纯色/已去字底图的精准横排、双语两行、阈值删除或无生图模型）
 将去字底图存至 `/app/work/clean.png`（纯色底可逐项写 `background` 省去 `--clean`），在 `labels-spec.json` 写 `"edit_mode": "typeset"`、`"typeset_report": "layout.json"` 与每个不重叠 `box`（或 `erase_box` + `dark_ink_threshold`）：
@@ -52,9 +53,9 @@ python3 "$S/typeset.py" /input/original.png /app/work/labels-spec.json /app/outp
 
 工具自动按 `font_rules.json` 的 `px`/`pt` 交集取最大字号、保持数字+单位不断行、校验字形 cmap 及每行核心像素亮度比 `contrast_p10 >= 3.0`。
 
-## 第 3 步：目视放大复核与非阻断交付（`build`）
+## 第 3 步：四维目视放大复核与非阻断交付（`build`）
 
-打开 `/app/work/audit_sheet.png` 与 `/app/output/figure.png` 原尺寸复核每一处修改：拼写、正负号、上下标、单位、双语两行（共用缩写填 `shared_label_reason`，纠错双语填 `approved_secondary`）、删除项（`action: "delete"`, `expected_text: ""`）及非目标图形无残影无偏移；若发现错字、截断或漂移，针对性返修（最多 2 轮）。全部目视确认后再将每项 `verified_in_figure`、`font_rules_followed`、`non_target_graphics_preserved` 置为 `true`（词表中确实未出现在原图的条目列入 `not_in_figure_terms`）：
+打开 `/app/work/audit_sheet.png` 与 `/app/output/figure.png` 原尺寸逐项完成 **4 维终检**：① 拼写、大小写、正负号、上下标、希腊字母与单位逐字零差错；② 仅输出任务指定语言版本（单语模式下无残留源语或多余变体图，双语两行合规，共用缩写填 `shared_label_reason`，纠错双语填 `approved_secondary`）；③ 无框边裁切、无文字重叠拥挤、删除项（`action: "delete"`, `expected_text: ""`）无残影接缝；④ 非目标图形、曲线、箭头与颜色零漂移。发现问题即针对性返修（最多 2 轮）。全部目视确认后再将每项 `verified_in_figure`、`font_rules_followed`、`non_target_graphics_preserved` 置为 `true`（词表中确实未出现在原图的条目列入 `not_in_figure_terms`）：
 
 ```bash
 python3 "$S/label_fix_guard.py" build --spec /app/work/labels-spec.json --case /input/case.json --input /input --work /app/work --output /app/output
