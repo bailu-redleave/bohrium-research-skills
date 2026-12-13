@@ -101,13 +101,24 @@ NUM=re.compile(r"(?<![A-Za-z0-9_])([+\-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:
 
 STAGING_NUM_RE = re.compile(
     r"(?:"
-    r"\b(?:slide|slides|page|pages|step|steps|part|point|section|question|q)\s*#?\d+(?:\s*[-–]\s*\d+)?\b"
+    r"\b(?:slide|slides|page|pages|step|steps|part|parts|point|points|section|sections|phase|phases|stage|stages|question|q)\s*#?\d+(?:\.\d+)*(?:\s*[-–]\s*\d+)?\b"
     r"|\b\d+(?:\.\d+)?\s*(?:seconds?|secs?|minutes?|mins?)\b"
-    r"|第\s*\d+\s*[页步节条题点]"
+    r"|第\s*\d+\s*[页步节条题点阶段]"
     r"|\d+\s*(?:秒|分钟)"
     r")",
     re.I,
 )
+
+STRUCTURAL_REF_RE = re.compile(
+    r"(?:"
+    r"\b(?:fig(?:ure)?s?\.?|tab(?:le)?s?\.?|eq(?:uation)?s?\.?|sec(?:tion)?s?\.?|slide|step|phase|stage|part|appendix|panel|q)\s*#?[A-Za-z]?\d+(?:\.\d+)*[a-z]?\b"
+    r"|(?:图|表|式|公式|第)\s*\d+(?:\.\d+)*\s*[页步节条题点]?"
+    r")",
+    re.I,
+)
+
+def strip_structural_refs(text):
+    return STRUCTURAL_REF_RE.sub(" ", str(text or ""))
 
 def format_speaker_notes(raw):
     if isinstance(raw, dict):
@@ -182,10 +193,22 @@ def check_slide(slide,texts,root):
     rows=chart_rows(root,slide["chart"]) if slide.get("chart") else None
     values=[quantities(x["context"]) for x in spans]
     notes_str = format_speaker_notes(slide.get("speaker_notes", ""))
-    body=[slide.get("title",""),*slide.get("bullets",[]),slide.get("caption",""),notes_str]
+    tbl_cells = []
+    if isinstance(slide.get("table"), dict) and not slide["table"].get("source_rel"):
+        tbl_cells.extend(str(h) for h in slide["table"].get("headers", []))
+        for row in slide["table"].get("rows", []):
+            if isinstance(row, list):
+                tbl_cells.extend(str(c) for c in row)
+    body=[slide.get("title",""),*slide.get("bullets",[]),slide.get("caption",""),notes_str,*tbl_cells]
     body.extend(p["new"] for p in slide.get("patches",[]))
-    # Strip pure presentation pacing/slide-index markers from speaker_notes only before metric grounding
-    claim_sources = [slide.get("title",""), *slide.get("bullets",[]), slide.get("caption",""), strip_staging_numbers(notes_str)]
+    # Strip pure structural references (Fig. 2, Table 1, Section 3) & speaker-note pacing markers before numeric grounding
+    claim_sources = [
+        strip_structural_refs(slide.get("title","")),
+        *[strip_structural_refs(b) for b in slide.get("bullets",[])],
+        strip_structural_refs(slide.get("caption","")),
+        strip_structural_refs(strip_staging_numbers(notes_str)),
+        *tbl_cells,
+    ]
     claim_sources.extend(p["new"] for p in slide.get("patches",[]))
     claims=quantities("\n".join(claim_sources))
     for m in slide.get("verified_metrics",[]):claims+=quantities(m)

@@ -70,7 +70,7 @@ from core_guardrails import (
 
 import native_deck as native
 import evidence
-ENGINE_VERSION = "2.0.0"
+ENGINE_VERSION = "2.1.0"
 DEFAULT_PPTX_NAME = "presentation.pptx"
 
 
@@ -518,13 +518,13 @@ def _build_pptx_deck(
                 before_title = sl.shapes.title.text_frame.text.strip() if (sl.shapes.title and sl.shapes.title.has_text_frame) else ""
                 before_hash=native.snapshot(sl)
                 patches=native.patch(sl,sl_spec,input_dir)
-                if sl_spec.get("image_rel") or sl_spec.get("transfer") or sl_spec.get("pdf_crop"):
-                    raise ValueError("use from_template for image placement or transfer; no destructive replacement")
+                if sl_spec.get("transfer"):
+                    raise ValueError("use from_template for transfer; no destructive replacement")
                 if sl_spec.get("title") and sl.shapes.title and sl.shapes.title.has_text_frame and sl_spec["title"]!=before_title:
                     sl.shapes.title.text_frame.text = str(sl_spec["title"]).strip()
                 bullets = [str(b).strip() for b in sl_spec.get("bullets", []) if str(b).strip()]
+                body_ph = None
                 if bullets:
-                    body_ph = None
                     for ph in sl.placeholders:
                         if ph.placeholder_format.idx != 0 and ph.has_text_frame and int(ph.placeholder_format.type) in (2,4,7) and sl_spec.get("body_idx",ph.placeholder_format.idx)==ph.placeholder_format.idx:
                             body_ph = ph
@@ -534,7 +534,9 @@ def _build_pptx_deck(
                         tf.clear()
                         for bi, btxt in enumerate(bullets):
                             p = tf.paragraphs[0] if bi == 0 else tf.add_paragraph()
-                            p.text = native.keep_units(btxt)
+                            native.write_bullet_paragraph(p, btxt)
+                if any(sl_spec.get(k) for k in ("table", "image_rel", "pdf_crop")):
+                    native.render_content(prs, sl, input_dir, spec, sl_spec, body_ph, bool(body_ph))
                 if sl_spec.get("speaker_notes") and not sl_spec.get("keep_notes"):
                     ns = sl.notes_slide
                     ns.notes_text_frame.text = evidence.format_speaker_notes(sl_spec["speaker_notes"])
@@ -549,21 +551,25 @@ def _build_pptx_deck(
                     "reason": str(sl_spec.get("edit_reason", "Targeted academic update")),
                 })
             elif snum==len(prs.slides)+1:
-                if sl_spec.get("patches") or sl_spec.get("chart") or sl_spec.get("image_rel") or sl_spec.get("transfer") or sl_spec.get("pdf_crop"):
-                    raise ValueError("use from_template to add media pages")
+                if sl_spec.get("patches") or sl_spec.get("transfer"):
+                    raise ValueError("cannot apply patches or transfer on newly appended slide")
                 lay_idx = min(int(sl_spec.get("layout_index", 1)), max(0, len(prs.slide_layouts) - 1))
                 sl = prs.slides.add_slide(prs.slide_layouts[lay_idx])
                 if sl.shapes.title and sl.shapes.title.has_text_frame:
                     sl.shapes.title.text_frame.text = str(sl_spec.get("title", "")).strip()
                 bullets = [str(b).strip() for b in sl_spec.get("bullets", []) if str(b).strip()]
+                added_body = None
                 for ph in sl.placeholders:
                     if ph.placeholder_format.idx != 0 and ph.has_text_frame and bullets:
                         tf = ph.text_frame
                         tf.clear()
                         for bi, btxt in enumerate(bullets):
                             p = tf.paragraphs[0] if bi == 0 else tf.add_paragraph()
-                            p.text = native.keep_units(btxt)
+                            native.write_bullet_paragraph(p, btxt)
+                        added_body = ph
                         break
+                if any(sl_spec.get(k) for k in ("chart", "table", "image_rel", "pdf_crop")):
+                    native.render_content(prs, sl, input_dir, spec, sl_spec, added_body, bool(added_body))
                 if sl_spec.get("speaker_notes"):
                     sl.notes_slide.notes_text_frame.text = evidence.format_speaker_notes(sl_spec["speaker_notes"])
                 diffs.append({"slide_number": len(prs.slides), "action": "added_slide", "after_title": str(sl_spec.get("title", "")), "reason": str(sl_spec.get("edit_reason", "Added required slide"))})
@@ -596,7 +602,7 @@ def _build_pptx_deck(
                     tf.clear()
                     for bi, btxt in enumerate(bullets):
                         p = tf.paragraphs[0] if bi == 0 else tf.add_paragraph()
-                        p.text = native.keep_units(btxt)
+                        native.write_bullet_paragraph(p, btxt)
                     body=ph
                     placed_body = True
                     break
@@ -607,10 +613,10 @@ def _build_pptx_deck(
                 tf.word_wrap = True
                 for bi, btxt in enumerate(bullets):
                     p = tf.paragraphs[0] if bi == 0 else tf.add_paragraph()
-                    p.text = native.keep_units(f"• {btxt}")
-                    p.font.size = Pt(18)
+                    native.write_bullet_paragraph(p, f"• {btxt}", font_pt=17)
 
             native.render_content(prs,sl,input_dir,spec,sl_spec,body if (placed_body or bullets) else None,bool(bullets))
+            native.add_source_footer(prs, sl, sl_spec, idx, len(slides_spec))
             if sl_spec.get("speaker_notes"):
                 sl.notes_slide.notes_text_frame.text = evidence.format_speaker_notes(sl_spec["speaker_notes"])
 
@@ -799,42 +805,84 @@ def cmd_init(args: argparse.Namespace) -> int:
         "",
     ]
     if task_md.strip():
-        digest.extend(["## `/input/task.md` Excerpt", task_md.strip()[:1600], ""])
+        digest.extend(["## `/input/task.md` Excerpt", task_md.strip()[:2400], ""])
+
+    # Surface slide-workorder.json and material.json UNTRUNCATED at top before long papers
+    workorder_obj: dict[str, Any] = {}
+    priority_blobs = []
+    other_blobs = []
+    for rel, txt in text_blobs:
+        rlow = rel.lower()
+        if any(k in rlow for k in ("workorder", "material.json", "requirements.json", "rubric")):
+            priority_blobs.append((rel, txt))
+            if "workorder" in rlow and rel.endswith(".json"):
+                try:
+                    wo = json.loads(txt)
+                    if isinstance(wo, dict):
+                        workorder_obj = wo
+                except Exception:
+                    pass
+        else:
+            other_blobs.append((rel, txt))
+    if priority_blobs:
+        digest.append("## Priority Workorder & Case Metadata (Untruncated)\n")
+        for rel, txt in priority_blobs:
+            digest.extend([f"### `{rel}`", txt[:6000].rstrip(), ""])
 
     if pptx_details:
-        digest.append("## PPTX Template & Starting-Deck Inventory\n")
+        digest.append("## PPTX Template & Starting-Deck Inventory (with Exact shape_id & Media Flags)\n")
         for pd in pptx_details:
             digest.append(f"### `{pd['source_rel']}` ({pd['width_in']}x{pd['height_in']} in, `{pd['slide_count']}` slides, `{len(pd['layouts'])}` layouts)")
-            digest.append("- Layouts: " + ", ".join(f"[{l['index']}] {l['name']}" for l in pd["layouts"][:12]))
+            digest.append("- Layouts: " + ", ".join(f"[{l['index']}] {l['name']} (ph={[p['idx'] for p in l.get('placeholders', [])]})" for l in pd["layouts"][:12]))
             for sl in pd["slides"][:15]:
-                digest.append(f"  - Slide {sl['slide_number']} ({sl['layout_name']}): **{sl['title']}** — {sl['text_preview'][:180]}")
+                digest.append(f"  - Slide {sl['slide_number']} ({sl['layout_name']}): **{sl['title']}** — {sl['text_preview'][:160]}")
+                for obj in (sl.get("objects") or [])[:10]:
+                    tags = [f"id={obj['id']}", obj["kind"]]
+                    if obj.get("placeholder") is not None:
+                        tags.append(f"ph={obj['placeholder']}")
+                    if obj.get("series"):
+                        tags.append(f"chart={obj.get('chart_type','?')} series={obj['series']} legend={obj.get('chart_has_legend')}")
+                    if obj.get("table_dims"):
+                        tags.append(f"table={obj['table_dims'][0]}x{obj['table_dims'][1]} merged={obj.get('table_merged')}")
+                    if obj.get("picture_crop"):
+                        tags.append(f"crop={obj['picture_crop']} [set preserve_crop:true]")
+                    txt_s = (obj.get("text") or "").replace("\n", " ")[:70]
+                    if txt_s:
+                        tags.append(f'"{txt_s}"')
+                    digest.append("    - " + " | ".join(tags))
             digest.append("")
 
     if image_rels:
         digest.append("## Available Figure Assets Under `/input/`\n" + "\n".join(f"- `{r}`" for r in image_rels) + "\n")
 
-    budget = 32000
+    budget = 34000
     used = sum(len(x) + 1 for x in digest)
-    if text_blobs and used < budget:
+    if other_blobs and used < budget:
         digest.append("## Source Paper & Data Excerpts\n")
-        per = max(1200, (budget - used - 500) // max(1, len(text_blobs)))
-        for rel, txt in text_blobs:
+        per = max(1200, (budget - used - 500) // max(1, len(other_blobs)))
+        for rel, txt in other_blobs:
             digest.extend([f"### `{rel}`", txt[:per].rstrip(), ""])
     write_text_lf(work_dir / "corpus-digest.md", "\n".join(digest))
 
     tpl_guess=next((t["source_rel"] for t in pptx_details if "template" in t["source_rel"].lower()),"")
     start_guess=next((t["source_rel"] for t in pptx_details if "starting" in t["source_rel"].lower()),"")
     if not tpl_guess and len(pptx_details)==1 and not start_guess:tpl_guess=pptx_details[0]["source_rel"]
-    src_guess = text_blobs[0][0] if text_blobs else ""
+    src_guess = (other_blobs[0][0] if other_blobs else (text_blobs[0][0] if text_blobs else ""))
+    wo_mode = str(workorder_obj.get("mode") or "").strip().lower()
+    if wo_mode not in ("from_template", "edit_existing"):
+        wo_mode = "edit_existing" if (start_guess and not tpl_guess) else "from_template"
+    wo_audience = str(workorder_obj.get("audience") or case_obj.get("audience") or "Academic peer reviewers and domain researchers")
+    wo_minutes = workorder_obj.get("time_budget_minutes") or workorder_obj.get("duration_minutes") or 10
+    wo_slides = workorder_obj.get("slide_count_target") or workorder_obj.get("slide_count") or 6
     starter = {
         "case_id": cid,
-        "mode": "from_template",
+        "mode": wo_mode,
         "template_rel": tpl_guess,
         "starting_deck_rel": start_guess,
         "deck_title": "Academic Presentation Title",
-        "audience": "Academic peer reviewers and domain researchers",
-        "time_budget_minutes": 10,
-        "slide_count_target": 6,
+        "audience": wo_audience,
+        "time_budget_minutes": wo_minutes,
+        "slide_count_target": wo_slides,
         "slides": [
             {
                 "slide_number": 1,
@@ -1099,6 +1147,26 @@ def cmd_build(args: argparse.Namespace) -> int:
             preview_info = _try_render_previews(pptx_path, output_dir, skip=False)
             quality = audit_deck(pptx_path, spec, input_dir, preview_info)
     quality["fixfit_repairs"] = fixfit_log
+
+    # Stitch all rendered slide PNGs into one crisp contact sheet in /app/work/ for 1-view visual QA
+    if preview_info.get("png_previews"):
+        cs_meta = native.render_deck_contact_sheet(
+            [output_dir / nm for nm in preview_info["png_previews"]],
+            work_dir / "deck_contact_sheet.png",
+        )
+        if cs_meta:
+            preview_info["contact_sheet"] = cs_meta
+
+    # Auto-align rendered PDF filename if output_contract expects a specific PDF path
+    if preview_info.get("pdf_rendered") and preview_info.get("pdf_file"):
+        contract_map = case_obj.get("output_contract", {}) if isinstance(case_obj, dict) else {}
+        if isinstance(contract_map, dict):
+            for cv in contract_map.values():
+                cval = str(cv.get("value") if isinstance(cv, dict) else (cv if isinstance(cv, str) else "")).strip()
+                if cval.lower().endswith(".pdf") and "/" not in cval and "\\" not in cval and cval != preview_info["pdf_file"]:
+                    shutil.copyfile(output_dir / preview_info["pdf_file"], output_dir / cval)
+                    preview_info["pdf_file"] = cval
+                    break
 
     # Usable-seconds pacing audit (budget - 60s buffer for talks >= 3 min)
     t_min = float(spec.get("time_budget_minutes") or 0)
