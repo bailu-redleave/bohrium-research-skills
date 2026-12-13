@@ -1,4 +1,4 @@
-# Tracked Academic Editor (`v1.0.0`)
+# Tracked Academic Editor (`v2.0.0`)
 
 Zero-dependency Python 3.9+ Skill for targeted tracked academic editing (`organizer-edit-workorder.json`), minimal accept/reject diffs, terminology/symbol/citation consistency, and editable working-chapter export.
 
