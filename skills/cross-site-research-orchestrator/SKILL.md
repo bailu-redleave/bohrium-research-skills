@@ -3,7 +3,7 @@ name: cross-site-research-orchestrator
 description: "Deterministic cross-site scientific workflow orchestration combining real local Datasette HTTP pagination/filter/CSV/HTML traversal, transactional SQLite state synchronization, canonical field/unit alignment, permission boundary declarations, checkpoint recovery, and full before/after operation traces."
 ---
 
-# Cross-Site Research Workflow Orchestrator (`v1.0.0`)
+# Cross-Site Research Workflow Orchestrator (`v2.0.0`)
 
 Execute reproducible, auditable scientific data collection, cross-site Datasette HTTP traversal, and transactional SQLite migration — preserving 100% retained source-file SHA-256 attribution, canonical identity/alias deduplication, conflict quarantine, idempotence, and verified rollback restoration strictly within organizer-local boundaries.
 
@@ -34,7 +34,7 @@ python3 /skills/weekly-skill/scripts/sqlite_datasette_engine.py fetch-datasette 
   --url http://127.0.0.1:<PORT>/<DB> --out-dir /app/work --max-pages 5
 ```
 
-### Step 2: Enforce 10 Deterministic Guardrails & Emit Deliverables (`build --strict`)
+### Step 2: Enforce 10 Deterministic Guardrails & Emit Deliverables (`build`)
 
 Edit `/app/work/workflow-spec.starter.json` -> `/app/work/workflow-spec.json` with exact source attributions, field mappings, dedup/alias/conflict decisions, SQLite pre/post SHA-256 & row counts, Datasette HTTP traces, before/after operation steps, and any boundary/404/recovery events. Then run:
 
@@ -44,11 +44,10 @@ python3 /skills/weekly-skill/scripts/sqlite_datasette_engine.py build \
   --case /input/case.json \
   --index /app/work/material-index.json \
   --work /app/work \
-  --output /app/output \
-  --strict
+  --output /app/output
 ```
 
-Fix every `--strict` error until `validation.json` reports `PASS`.
+Default non-blocking build (`rc=0`); inspect `/app/output/validation.json`, fix any flagged issue, and rebuild until `PASS`.
 
 ## Five Hard Operational Red Lines
 

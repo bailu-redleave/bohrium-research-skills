@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Transactional SQLite & Local Datasette Scientific Data Collection/Migration Engine (v1.0.0).
+"""Transactional SQLite & Local Datasette Scientific Data Collection/Migration Engine (v2.0.0).
 
 Zero-dependency Python 3.9+ stdlib engine (sqlite3, urllib, csv, html.parser, hashlib) for:
   1. `init`: Inventories /input/case.json, task.md, environment/resources.yaml, all source
@@ -47,7 +47,7 @@ if str(SCRIPT_DIR) not in sys.path:
 
 import core_guardrails as cg  # noqa: E402
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "2.0.0"
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
 TEXT_EXTS = {".md", ".txt", ".json", ".jsonl", ".csv", ".tsv", ".bib", ".ris", ".xml", ".html", ".htm", ".yaml", ".yml", ".sql"}
 SQLITE_EXTS = {".db", ".sqlite", ".sqlite3"}

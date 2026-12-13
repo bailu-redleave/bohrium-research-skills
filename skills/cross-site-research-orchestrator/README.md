@@ -1,4 +1,4 @@
-# Cross-Site Research Workflow Orchestrator (`cross-site-research-orchestrator` v1.0.0)
+# Cross-Site Research Workflow Orchestrator (`cross-site-research-orchestrator` v2.0.0)
 
 Deterministic cross-site scientific workflow orchestration combining real local Datasette HTTP pagination/filter/CSV/HTML traversal, transactional SQLite state synchronization, canonical field/unit alignment, permission boundary declarations, checkpoint recovery, and full before/after operation traces.
 

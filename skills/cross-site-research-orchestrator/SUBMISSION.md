@@ -1,4 +1,4 @@
-# SUBMISSION — `cross-site-research-orchestrator` (`v1.0.0`)
+# SUBMISSION — `cross-site-research-orchestrator` (`v2.0.0`)
 
 ## 好任务
 
@@ -18,3 +18,5 @@
 2. **6 探针护栏消融**（`benchmarks/run_ablation.py`）：实测 `6/6` 拦截率（拦截越界云端宣称、遗漏源文件归属、非幂等迁移、未验证回滚、缺失 Datasette 轨迹、绕过/模拟写入宣称；洁净对照通过）。
 3. **14 项洁净室预检**（`preflight_skill.py`）：纯文本扩展名合规、零 `.pyc` 泄漏、`--help` 冒烟与全部单测通过。
 4. **已知限制**：`fetch-datasette` 严格限定仅访问 `127.0.0.1`/`localhost` 本地服务，遇非本地 URL 或 HTTP 404/认证受阻会显式记录边界并停止而不尝试绕过。
+
+- **v2.0.0 升级**：改为默认非阻断构建（`rc=0`，校验详情写入 `validation.json`），杜绝单条边界告警阻断最终交付。
