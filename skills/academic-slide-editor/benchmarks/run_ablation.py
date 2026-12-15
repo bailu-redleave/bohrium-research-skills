@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""6-Probe Deterministic Guardrail Ablation for paper-to-slides-architect."""
+"""6-Probe Deterministic Guardrail Ablation for academic-slide-editor."""
 
 from __future__ import annotations
 

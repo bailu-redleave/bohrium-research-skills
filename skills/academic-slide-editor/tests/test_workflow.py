@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end tests for paper-to-slides-architect (init -> build openable PPTX -> verify CLI)."""
+"""End-to-end tests for academic-slide-editor (init -> build openable PPTX -> verify CLI)."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ ENGINE = SKILL_DIR / "scripts" / "ppt_engine.py"
 DEMO_DIR = SKILL_DIR / "examples" / "minimal-demo"
 
 
-class TestPaperToSlidesArchitect(unittest.TestCase):
+class TestAcademicSlideEditor(unittest.TestCase):
     def test_e2e_pptx_build_and_roundtrip_inspect(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = pathlib.Path(td)

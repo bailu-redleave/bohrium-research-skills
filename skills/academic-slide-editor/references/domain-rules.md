@@ -1,6 +1,7 @@
-# Domain Rules — Academic Presentation Authoring & Editing
+# Domain Rules — Academic Presentation Generation & Lossless Editing (v3.1)
 
-1. **Master & Layout Fidelity**: Always open the organizer's actual `.pptx` template or starting deck so fonts, color palettes, footers, and slide masters remain intact.
-2. **Audience, Time & Readability**: Match the fixed slide count and time budget; keep every slide scannable (`<= 6` concise bullets, zero raw paragraph dumps).
-3. **Source & Numeric Grounding**: Anchor every slide's claims and metrics verbatim to `/input/` sources (`snap_quote_5level`); never round metrics from memory or fabricate figures/curves.
-4. **Honest Quality Boundaries**: Technical file/XML verification confirms openability and traceability only; it never certifies scientific validity or presentation quality.
+1. **Zero Collateral Damage & Rollback Safety**: In `edit_existing` mode, save `starting_deck_backup.pptx` before any mutation, touch ONLY listed `slide_number` entries, and verify every untouched slide's XML/chart/image SHA-256 remains identical.
+2. **In-Place Table & Chart Updates**: When updating a slide that already contains a table or native chart, replace the outdated table cleanly inside its safe bounding box (using proportionally normalized column widths so column 0 is never crushed) or update chart data in-place (`replace_data`) so duplicate overlapping objects never appear.
+3. **Master, Title & Footer Protection in `fixfit`**: PDF overflow detection excludes header (`y1 <= 0.16H`) and footer (`y0 >= 0.88H`) safe zones; `fixfit` strictly skips `idx == 0` titles, footer/date/slide-number placeholders, and untouched slides, never overwriting inherited (`None`) fonts to `12pt` and enforcing a `>= 13pt` body floor.
+4. **Source & Numeric Grounding**: Anchor every edited or added claim verbatim to `/input/` sources (including starting `.pptx`, CSV tables, and papers) via `snap_quote_5level`; never round or fabricate metrics.
+5. **Visual & Technical Auditability**: Deliver `before_after_diff.png`, `deck_contact_sheet.png`, `slide-diff-report.md`, `evidence-map.md/.csv`, and `verify_pptx_deck.py`. Technical file checks verify openability and traceability only; they never certify scientific validity or presentation quality.

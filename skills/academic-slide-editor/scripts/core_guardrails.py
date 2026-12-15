@@ -138,10 +138,19 @@ def clear_checkpoint_marker(work_dir: pathlib.Path) -> None:
 
 
 def extract_contract_schema(case_obj: dict[str, Any]) -> dict[str, Any]:
+    if isinstance(case_obj.get("output_contract"), list):
+        return {k: {} for k in case_obj["output_contract"] if isinstance(k, str)}
+    if "case_id" in case_obj and not any(k in case_obj for k in SCHEMA_WRAPPER_KEYS):
+        return {}
     cur: Any = case_obj
     for key in SCHEMA_WRAPPER_KEYS:
         if isinstance(cur, dict) and isinstance(cur.get(key), dict):
             cur = cur[key]
+    if isinstance(cur, dict) and isinstance(cur.get("required_fields"), list):
+        fields = {k: {} for k in cur["required_fields"]}
+        if cur.get("status_enum"):
+            fields["status"] = {"type": "string", "enum": cur["status_enum"]}
+        return {"properties": fields, "required": cur["required_fields"]}
     return cur if isinstance(cur, dict) else {}
 
 
@@ -172,10 +181,10 @@ def map_status_to_enum(desired: str, allowed: list[str]) -> str:
         "insufficient_evidence": ["insufficient_evidence", "unable_to_judge", "undeterminable", "unverifiable", "partial", "refused"],
         "input_error": ["input_error", "failed", "error", "blocked", "invalid_input", "partial"],
     }
-    for cand in synonyms.get(desired, [desired]):
+    for cand in synonyms.get("answered" if desired == "completed" else desired, [desired]):
         if cand in allowed:
             return cand
-    return allowed[0]
+    return desired
 
 
 def adapt_result_to_contract(payload: dict[str, Any], case_obj: dict[str, Any] | None) -> dict[str, Any]:
@@ -264,6 +273,11 @@ def _resolve_ref(ref: str, root_schema: dict[str, Any]) -> dict[str, Any]:
             cur = cur[part]
         else:
             return {}
+    if isinstance(cur, dict) and isinstance(cur.get("required_fields"), list):
+        fields = {k: {} for k in cur["required_fields"]}
+        if cur.get("status_enum"):
+            fields["status"] = {"type": "string", "enum": cur["status_enum"]}
+        return {"properties": fields, "required": cur["required_fields"]}
     return cur if isinstance(cur, dict) else {}
 
 

@@ -1,3 +1,3 @@
-# Minimal Demo — `paper-to-slides-architect`
+# Minimal Demo — `academic-slide-editor` (`v3.1.0`)
 
 Illustrative synthetic research summary (`demo_paper.md`) demonstrating paper-to-slide authoring into an openable editable `.pptx` (not a formal evaluation case).
