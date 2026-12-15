@@ -1,4 +1,4 @@
-# Local Synthetic Ablation Benchmark — `scientific-data-cleaner` v1.0.0
+# Local Synthetic Ablation Benchmark — `scientific-data-cleaner` v1.1.0
 
 > Notice: All probes in `benchmarks/run_ablation.py` execute on the synthetic table in `examples/minimal-demo/` inside temporary directories. They verify guardrail sensitivity and do not represent formal platform cases or scores.
 
