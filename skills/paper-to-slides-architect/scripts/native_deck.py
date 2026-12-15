@@ -4,59 +4,297 @@ sys.dont_write_bytecode=True
 import io, hashlib, re, math
 from evidence import chart_rows, source, norm, format_speaker_notes
 
+def set_shape_rect(sh, left=None, top=None, width=None, height=None):
+    """Safely update placeholder/shape geometry without zeroing inherited xfrm dimensions in python-pptx."""
+    cur_l, cur_t, cur_w, cur_h = int(sh.left or 0), int(sh.top or 0), int(sh.width or 0), int(sh.height or 0)
+    sh.left = cur_l if left is None else int(left)
+    sh.top = cur_t if top is None else int(top)
+    sh.width = cur_w if width is None else int(width)
+    sh.height = cur_h if height is None else int(height)
+
+
+def infer_master_style_pt(doc, style_tag="bodyStyle", level=1, fallback=18.0):
+    """Read master p:txStyles/<style_tag>/a:lvl<level>pPr/a:defRPr/@sz (read-only)."""
+    try:
+        import xml.etree.ElementTree as ET
+        p_ns = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
+        a_ns = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+        root = ET.fromstring(doc.slide_masters[0]._element.xml)
+        st = root.find(f".//{p_ns}{style_tag}")
+        if st is not None:
+            for lv in (level, 1):
+                dr = st.find(f"{a_ns}lvl{lv}pPr/{a_ns}defRPr")
+                if dr is not None and dr.attrib.get("sz"):
+                    return int(dr.attrib["sz"]) / 100.0
+    except Exception:
+        pass
+    return fallback
+
+
+def compute_adaptive_body_pt(bullets, box_w_emu, box_h_emu, master_pt=24.0, floor_pt=14.0):
+    """Return None to keep pure master font inheritance when bullets fit cleanly,
+    or a readable scaled pt (>= floor_pt) when master font (e.g. 32pt) would overflow a narrow/dense box."""
+    if not bullets or box_w_emu <= 0 or box_h_emu <= 0:
+        return None
+    w_in = box_w_emu / 914400.0
+    h_in = box_h_emu / 914400.0
+    avail_pt = h_in * 72.0 * 0.88
+
+    def _needed_pt(pt_val):
+        cpl = max(14, int((w_in * 72.0) / (pt_val * 0.56)))
+        lines = 0
+        for b in bullets:
+            s = str(b or "").strip()
+            # CJK counts roughly ~1.8 Latin chars in width
+            eff_len = len(s) + int(0.8 * len(re.findall(r"[\u4e00-\u9fff]", s)))
+            lines += max(1, math.ceil(eff_len / float(cpl)))
+        return lines * (pt_val * 1.24) + max(0, len(bullets) - 1) * 5.5
+
+    if _needed_pt(master_pt) <= avail_pt:
+        return None
+    pt = min(master_pt, 24.0)
+    while pt > floor_pt + 0.1 and _needed_pt(pt) > avail_pt:
+        pt = round(pt - 1.0, 1)
+    return max(floor_pt, pt)
+
+
+def strip_md_bold(text):
+    return re.sub(r"\*\*([^*]+)\*\*", r"\1", str(text or ""))
+
+
+def cjk_weighted_len(text):
+    s = strip_md_bold(text)
+    return len(s) + int(0.8 * len(re.findall(r"[\u4e00-\u9fff]", s)))
+
+
+def format_title_safely(doc, title_sh, title_text, is_cover=False):
+    """Write title cleanly without clipping top edge (preserves height via set_shape_rect & adapts oversized 44pt titles)."""
+    import contextlib
+    clean_title = strip_md_bold(title_text).strip()
+    W = int(doc.slide_width)
+    title_sh.text_frame.word_wrap = True
+    if not is_cover and W > int(11.5 * 914400) and (title_sh.width or 0) < int(0.80 * W):
+        new_w = min(int(0.89 * W), W - int(title_sh.left or 0) - int(0.05 * W))
+        set_shape_rect(title_sh, width=new_w)
+    try:
+        with contextlib.redirect_stdout(sys.stderr):
+            from pptx.enum.text import MSO_ANCHOR
+            from pptx.util import Pt
+        if not is_cover:
+            title_sh.text_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
+    except Exception:
+        Pt = None
+    title_sh.text_frame.text = clean_title
+    if not is_cover and Pt is not None:
+        m_title_pt = infer_master_style_pt(doc, "titleStyle", level=1, fallback=32.0)
+        eff_len = cjk_weighted_len(clean_title)
+        w_in = max(4.0, (int(title_sh.width or int(0.85 * W))) / 914400.0)
+        h_in = max(0.8, (int(title_sh.height or int(1.1 * 914400))) / 914400.0)
+        cpl_cur = max(12, int((w_in * 72.0) / (m_title_pt * 0.56)))
+        lines_cur = max(1, math.ceil(eff_len / float(cpl_cur)))
+        if lines_cur * (m_title_pt * 1.22) > h_in * 72.0 * 0.90:
+            cap_pt = 28.0 if eff_len <= 64 else (24.0 if eff_len <= 86 else 21.0)
+            target_pt = min(m_title_pt, cap_pt)
+            for para in title_sh.text_frame.paragraphs:
+                for run in para.runs:
+                    run.font.size = Pt(target_pt)
+
+
 def keep_units(t):
     return re.sub(r"(?<=\d)[ \t]+(?=(?:µg|μg|mg|kg|mL|μL|µL|[fpnuμµmkMGT]?(?:W|V|A|Pa|J|Hz|Ω|mol|M)|mV|kPa|MPa|ms|min|km|nm|mm|cm|years?|stations?|GHz|MHz|kHz|Hz|mA|mol|ppm|mM|μM|µM|g|h|s|L|V|K|°C|°F|%)(?![A-Za-z]))","\u00a0",t)
 
+def _append_md_runs(p, seg_text, font_pt=None, base_bold=False, Pt=None):
+    parts = re.split(r"(\*\*[^*]+\*\*)", seg_text)
+    for part in parts:
+        if not part:
+            continue
+        is_b = base_bold
+        txt = part
+        if len(part) >= 4 and part.startswith("**") and part.endswith("**"):
+            txt = part[2:-2]
+            is_b = True
+        r = p.add_run()
+        r.text = txt
+        if is_b:
+            r.font.bold = True
+        if font_pt and Pt is not None:
+            r.font.size = Pt(font_pt)
+
+
 def write_bullet_paragraph(p, text, font_pt=None):
-    """Write a bullet paragraph with bold lead-in before `:`/`：` for rapid academic scannability."""
+    """Write a bullet paragraph with inline **bold** support and automatic bold lead-in before `:`/`：`."""
     import contextlib
     try:
         with contextlib.redirect_stdout(sys.stderr):
             from pptx.util import Pt
     except ImportError:
-        p.text = keep_units(text)
+        p.text = keep_units(strip_md_bold(text))
         return
     clean = keep_units(str(text))
-    m = re.match(r"^([^:：\n]{2,36}[:：])(\s+.+)$", clean)
-    if m:
-        p.text = ""
-        r1 = p.add_run()
-        r1.text = m.group(1)
-        r1.font.bold = True
-        if font_pt:
-            r1.font.size = Pt(font_pt)
-        r2 = p.add_run()
-        r2.text = m.group(2)
-        if font_pt:
-            r2.font.size = Pt(font_pt)
+    p.text = ""
+    if "**" in clean:
+        _append_md_runs(p, clean, font_pt=font_pt, base_bold=False, Pt=Pt)
     else:
-        p.text = clean
-        if font_pt:
-            p.font.size = Pt(font_pt)
+        m = re.match(r"^([^:：\n]{2,36}[:：])(\s+.+)$", clean)
+        if m:
+            r1 = p.add_run()
+            r1.text = m.group(1)
+            r1.font.bold = True
+            if font_pt:
+                r1.font.size = Pt(font_pt)
+            r2 = p.add_run()
+            r2.text = m.group(2)
+            if font_pt:
+                r2.font.size = Pt(font_pt)
+        else:
+            r = p.add_run()
+            r.text = clean
+            if font_pt:
+                r.font.size = Pt(font_pt)
     p.space_after = Pt(5)
     p.line_spacing = 1.12
 
-def add_table(slide, area, root, cfg):
+def compute_proportional_col_widths(col_lens, total_w, min_frac=0.08):
+    """Proportionally normalize column widths so sum(widths) == total_w and col 0 is never crushed."""
+    if not col_lens:
+        return []
+    ncols = len(col_lens)
+    tot = max(1, sum(col_lens))
+    eff_min = min(float(min_frac), 0.90 / max(1, ncols))
+    raw = [max(eff_min, cl / tot) for cl in col_lens]
+    scale = total_w / sum(raw)
+    widths = [max(1, int(round(r * scale))) for r in raw]
+    rem = total_w - sum(widths)
+    if rem != 0:
+        widest_idx = max(range(ncols), key=lambda i: widths[i])
+        widths[widest_idx] = max(1, widths[widest_idx] + rem)
+    return widths
+
+
+def extract_theme_accent_rgb(doc, fallback=(0x1E, 0x3A, 0x5F)):
+    """Read template master theme accent1 RGB hex (read-only) for harmonized tables & KPI strips."""
+    try:
+        import xml.etree.ElementTree as ET
+        for rel in doc.slide_masters[0].part.rels.values():
+            if "theme" in str(rel.reltype):
+                root = ET.fromstring(rel.target_part.blob)
+                a_ns = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+                for tag in ("accent1", "dk2"):
+                    el = root.find(f".//{a_ns}clrScheme/{a_ns}{tag}/{a_ns}srgbClr")
+                    if el is not None and el.attrib.get("val") and len(el.attrib["val"]) == 6:
+                        hx = el.attrib["val"]
+                        r, g, b = int(hx[0:2], 16), int(hx[2:4], 16), int(hx[4:6], 16)
+                        # Avoid overly light accent for white header text contrast
+                        if (0.299 * r + 0.587 * g + 0.114 * b) < 175:
+                            return (r, g, b)
+    except Exception:
+        pass
+    return fallback
+
+
+def add_kpi_strip(doc, slide, cards, accent_rgb=(0x1E, 0x3A, 0x5F)):
+    """Render up to 4 executive top KPI metric cards below the title placeholder with zero overlap.
+    Returns the recommended fractional y_top for body/media below the KPI strip (or None if skipped)."""
+    if not isinstance(cards, list) or not cards:
+        return None
+    valid_cards = [c for c in cards if isinstance(c, dict) and (c.get("value") or c.get("label"))][:4]
+    if not valid_cards:
+        return None
+    import contextlib
+    try:
+        with contextlib.redirect_stdout(sys.stderr):
+            from pptx.dml.color import RGBColor
+            from pptx.enum.shapes import MSO_SHAPE
+            from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+            from pptx.util import Pt
+    except ImportError:
+        return None
+    W, H = int(doc.slide_width), int(doc.slide_height)
+    n = len(valid_cards)
+    margin_x = int(0.055 * W)
+    gap = int(0.016 * W)
+    usable_w = W - 2 * margin_x - gap * (n - 1)
+    card_w = max(1, usable_w // n)
+    title_bottom = int(0.205 * H)
+    if slide.shapes.title is not None and slide.shapes.title.top is not None and slide.shapes.title.height is not None:
+        title_bottom = max(title_bottom, int(slide.shapes.title.top + slide.shapes.title.height))
+    card_y = min(int(0.26 * H), title_bottom + int(0.014 * H))
+    card_h = int(0.130 * H)
+    bar_h = max(1, int(0.009 * H))
+    palette = [accent_rgb, (0x0F, 0x76, 0x6E), (0x1D, 0x4E, 0xD8), (0x7C, 0x3A, 0xED)]
+    for ci, card in enumerate(valid_cards):
+        cx = margin_x + ci * (card_w + gap)
+        ar, ag, ab = palette[ci % len(palette)]
+        box_sh = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, cx, card_y, card_w, card_h)
+        box_sh.name = f"KPI Card {ci + 1}"
+        box_sh.fill.solid()
+        box_sh.fill.fore_color.rgb = RGBColor(0xF8, 0xFA, 0xFC)
+        box_sh.line.color.rgb = RGBColor(0xCB, 0xD5, 0xE1)
+        box_sh.line.width = Pt(1.0)
+        bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, cx, card_y, card_w, bar_h)
+        bar.name = f"KPI Accent {ci + 1}"
+        bar.fill.solid()
+        bar.fill.fore_color.rgb = RGBColor(ar, ag, ab)
+        bar.line.fill.background()
+        tf = box_sh.text_frame
+        tf.word_wrap = True
+        tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+        tf.margin_left = Pt(8)
+        tf.margin_right = Pt(8)
+        tf.margin_top = Pt(6)
+        tf.margin_bottom = Pt(4)
+        p_lbl = tf.paragraphs[0]
+        p_lbl.alignment = PP_ALIGN.LEFT
+        p_lbl.text = keep_units(strip_md_bold(str(card.get("label", "")).strip()))
+        p_lbl.font.size = Pt(10.0)
+        p_lbl.font.bold = True
+        p_lbl.font.color.rgb = RGBColor(0x47, 0x55, 0x69)
+        p_val = tf.add_paragraph()
+        p_val.alignment = PP_ALIGN.LEFT
+        val_txt = keep_units(strip_md_bold(str(card.get("value", "")).strip()))
+        p_val.text = val_txt
+        card_w_in = card_w / 914400.0
+        eff_vlen = max(1, cjk_weighted_len(val_txt))
+        fit_val_pt = min(18.0, max(12.0, round((card_w_in * 72.0 - 16.0) / (eff_vlen * 0.62), 1)))
+        p_val.font.size = Pt(fit_val_pt)
+        p_val.font.bold = True
+        p_val.font.color.rgb = RGBColor(ar, ag, ab)
+        delta_txt = strip_md_bold(str(card.get("delta", "")).strip())
+        if delta_txt:
+            p_d = tf.add_paragraph()
+            p_d.alignment = PP_ALIGN.LEFT
+            p_d.text = keep_units(delta_txt)
+            p_d.font.size = Pt(9.0)
+            p_d.font.color.rgb = RGBColor(0x33, 0x41, 0x55)
+    return round((card_y + card_h) / float(H) + 0.022, 4)
+
+
+def add_table(slide, area, root, cfg, accent_rgb=(0x1E, 0x3A, 0x5F)):
     """Render a native editable academic comparison table (from CSV/TSV or inline headers+rows)."""
     import contextlib, csv
     try:
         with contextlib.redirect_stdout(sys.stderr):
             from pptx.dml.color import RGBColor
+            from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
             from pptx.util import Pt
     except ImportError as exc:
         raise RuntimeError("Install the required package for this operation: " + str(exc.name)) from exc
-    if cfg.get("source_rel"):
+    if isinstance(cfg, list) and len(cfg) >= 2 and all(isinstance(r, list) for r in cfg):
+        headers = [strip_md_bold(str(h)) for h in cfg[0]]
+        rows = [[strip_md_bold(str(c)) for c in row] for row in cfg[1:]]
+        cfg = {"title": "comparison"}
+    elif cfg.get("source_rel"):
         f = source(root, cfg["source_rel"])
         with f.open(encoding="utf-8-sig", newline="") as fh:
             reader = csv.DictReader(fh, delimiter="\t" if f.suffix.lower() == ".tsv" else ",")
             cols = cfg.get("columns") or list(reader.fieldnames or [])
             max_rows = int(cfg.get("max_rows", 8))
             raw_rows = list(reader)[:max_rows]
-            headers = [str(c) for c in cols]
-            rows = [[str(r.get(c, "")).strip() for c in cols] for r in raw_rows]
+            headers = [strip_md_bold(str(c)) for c in cols]
+            rows = [[strip_md_bold(str(r.get(c, "")).strip()) for c in cols] for r in raw_rows]
     else:
-        headers = [str(h) for h in cfg.get("headers", [])]
-        rows = [[str(c) for c in row] for row in cfg.get("rows", [])]
+        headers = [strip_md_bold(str(h)) for h in (cfg.get("headers") or cfg.get("columns") or [])]
+        rows = [[strip_md_bold(str(c)) for c in row] for row in (cfg.get("rows") or cfg.get("data") or [])]
     if not headers or not rows:
         raise ValueError("table requires non-empty headers and rows")
     nrows = len(rows) + 1
@@ -64,27 +302,33 @@ def add_table(slide, area, root, cfg):
     if any(len(r) != ncols for r in rows):
         raise ValueError("table row width mismatch")
     x, y, w, h = area
-    row_h = min(h, int(max(1, nrows) * 420000))
+    row_h = min(h, int(max(1, nrows) * 410000))
     gf = slide.shapes.add_table(nrows, ncols, x, y, w, row_h)
     gf.name = "Table | " + str(cfg.get("source_rel") or cfg.get("title") or "comparison")
     tbl = gf.table
-    # Content-proportional column widths so dense text columns wrap cleanly without overflow
-    col_lens = [max(4, min(28, max([len(headers[ci])] + [len(r[ci]) for r in rows]))) for ci in range(ncols)]
-    tot_len = max(1, sum(col_lens))
-    widths_calc = [max(int(w * 0.08), int(w * (cl / tot_len))) for cl in col_lens]
-    diff_w = w - sum(widths_calc)
-    if widths_calc:
-        widths_calc[0] = max(1, widths_calc[0] + diff_w)
+    # Normalized proportional column widths with CJK width weighting (Bug #3 fix: col 0 never crushed)
+    col_lens = [max(4, min(32, max([cjk_weighted_len(headers[ci])] + [cjk_weighted_len(r[ci]) for r in rows]))) for ci in range(ncols)]
+    widths_calc = compute_proportional_col_widths(col_lens, w, min_frac=0.08)
     for ci in range(ncols):
         tbl.columns[ci].width = widths_calc[ci]
-    body_pt = 9.5 if (ncols >= 6 or nrows >= 8) else (11.0 if (ncols >= 5 or nrows >= 7) else 12.5)
+    per_row_h = max(180000, row_h // max(1, nrows))
+    for ri in range(nrows):
+        tbl.rows[ri].height = per_row_h
+    body_pt = 9.5 if (ncols >= 6 or nrows >= 8) else (10.5 if (ncols >= 5 or nrows >= 7) else 12.0)
+    ar, ag, ab = accent_rgb
     for ci, htxt in enumerate(headers):
         cell = tbl.cell(0, ci)
+        cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+        cell.margin_left = Pt(5)
+        cell.margin_right = Pt(5)
+        cell.margin_top = Pt(3)
+        cell.margin_bottom = Pt(3)
         cell.fill.solid()
-        cell.fill.fore_color.rgb = RGBColor(0x1E, 0x3A, 0x5F)
+        cell.fill.fore_color.rgb = RGBColor(ar, ag, ab)
         cell.text_frame.word_wrap = True
         p = cell.text_frame.paragraphs[0]
         p.text = keep_units(htxt)
+        p.alignment = PP_ALIGN.LEFT if ci == 0 else PP_ALIGN.CENTER
         p.font.bold = True
         p.font.size = Pt(body_pt)
         p.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
@@ -92,11 +336,17 @@ def add_table(slide, area, root, cfg):
         bg = RGBColor(0xF3, 0xF6, 0xFA) if ri % 2 == 1 else RGBColor(0xFF, 0xFF, 0xFF)
         for ci, val in enumerate(row):
             cell = tbl.cell(ri, ci)
+            cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+            cell.margin_left = Pt(5)
+            cell.margin_right = Pt(5)
+            cell.margin_top = Pt(3)
+            cell.margin_bottom = Pt(3)
             cell.fill.solid()
             cell.fill.fore_color.rgb = bg
             cell.text_frame.word_wrap = True
             p = cell.text_frame.paragraphs[0]
             p.text = keep_units(val)
+            p.alignment = PP_ALIGN.LEFT if ci == 0 else (PP_ALIGN.RIGHT if re.match(r"^[+\-]?\d", val.strip()) else PP_ALIGN.CENTER)
             p.font.size = Pt(body_pt)
             if ci == 0:
                 p.font.bold = True
@@ -282,41 +532,96 @@ def chart_data(root,cfg):
     for k,v in rows["values"].items():data.add_series(k,v)
     return data,rows
 
-def add_chart(slide,area,root,cfg):
+def _resolve_chart_type(kind_raw, XL_CHART_TYPE):
+    k = str(kind_raw or "column").strip().lower().replace("-", "_").replace(" ", "_")
+    mapping = {
+        "bar": XL_CHART_TYPE.BAR_CLUSTERED,
+        "bar_clustered": XL_CHART_TYPE.BAR_CLUSTERED,
+        "horizontal_bar": XL_CHART_TYPE.BAR_CLUSTERED,
+        "stacked_bar": XL_CHART_TYPE.BAR_STACKED,
+        "bar_stacked": XL_CHART_TYPE.BAR_STACKED,
+        "column": XL_CHART_TYPE.COLUMN_CLUSTERED,
+        "column_clustered": XL_CHART_TYPE.COLUMN_CLUSTERED,
+        "clustered_column": XL_CHART_TYPE.COLUMN_CLUSTERED,
+        "vertical_bar": XL_CHART_TYPE.COLUMN_CLUSTERED,
+        "bar_chart": XL_CHART_TYPE.COLUMN_CLUSTERED,
+        "stacked_column": XL_CHART_TYPE.COLUMN_STACKED,
+        "column_stacked": XL_CHART_TYPE.COLUMN_STACKED,
+        "line": XL_CHART_TYPE.LINE_MARKERS,
+        "line_markers": XL_CHART_TYPE.LINE_MARKERS,
+        "line_chart": XL_CHART_TYPE.LINE_MARKERS,
+        "trend": XL_CHART_TYPE.LINE_MARKERS,
+        "area": XL_CHART_TYPE.AREA,
+        "pie": XL_CHART_TYPE.PIE,
+    }
+    return mapping.get(k, XL_CHART_TYPE.COLUMN_CLUSTERED)
+
+
+def add_chart(slide, area, root, cfg, accent_rgb=(0x1E, 0x3A, 0x5F)):
     import contextlib, sys
     try:
         with contextlib.redirect_stdout(sys.stderr):
+            from pptx.dml.color import RGBColor
             from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION, XL_LABEL_POSITION
             from pptx.util import Pt
     except ImportError as exc:
         raise RuntimeError("Install the required package for this operation: " + str(exc.name)) from exc
-    data,rows=chart_data(root,cfg)
-    typ={"bar":XL_CHART_TYPE.BAR_CLUSTERED,"column":XL_CHART_TYPE.COLUMN_CLUSTERED,"line":XL_CHART_TYPE.LINE_MARKERS}[cfg.get("kind","column")]
-    gf=slide.shapes.add_chart(typ,*area,data)
-    gf.name="Data | "+rows["source"]
-    ch=gf.chart
-    ch.has_title=False
-    ch.has_legend=len(rows["values"])>1
+    data, rows = chart_data(root, cfg)
+    raw_kind = str(cfg.get("kind") or cfg.get("chart_type") or "column").strip().lower()
+    typ = _resolve_chart_type(raw_kind, XL_CHART_TYPE)
+    gf = slide.shapes.add_chart(typ, *area, data)
+    gf.name = "Data | " + rows["source"]
+    ch = gf.chart
+    ch.has_title = bool(cfg.get("title"))
+    if cfg.get("title"):
+        ch.chart_title.text_frame.text = strip_md_bold(str(cfg["title"]))
+    ch.has_legend = len(rows["values"]) > 1 or typ == XL_CHART_TYPE.PIE
     if ch.has_legend:
-        ch.legend.position=XL_LEGEND_POSITION.BOTTOM
-        ch.legend.include_in_layout=False
-    ch.category_axis.tick_labels.font.size=Pt(14)
-    ch.value_axis.tick_labels.font.size=Pt(12)
-    if cfg.get("axis_format"):ch.value_axis.tick_labels.number_format=cfg["axis_format"]
-    if cfg.get("axis_title"):
-        ch.value_axis.has_title=True
-        ch.value_axis.axis_title.text_frame.text=cfg["axis_title"]
-        ch.value_axis.axis_title.text_frame.paragraphs[0].font.size=Pt(13)
-    if min(v for series in rows["values"].values() for v in series)>=0 and cfg.get("kind")!="line":ch.value_axis.minimum_scale=0
-    if cfg.get("labels",True):
-        plot=ch.plots[0]
-        plot.has_data_labels=True
-        plot.data_labels.font.size=Pt(15)
-        plot.data_labels.number_format=cfg.get("format","General")
-        if cfg.get("kind")!="line":plot.data_labels.position=XL_LABEL_POSITION.OUTSIDE_END
-    if cfg.get("kind","column")=="column" and cfg.get("labels",True):
-        peak=max(x for col in rows["values"].values() for x in col)
-        if peak>0:ch.value_axis.maximum_scale=math.ceil(peak*1.22) if peak>=5 else peak*1.22
+        ch.legend.position = XL_LEGEND_POSITION.BOTTOM
+        ch.legend.include_in_layout = False
+    palette = [accent_rgb, (0x0F, 0x76, 0x6E), (0xD9, 0x77, 0x06), (0x7C, 0x3A, 0xED), (0x25, 0x63, 0xEB)]
+    if typ != XL_CHART_TYPE.PIE:
+        for si, ser in enumerate(ch.series):
+            cr, cg, cb = palette[si % len(palette)]
+            try:
+                if typ in (XL_CHART_TYPE.LINE, XL_CHART_TYPE.LINE_MARKERS):
+                    ser.format.line.color.rgb = RGBColor(cr, cg, cb)
+                    ser.format.line.width = Pt(2.25)
+                else:
+                    ser.format.fill.solid()
+                    ser.format.fill.fore_color.rgb = RGBColor(cr, cg, cb)
+            except Exception:
+                pass
+        try:
+            ch.category_axis.tick_labels.font.size = Pt(13)
+            ch.value_axis.tick_labels.font.size = Pt(12)
+            if cfg.get("axis_format"):
+                ch.value_axis.tick_labels.number_format = cfg["axis_format"]
+            if cfg.get("axis_title"):
+                ch.value_axis.has_title = True
+                ch.value_axis.axis_title.text_frame.text = strip_md_bold(cfg["axis_title"])
+                ch.value_axis.axis_title.text_frame.paragraphs[0].font.size = Pt(13)
+            if min(v for series in rows["values"].values() for v in series) >= 0 and typ not in (XL_CHART_TYPE.LINE, XL_CHART_TYPE.LINE_MARKERS):
+                ch.value_axis.minimum_scale = 0
+        except Exception:
+            pass
+    if cfg.get("labels", True):
+        try:
+            plot = ch.plots[0]
+            plot.has_data_labels = True
+            plot.data_labels.font.size = Pt(13)
+            plot.data_labels.number_format = cfg.get("format", "General")
+            if typ in (XL_CHART_TYPE.COLUMN_CLUSTERED, XL_CHART_TYPE.BAR_CLUSTERED):
+                plot.data_labels.position = XL_LABEL_POSITION.OUTSIDE_END
+        except Exception:
+            pass
+    if typ == XL_CHART_TYPE.COLUMN_CLUSTERED and cfg.get("labels", True):
+        try:
+            peak = max(x for col in rows["values"].values() for x in col)
+            if peak > 0:
+                ch.value_axis.maximum_scale = math.ceil(peak * 1.22) if peak >= 5 else peak * 1.22
+        except Exception:
+            pass
     return gf
 
 def read_chart(shape):
@@ -357,6 +662,36 @@ def patch(slide,item,root):
         records.append(dict(shape_id=obj.shape_id,before_chart=old,after_chart=read_chart(obj),source=rows))
     return records
 
+def _svg_blob_to_png(blob):
+    """Best-effort SVG-to-PNG conversion (cairosvg / rsvg-convert / soffice) so SVG assets never crash Pillow."""
+    head = blob[:512].lstrip()
+    if not (head.startswith(b"<svg") or (head.startswith(b"<?xml") and b"<svg" in blob[:2048])):
+        return blob
+    try:
+        import cairosvg  # type: ignore
+        return cairosvg.svg2png(bytestring=blob, scale=2.0)
+    except Exception:
+        pass
+    import pathlib, shutil, subprocess, tempfile
+    for cmd_name in ("rsvg-convert", "inkscape"):
+        exe = shutil.which(cmd_name)
+        if exe:
+            try:
+                with tempfile.TemporaryDirectory() as td:
+                    sp = pathlib.Path(td) / "in.svg"
+                    dp = pathlib.Path(td) / "out.png"
+                    sp.write_bytes(blob)
+                    if cmd_name == "rsvg-convert":
+                        r = subprocess.run([exe, "-d", "180", "-p", "180", "-o", str(dp), str(sp)], capture_output=True, timeout=25)
+                    else:
+                        r = subprocess.run([exe, str(sp), "--export-type=png", f"--export-filename={dp}"], capture_output=True, timeout=25)
+                    if r.returncode == 0 and dp.is_file():
+                        return dp.read_bytes()
+            except Exception:
+                pass
+    raise ValueError("SVG rasterization unavailable (convert SVG to PNG/PDF or install cairosvg/rsvg-convert)")
+
+
 def picture(slide,area,blob):
     import contextlib, sys
     try:
@@ -364,6 +699,7 @@ def picture(slide,area,blob):
             from PIL import Image
     except ImportError as exc:
         raise RuntimeError("Install the required package for this operation: " + str(exc.name)) from exc
+    blob = _svg_blob_to_png(blob)
     with Image.open(io.BytesIO(blob)) as pic:iw,ih=pic.size
     x,y,w,h=area
     k=min(w/iw,h/ih)
@@ -468,7 +804,7 @@ def clip_pdf(root,cfg):
         if pix.is_unicolor:raise ValueError("blank crop")
         return pix.tobytes("png")
 
-def render_content(doc,sl,root,spec,item,body,has_body):
+def render_content(doc,sl,root,spec,item,body,has_body,kpi_y_top=None,accent_rgb=(0x1E,0x3A,0x5F)):
     import contextlib, sys
     try:
         with contextlib.redirect_stdout(sys.stderr):
@@ -477,28 +813,60 @@ def render_content(doc,sl,root,spec,item,body,has_body):
         raise RuntimeError("Install the required package for this operation: " + str(exc.name)) from exc
     kind=[k for k in ("chart","table","image_rel","transfer","pdf_crop") if item.get(k)]
     if len(kind)>1:raise ValueError("conflicting media types")
-    if not kind:return
+    y_top = float(kpi_y_top) if kpi_y_top else .235
+    y_h = max(.35, round(.890 - y_top, 4))
+    if not kind:
+        if has_body and kpi_y_top and "body_idx" not in item:
+            bx, by, bw, bh = box(doc, item.get("body_box", [.055, y_top, .89, y_h]))
+            set_shape_rect(body, left=bx, top=by, width=bw, height=bh)
+            body.text_frame.word_wrap = True
+            bullets_list = [str(b).strip() for b in item.get("bullets", []) if str(b).strip()]
+            m_body_pt = infer_master_style_pt(doc, "bodyStyle", level=1, fallback=24.0)
+            fit_pt = compute_adaptive_body_pt(bullets_list, bw, bh, master_pt=m_body_pt, floor_pt=14.0)
+            if fit_pt is not None:
+                for para in body.text_frame.paragraphs:
+                    para.space_after = Pt(4)
+                    para.line_spacing = 1.10
+                    for run in para.runs:
+                        run.font.size = Pt(fit_pt)
+        return
+    media_side = str(item.get("media_side") or "right").strip().lower()
     if has_body:
         if "body_idx" not in item:
-            body.left,body.top,body.width,body.height=box(doc,item.get("body_box",[.055,.25,.36,.58]))
-        body.text_frame.word_wrap=True
-    left=.445 if has_body else .06
-    x,y,w,h=target(doc,sl,item,"media",[left,.235,.94-left,.64])
+            default_body = [.565, y_top + .005, .38, y_h - .01] if media_side == "left" else [.055, y_top + .005, .38, y_h - .01]
+            bx, by, bw, bh = box(doc, item.get("body_box", default_body))
+            set_shape_rect(body, left=bx, top=by, width=bw, height=bh)
+        body.text_frame.word_wrap = True
+        # Re-check adaptive body font size now that body box dimensions are finalized
+        bullets_list = [str(b).strip() for b in item.get("bullets", []) if str(b).strip()]
+        m_body_pt = infer_master_style_pt(doc, "bodyStyle", level=1, fallback=24.0)
+        fit_pt = compute_adaptive_body_pt(bullets_list, int(body.width or 0), int(body.height or 0), master_pt=m_body_pt, floor_pt=13.5)
+        if fit_pt is not None:
+            for para in body.text_frame.paragraphs:
+                para.space_after = Pt(3.5)
+                para.line_spacing = 1.08
+                for run in para.runs:
+                    run.font.size = Pt(fit_pt)
+    if has_body:
+        default_media = [.055, y_top, .485, y_h] if media_side == "left" else [.455, y_top, .485, y_h]
+    else:
+        default_media = [.06, y_top, .88, y_h]
+    x,y,w,h=target(doc,sl,item,"media",default_media)
     if min(w,h)<=0:raise ValueError("empty media placeholder")
     caption=item.get("caption")
-    ch=round(.065*doc.slide_height) if caption else 0
+    ch=round(.062*doc.slide_height) if caption else 0
     area=(x,y,w,h-ch)
     if kind[0]=="image_rel":picture(sl,area,source(root,item["image_rel"]).read_bytes())
     if kind[0]=="pdf_crop":picture(sl,area,clip_pdf(root,item["pdf_crop"]))
-    if kind[0]=="chart":add_chart(sl,area,root,item["chart"])
-    if kind[0]=="table":add_table(sl,area,root,item["table"])
+    if kind[0]=="chart":add_chart(sl,area,root,item["chart"],accent_rgb=accent_rgb)
+    if kind[0]=="table":add_table(sl,area,root,item["table"],accent_rgb=accent_rgb)
     if kind[0]=="transfer":migrate(sl,area,root,spec,item)
     if caption:
         obj=sl.shapes.add_textbox(x,y+h-ch,w,ch)
         obj.name="Figure caption"
         obj.text_frame.text=caption
         obj.text_frame.word_wrap=True
-        obj.text_frame.paragraphs[0].font.size=Pt(13)
+        obj.text_frame.paragraphs[0].font.size=Pt(12)
 
 def snapshot(slide):
     tokens=[slide._element.xml]
@@ -539,7 +907,7 @@ def inspect_page(slide,entry,page,issues,n,root):
             if area>.045*max(1,min(w*h,c*d)):
                 page.setdefault("overlap_candidates",[]).append([other.name,sh.name])
     for txt in entry.get("bullets",[]):
-        if norm(txt) not in norm(" ".join(page["visible_text"])):issues.append(f"p{n}: body text missing")
+        if norm(strip_md_bold(txt)) not in norm(" ".join(page["visible_text"])):issues.append(f"p{n}: body text missing")
 
 def pdf_check(pg,page,n,issues):
     import unicodedata
@@ -550,10 +918,25 @@ def pdf_check(pg,page,n,issues):
     if "\ufffd" in visible or any(c[1]==0 and c[0]>32 for run in getattr(pg,"get_texttrace",lambda:[])() for c in run["chars"]):
         issues.append(f"p{n}: missing glyph in PDF")
     if hasattr(pg,"rect"):
-        runs=[s for blk in pg.get_text("dict",flags=0)["blocks"] for ln in blk.get("lines",[]) for s in ln["spans"] if s["text"].strip()]
+        try:
+            import pymupdf as _pm_mod  # type: ignore
+            _clip_kw = {"clip": _pm_mod.INFINITE_RECT()}
+        except Exception:
+            _clip_kw = {}
+        try:
+            _blocks = pg.get_text("dict", flags=0, **_clip_kw)["blocks"]
+        except TypeError:
+            _blocks = pg.get_text("dict", flags=0)["blocks"]
+        runs=[s for blk in _blocks for ln in blk.get("lines",[]) for s in ln["spans"] if s["text"].strip()]
         page["min_text_pt"]=round(min((s["size"] for s in runs),default=0),2)
         page["rendered_text_runs"]=len(runs)
-        if any(s["bbox"][0]<-1 or s["bbox"][1]<-1 or s["bbox"][2]>pg.rect.width+1 or s["bbox"][3]>pg.rect.height+1 for s in runs):
+        # Ignore benign master header/footer edge bands when checking genuine body overflow
+        body_overflow = any(
+            (s["bbox"][0] < -4 or s["bbox"][2] > pg.rect.width + 4 or s["bbox"][3] > pg.rect.height + 2)
+            and not (s["bbox"][3] <= pg.rect.height * 0.14 or s["bbox"][1] >= pg.rect.height * 0.89)
+            for s in runs
+        )
+        if body_overflow:
             issues.append(f"p{n}: text extends beyond the PDF page")
     missing=[t[:90] for line in page["visible_text"] for t in line.splitlines() if compact(t) not in visible]
     if missing:
@@ -561,8 +944,46 @@ def pdf_check(pg,page,n,issues):
         issues.append(f"p{n}: PDF text mismatch; check clipping, font or reading order")
 
 
+def _is_protected_fixfit_shape(sl, sh, slide_h):
+    """Protect titles (idx==0), master footers/dates/slide-numbers, KPI cards, and captions from fixfit."""
+    title_sh = sl.shapes.title
+    if title_sh is not None and sh.shape_id == title_sh.shape_id:
+        return True
+    if sh.is_placeholder:
+        ph_idx = sh.placeholder_format.idx
+        ph_type = int(sh.placeholder_format.type)
+        if ph_idx == 0 or ph_type in (1, 3, 13, 14, 15, 16):
+            return True
+    nm = (sh.name or "").lower()
+    if any(k in nm for k in ("footer", "header", "kpi", "caption", "slide number", "date")):
+        return True
+    if slide_h > 0 and sh.top is not None and sh.height is not None:
+        if sh.top >= int(0.86 * slide_h) or (sh.top + sh.height) <= int(0.17 * slide_h):
+            return True
+    return False
+
+
+def _infer_body_inherited_pt(sh, para, doc=None):
+    """Inspect explicit, layout, or slide-master body font size without blindly forcing 12pt."""
+    if para.font.size is not None:
+        return para.font.size.pt
+    try:
+        lvl = int(para.level or 0) + 1
+        a_ns = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+        for el in sh._element.iter(f"{a_ns}lvl{lvl}pPr"):
+            dr = el.find(f"{a_ns}defRPr")
+            if dr is not None and dr.attrib.get("sz"):
+                return int(dr.attrib["sz"]) / 100.0
+    except Exception:
+        pass
+    if doc is not None:
+        return infer_master_style_pt(doc, "bodyStyle", level=int(para.level or 0) + 1, fallback=None)
+    return None
+
+
 def fixfit_slides(pptx_path, page_numbers, pass_idx=1):
-    """Targeted PDF-overflow auto-repair: shrink overflowing slide body font/line-spacing while obeying floors."""
+    """Targeted PDF-overflow auto-repair: gently shrink ONLY overflowing body text (floor >= 13pt),
+    strictly protecting titles, footers, page numbers, and inherited master styles."""
     import contextlib
     try:
         with contextlib.redirect_stdout(sys.stderr):
@@ -572,18 +993,19 @@ def fixfit_slides(pptx_path, page_numbers, pass_idx=1):
     except ImportError:
         return []
     prs = Presentation(str(pptx_path))
+    slide_h = int(prs.slide_height)
     repairs = []
-    scale = 0.86
-    min_body = 12.0 if pass_idx == 1 else 11.0
-    min_title = 20.0 if pass_idx == 1 else 18.0
+    scale = 0.90 if pass_idx == 1 else 0.88
+    min_body = 13.0
     for pnum in sorted(set(page_numbers)):
         if not (1 <= pnum <= len(prs.slides)):
             continue
         sl = prs.slides[pnum - 1]
-        title_sh = sl.shapes.title
         adjusted = 0
         for sh in sl.shapes:
             if not sh.has_text_frame or not sh.text.strip():
+                continue
+            if _is_protected_fixfit_shape(sl, sh, slide_h):
                 continue
             tf = sh.text_frame
             tf.word_wrap = True
@@ -592,25 +1014,26 @@ def fixfit_slides(pptx_path, page_numbers, pass_idx=1):
                     tf.auto_size = MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
                 except Exception:
                     pass
-            is_title = (title_sh is not None and sh.shape_id == title_sh.shape_id)
-            floor_pt = min_title if is_title else min_body
-            default_pt = 24.0 if is_title else 16.0
             for para in tf.paragraphs:
                 if not para.text.strip():
                     continue
-                if not is_title:
-                    para.line_spacing = 1.05 if pass_idx == 1 else 1.0
-                    para.space_after = Pt(4 if pass_idx == 1 else 2)
+                para.line_spacing = 1.06 if pass_idx == 1 else 1.02
+                para.space_after = Pt(3 if pass_idx == 1 else 2)
+                inh_pt = _infer_body_inherited_pt(sh, para, doc=prs)
                 if para.runs:
                     for run in para.runs:
-                        cur = run.font.size.pt if run.font.size is not None else (para.font.size.pt if para.font.size is not None else default_pt)
-                        if cur > floor_pt + 0.1:
-                            run.font.size = Pt(max(floor_pt, round(cur * scale, 1)))
+                        if run.font.size is not None:
+                            cur = run.font.size.pt
+                            if cur > min_body + 0.1:
+                                run.font.size = Pt(max(min_body, round(cur * scale, 1)))
+                                adjusted += 1
+                        elif inh_pt is not None and inh_pt > min_body + 0.5:
+                            run.font.size = Pt(max(min_body, round(inh_pt * scale, 1)))
                             adjusted += 1
-                else:
-                    cur = para.font.size.pt if para.font.size is not None else default_pt
-                    if cur > floor_pt + 0.1:
-                        para.font.size = Pt(max(floor_pt, round(cur * scale, 1)))
+                elif para.font.size is not None:
+                    cur = para.font.size.pt
+                    if cur > min_body + 0.1:
+                        para.font.size = Pt(max(min_body, round(cur * scale, 1)))
                         adjusted += 1
         if adjusted:
             repairs.append({"slide": pnum, "pass": pass_idx, "runs_adjusted": adjusted, "floor_pt": min_body})

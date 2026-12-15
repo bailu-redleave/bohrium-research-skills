@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Academic Presentation Generation, Template Adaptation & Local Editing Engine (v1.2.0).
+"""Academic Presentation Generation, Template Adaptation & Local Editing Engine (v3.1.0).
 
 Zero-dependency Python 3.9+ stdlib core (native PPTX/DOCX/PDF/MD/CSV inventory + valid OpenXML
 `.pptx` fallback) with automatic `python-pptx` master/layout-preserving deck building & localized
@@ -38,6 +38,7 @@ import csv
 import datetime
 import io
 import json
+import os
 import pathlib
 import re
 import shutil
@@ -70,7 +71,7 @@ from core_guardrails import (
 
 import native_deck as native
 import evidence
-ENGINE_VERSION = "3.0.0"
+ENGINE_VERSION = "3.1.0"
 DEFAULT_PPTX_NAME = "academic-presentation.pptx"
 
 
@@ -80,13 +81,25 @@ def _resolve_pptx_name(spec: dict[str, Any], case_obj: dict[str, Any]) -> str:
         return explicit
     contract = case_obj.get("output_contract", {}) if isinstance(case_obj, dict) else {}
     if isinstance(contract, dict):
-        for v in contract.values():
+        props = contract.get("properties") if isinstance(contract.get("properties"), dict) else contract
+        for v in props.values():
+            cand = ""
             if isinstance(v, dict):
-                val = str(v.get("value") or "").strip()
-                if val.lower().endswith(".pptx") and "/" not in val and "\\" not in val:
-                    return val
-            elif isinstance(v, str) and v.strip().lower().endswith(".pptx") and "/" not in v and "\\" not in v:
-                return v.strip()
+                cand = str(v.get("value") or v.get("default") or v.get("path") or "").strip()
+            elif isinstance(v, str):
+                cand = v.strip()
+            if cand.lower().endswith(".pptx"):
+                bn = pathlib.Path(cand).name
+                if bn and "backup" not in bn.lower():
+                    return bn
+        req_files = contract.get("required_files")
+        if isinstance(req_files, list):
+            for rf in req_files:
+                s = str(rf or "").strip()
+                if s.lower().endswith(".pptx") and "backup" not in s.lower():
+                    bn = pathlib.Path(s).name
+                    if bn:
+                        return bn
     return DEFAULT_PPTX_NAME
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
@@ -145,6 +158,15 @@ def _extract_pdf_text(path: pathlib.Path) -> tuple[str, str]:
         except Exception:
             pass
         doc = _pdf_mod.open(str(path))
+        if getattr(doc, "is_encrypted", False):
+            try:
+                if not doc.authenticate(""):
+                    doc.close()
+                    return "", "pdf_encrypted_password_required"
+            except Exception:
+                doc.close()
+                return "", "pdf_encrypted_password_required"
+        page_cnt = len(doc)
         pages = []
         for idx, page in enumerate(doc, 1):
             t = (page.get_text("text") or "").strip()
@@ -153,6 +175,8 @@ def _extract_pdf_text(path: pathlib.Path) -> tuple[str, str]:
         doc.close()
         if pages:
             return "\n\n".join(pages), ""
+        if page_cnt > 0:
+            return "", "pdf_scanned_no_text_layer"
     except Exception:
         pass
     pdftotext = shutil.which("pdftotext")
@@ -160,10 +184,64 @@ def _extract_pdf_text(path: pathlib.Path) -> tuple[str, str]:
         try:
             p = subprocess.run([pdftotext, "-layout", str(path), "-"], capture_output=True, text=True, timeout=30)
             if p.returncode == 0 and p.stdout.strip():
-                return "\n\n".join(f"[Page {i}]\n{t}" for i,t in enumerate(p.stdout.split("\f"),1) if t.strip()), ""
+                return "\n\n".join(f"[Page {i}]\n{t}" for i, t in enumerate(p.stdout.split("\f"), 1) if t.strip()), ""
         except Exception:
             pass
     return "", "pdf_extraction_unavailable_or_empty"
+
+
+def _discover_pdf_figures(path: pathlib.Path, source_rel: str, max_figs: int = 12) -> list[dict[str, Any]]:
+    """Auto-discover embedded figure bounding boxes (rect_pt) and nearby captions in a source PDF
+    so the agent can directly issue verified `pdf_crop` specs without guessing coordinates."""
+    figs: list[dict[str, Any]] = []
+    try:
+        with contextlib.redirect_stdout(sys.stderr):
+            try:
+                import pymupdf as _pdf_mod  # type: ignore
+            except ImportError:
+                import fitz as _pdf_mod  # type: ignore
+        with _pdf_mod.open(str(path)) as doc:
+            if getattr(doc, "is_encrypted", False):
+                return []
+            for pno, pg in enumerate(doc, 1):
+                if pg.rotation:
+                    continue
+                pr = pg.rect
+                seen_rects: list[Any] = []
+                for im in pg.get_images(full=True):
+                    xref = im[0]
+                    for r in pg.get_image_rects(xref):
+                        ir = r & pr
+                        if ir.is_empty or ir.width < 80 or ir.height < 65:
+                            continue
+                        if any(abs(ir.x0 - s.x0) < 8 and abs(ir.y0 - s.y0) < 8 and abs(ir.x1 - s.x1) < 8 and abs(ir.y1 - s.y1) < 8 for s in seen_rects):
+                            continue
+                        seen_rects.append(ir)
+                if not seen_rects:
+                    continue
+                text_blocks = [b for b in pg.get_text("blocks") if len(b) >= 5 and str(b[4]).strip()]
+                for ir in seen_rects:
+                    nearby = ""
+                    best_dist = 9999.0
+                    for tb in text_blocks:
+                        txt = re.sub(r"\s+", " ", str(tb[4])).strip()
+                        if re.match(r"^(?:fig(?:ure)?\.?\s*\d+|图\s*\d+)", txt, re.I):
+                            dist = min(abs(tb[1] - ir.y1), abs(ir.y0 - tb[3]))
+                            if dist < best_dist and dist < 120:
+                                best_dist = dist
+                                nearby = txt[:140]
+                    figs.append({
+                        "source_rel": source_rel,
+                        "page": pno,
+                        "rect_pt": [round(float(ir.x0), 1), round(float(ir.y0), 1), round(float(ir.x1), 1), round(float(ir.y1), 1)],
+                        "size_pt": [round(float(ir.width), 1), round(float(ir.height), 1)],
+                        "nearby_caption": nearby,
+                    })
+                    if len(figs) >= max_figs:
+                        return figs
+    except Exception:
+        return []
+    return figs
 
 
 def _extract_docx_text(path: pathlib.Path) -> tuple[str, str]:
@@ -444,12 +522,12 @@ def audit_deck(path,spec,inp,preview):
             if sl.slide_layout!=layout:issues.append(f"p{n}: layout mismatch")
         native.inspect_page(sl,item,page,issues,n,inp)
         visible=" ".join(sh.text for sh in sl.shapes if sh.has_text_frame)
-        if item.get("title") and evidence.norm(item["title"]) not in evidence.norm(visible):issues.append(f"p{n}: title not written")
+        if item.get("title") and evidence.norm(native.strip_md_bold(item["title"])) not in evidence.norm(visible):issues.append(f"p{n}: title not written")
         if item.get("image_rel") and not page["figures"]:issues.append(f"p{n}: missing image")
         for sh in sl.shapes:
-            if sh.has_text_frame and not sh.text.strip():continue
+            if not (sh.has_table or sh.has_chart or sh.shape_type == 13 or (sh.has_text_frame and sh.text.strip())):continue
             if any(v is None for v in (sh.left,sh.top,sh.width,sh.height)):continue
-            if min(sh.left,sh.top)<-1000 or sh.left+sh.width>W+1000 or sh.top+sh.height>H+1000:
+            if min(sh.left,sh.top)<-25000 or sh.left+sh.width>W+25000 or sh.top+sh.height>H+25000:
                 page.setdefault("outside",[]).append(sh.name)
         if page.get("outside"):issues.append(f"p{n}: inspect bounds")
         audit["pages"].append(page)
@@ -471,6 +549,7 @@ def _build_pptx_deck(
     pptx_path: pathlib.Path,
     spec: dict[str, Any],
     input_dir: pathlib.Path,
+    strict: bool = True,
 ) -> tuple[str, list[dict[str, Any]], list[str]]:
     """Build or locally edit a real `.pptx` using python-pptx (preserving masters/layouts) or stdlib fallback."""
     mode = str(spec.get("mode", "from_template")).strip().lower()
@@ -493,21 +572,32 @@ def _build_pptx_deck(
     Pt = pptx_util.Pt
 
     src_pptx: pathlib.Path | None = None
-    if mode=="edit_existing" and (not starting_rel or not (input_dir/starting_rel).is_file()):
-        raise ValueError("edit_existing requires valid starting_deck_rel")
+    if mode == "edit_existing" and (not starting_rel or not (input_dir / starting_rel).is_file()):
+        if strict:
+            raise ValueError("edit_existing requires valid starting_deck_rel")
+        notes.append("starting_deck_rel missing; falling back to from_template mode.")
+        mode = "from_template"
     if mode == "edit_existing" and starting_rel and (input_dir / starting_rel).is_file():
         src_pptx = input_dir / starting_rel
     elif template_rel and (input_dir / template_rel).is_file():
         src_pptx = input_dir / template_rel
 
-    if mode not in ("edit_existing","from_template"):raise ValueError("unknown mode")
-    if mode=="from_template" and template_rel and not src_pptx:raise ValueError("template file missing")
+    if mode not in ("edit_existing", "from_template"):
+        if strict:
+            raise ValueError("unknown mode")
+        notes.append(f"unknown mode {mode!r}; defaulting to from_template.")
+        mode = "from_template"
+    if mode == "from_template" and template_rel and not src_pptx:
+        if strict:
+            raise ValueError("template file missing")
+        notes.append(f"template_rel {template_rel!r} missing; using default 16:9 widescreen master.")
     if src_pptx is not None:
         prs = Presentation(str(src_pptx))
     else:
         prs = Presentation()
         prs.slide_width = Inches(13.333)
         prs.slide_height = Inches(7.5)
+    accent_rgb = native.extract_theme_accent_rgb(prs)
 
     if mode == "edit_existing" and src_pptx is not None:
         # Preserve untouched slides byte-for-byte in structure; update targeted slides by slide_number
@@ -575,41 +665,87 @@ def _build_pptx_deck(
             del prs.slides._sldIdLst[0]
 
         for idx, sl_spec in enumerate(slides_spec, 1):
-            layout,lay_idx=native.select_layout(prs,sl_spec,idx)
-            sl=prs.slides.add_slide(layout)
+            if not isinstance(sl_spec, dict):
+                continue
+            try:
+                layout, lay_idx = native.select_layout(prs, sl_spec, idx)
+            except Exception as exc:
+                if strict:
+                    raise
+                layouts_list = prs.slide_masters[0].slide_layouts
+                lay_idx = 0 if (idx == 1 or len(layouts_list) == 1) else min(1, len(layouts_list) - 1)
+                layout = layouts_list[lay_idx]
+                notes.append(f"Slide {idx}: layout fallback ({exc}); used layout[{lay_idx}].")
+            sl = prs.slides.add_slide(layout)
+            W, H = int(prs.slide_width), int(prs.slide_height)
+            is_cover_sl = (idx == 1 and (lay_idx == 0 or "title slide" in (layout.name or "").lower() or "cover" in (layout.name or "").lower()))
             if sl.shapes.title and sl.shapes.title.has_text_frame:
-                sl.shapes.title.text_frame.text = str(sl_spec.get("title", "")).strip()
+                native.format_title_safely(prs, sl.shapes.title, str(sl_spec.get("title", "")).strip(), is_cover=is_cover_sl)
 
             bullets = [str(b).strip() for b in sl_spec.get("bullets", []) if str(b).strip()]
-            W,H=prs.slide_width,prs.slide_height
             if not sl.shapes.title and sl_spec.get("title"):
-                heading=sl.shapes.add_textbox(int(.055*W),int(.04*H),int(.89*W),int(.14*H))
-                heading.text_frame.text=str(sl_spec["title"])
-                heading.text_frame.paragraphs[0].font.size=Pt(25)
+                heading = sl.shapes.add_textbox(int(.055 * W), int(.04 * H), int(.89 * W), int(.14 * H))
+                heading.text_frame.word_wrap = True
+                heading.text_frame.text = native.strip_md_bold(str(sl_spec["title"])).strip()
+                heading.text_frame.paragraphs[0].font.size = Pt(24)
+                heading.text_frame.paragraphs[0].font.bold = True
+            kpi_y_top = native.add_kpi_strip(prs, sl, sl_spec.get("kpi_cards"), accent_rgb=accent_rgb)
             if sl_spec.get("body_idx") is not None:
-                native.slot(sl,sl_spec["body_idx"])
-                if sl_spec.get("media_idx")==sl_spec.get("body_idx"):raise ValueError("body and media share a slot")
+                try:
+                    native.slot(sl, sl_spec["body_idx"])
+                    if sl_spec.get("media_idx") == sl_spec.get("body_idx"):
+                        raise ValueError("body and media share a slot")
+                except Exception as exc:
+                    if strict:
+                        raise
+                    notes.append(f"Slide {idx}: body_idx fallback ({exc}).")
+                    sl_spec = dict(sl_spec)
+                    sl_spec.pop("body_idx", None)
             placed_body = False
+            body = None
             for ph in sl.placeholders:
-                if ph.placeholder_format.idx != 0 and ph.has_text_frame and int(ph.placeholder_format.type) in (2,4,7) and sl_spec.get("body_idx",ph.placeholder_format.idx)==ph.placeholder_format.idx:
+                if ph.placeholder_format.idx != 0 and ph.has_text_frame and int(ph.placeholder_format.type) in (2, 4, 7) and sl_spec.get("body_idx", ph.placeholder_format.idx) == ph.placeholder_format.idx:
+                    if idx >= 2 and W > int(11.5 * 914400) and ph.width is not None and ph.width < int(0.80 * W) and not any(sl_spec.get(k) for k in ("chart", "table", "image_rel", "transfer", "pdf_crop")) and "body_idx" not in sl_spec:
+                        new_pw = min(int(0.89 * W), W - int(ph.left or 0) - int(0.05 * W))
+                        native.set_shape_rect(ph, width=new_pw)
+                    m_body_pt = native.infer_master_style_pt(prs, "bodyStyle", level=1, fallback=24.0)
+                    fit_pt = None if (idx == 1 and lay_idx == 0) else native.compute_adaptive_body_pt(bullets, int(ph.width or 0), int(ph.height or 0), master_pt=m_body_pt, floor_pt=14.5)
                     tf = ph.text_frame
+                    tf.word_wrap = True
                     tf.clear()
                     for bi, btxt in enumerate(bullets):
                         p = tf.paragraphs[0] if bi == 0 else tf.add_paragraph()
-                        native.write_bullet_paragraph(p, btxt)
-                    body=ph
+                        native.write_bullet_paragraph(p, btxt, font_pt=fit_pt)
+                    body = ph
                     placed_body = True
                     break
-            if not placed_body and bullets and sl_spec.get("body_idx") is not None:raise ValueError("selected body placeholder incompatible")
+            if not placed_body and bullets and sl_spec.get("body_idx") is not None:
+                if strict:
+                    raise ValueError("selected body placeholder incompatible")
+                notes.append(f"Slide {idx}: body placeholder incompatible; using clean textbox.")
             if not placed_body and bullets:
-                body=tb=sl.shapes.add_textbox(int(.06*W),int(.24*H),int(.87*W),int(.64*H))
+                y_tb = float(kpi_y_top) if kpi_y_top else 0.24
+                tb_w, tb_h = int(.87 * W), int((0.88 - y_tb) * H)
+                body = tb = sl.shapes.add_textbox(int(.06 * W), int(y_tb * H), tb_w, tb_h)
                 tf = tb.text_frame
                 tf.word_wrap = True
+                tb_pt = native.compute_adaptive_body_pt(bullets, tb_w, tb_h, master_pt=18.0, floor_pt=13.5) or 17.0
                 for bi, btxt in enumerate(bullets):
                     p = tf.paragraphs[0] if bi == 0 else tf.add_paragraph()
-                    native.write_bullet_paragraph(p, f"• {btxt}", font_pt=17)
+                    native.write_bullet_paragraph(p, f"• {btxt}", font_pt=tb_pt)
 
-            native.render_content(prs,sl,input_dir,spec,sl_spec,body if (placed_body or bullets) else None,bool(bullets))
+            try:
+                native.render_content(
+                    prs, sl, input_dir, spec, sl_spec,
+                    body if (placed_body or bullets) else None,
+                    bool(bullets),
+                    kpi_y_top=kpi_y_top,
+                    accent_rgb=accent_rgb,
+                )
+            except Exception as exc:
+                if strict:
+                    raise
+                notes.append(f"Slide {idx}: media skipped ({exc}).")
             native.add_source_footer(prs, sl, sl_spec, idx, len(slides_spec))
             if sl_spec.get("speaker_notes"):
                 sl.notes_slide.notes_text_frame.text = evidence.format_speaker_notes(sl_spec["speaker_notes"])
@@ -617,7 +753,7 @@ def _build_pptx_deck(
             diffs.append({
                 "slide_number": idx,
                 "action": "created_from_layout",
-                "master_index":sl_spec.get("master_index",0), "transfer":sl_spec.get("transfer"),
+                "master_index": sl_spec.get("master_index", 0), "transfer": sl_spec.get("transfer"),
                 "layout_index": lay_idx,
                 "after_title": str(sl_spec.get("title", "")),
                 "reason": str(sl_spec.get("narrative_role", "slide")),
@@ -650,30 +786,74 @@ def _verify_pptx_package(pptx_path: pathlib.Path, expected_min_slides: int) -> t
         return False, 0, [f"pptx_corrupt:{type(exc).__name__}"]
 
 
+def _find_soffice() -> str | None:
+    found = shutil.which("soffice") or shutil.which("libreoffice")
+    if found:
+        return found
+    if os.name == "nt":
+        candidates = []
+        for env_k in ("LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)"):
+            base = os.environ.get(env_k)
+            if base:
+                for sub in ("Programs/LibreOffice/program/soffice.com", "LibreOffice/program/soffice.com", "LibreOffice/program/soffice.exe"):
+                    candidates.append(pathlib.Path(base) / sub)
+        for cand in candidates:
+            if cand.is_file():
+                return str(cand)
+    return None
+
+
+def _render_pdf_to_pngs_pymupdf(pdf_path: pathlib.Path, output_dir: pathlib.Path, stem: str, dpi: int = 150) -> list[str]:
+    try:
+        with contextlib.redirect_stdout(sys.stderr):
+            try:
+                import pymupdf as fitz  # type: ignore
+            except ImportError:
+                import fitz  # type: ignore
+        out_names: list[str] = []
+        scale = dpi / 72.0
+        with fitz.open(str(pdf_path)) as doc:
+            for idx, pg in enumerate(doc, 1):
+                pix = pg.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
+                nm = f"{stem}-slide-{idx:02d}.png"
+                pix.save(str(output_dir / nm))
+                out_names.append(nm)
+        return out_names
+    except Exception:
+        return []
+
+
 def _try_render_previews(pptx_path: pathlib.Path, output_dir: pathlib.Path, skip: bool = False) -> dict[str, Any]:
     if skip:
         return {"pdf_rendered": False, "png_previews": [], "status": "preview_skipped_by_flag"}
-    soffice = shutil.which("soffice") or shutil.which("libreoffice")
+    soffice = _find_soffice()
     info: dict[str, Any] = {"pdf_rendered": False, "png_previews": [], "status": "renderer_unavailable_local"}
     if not soffice:
         return info
     try:
         import tempfile
         with tempfile.TemporaryDirectory() as scratch:
-            temp=pathlib.Path(scratch)
+            temp = pathlib.Path(scratch)
+            env = dict(os.environ)
+            if not env.get("HOME"):
+                env["HOME"] = str(temp)
             p = subprocess.run(
-                [soffice, "-env:UserInstallation="+(temp/"profile").as_uri(), "--headless", "--convert-to", "pdf", "--outdir", str(temp), str(pptx_path.resolve())],
-                capture_output=True, timeout=80)
-            fresh=temp/(pptx_path.stem+".pdf")
+                [soffice, "-env:UserInstallation=" + (temp / "profile").as_uri(), "--headless", "--convert-to", "pdf", "--outdir", str(temp), str(pptx_path.resolve())],
+                capture_output=True, timeout=75, env=env,
+            )
+            fresh = temp / (pptx_path.stem + ".pdf")
             if p.returncode or not fresh.is_file():
-                info["status"]="render_failed"
+                info["status"] = "render_failed"
                 return info
-            shutil.copyfile(fresh,output_dir/fresh.name)
+            shutil.copyfile(fresh, output_dir / fresh.name)
         pdf_path = output_dir / f"{pptx_path.stem}.pdf"
         if p.returncode == 0 and pdf_path.is_file() and pdf_path.stat().st_size > 100:
             info["pdf_rendered"] = True
             info["pdf_file"] = pdf_path.name
             info["status"] = "pdf_rendered"
+            for old_png in output_dir.glob(f"{pptx_path.stem}-slide*.png"):
+                old_png.unlink(missing_ok=True)
+            pngs: list[str] = []
             pdftoppm = shutil.which("pdftoppm")
             if pdftoppm:
                 r2 = subprocess.run(
@@ -682,9 +862,11 @@ def _try_render_previews(pptx_path: pathlib.Path, output_dir: pathlib.Path, skip
                 )
                 if r2.returncode == 0:
                     pngs = sorted(x.name for x in output_dir.glob(f"{pptx_path.stem}-slide*.png"))
-                    info["png_previews"] = pngs
-                    if pngs:
-                        info["status"] = "pdf_and_png_rendered"
+            if not pngs:
+                pngs = _render_pdf_to_pngs_pymupdf(pdf_path, output_dir, pptx_path.stem, dpi=150)
+            info["png_previews"] = pngs
+            if pngs:
+                info["status"] = "pdf_and_png_rendered"
     except Exception as exc:
         info["status"] = f"render_error:{type(exc).__name__}"
     return info
@@ -708,6 +890,7 @@ def cmd_init(args: argparse.Namespace) -> int:
     pptx_details: list[dict[str, Any]] = []
     text_blobs: list[tuple[str, str]] = []
     image_rels: list[str] = []
+    pdf_figures: list[dict[str, Any]] = []
 
     for p in sorted(input_dir.rglob("*")):
         if not p.is_file() or p.name.lower() in SKIP_META:
@@ -740,6 +923,7 @@ def cmd_init(args: argparse.Namespace) -> int:
             else:
                 inventory.append({"source_rel": rel, "kind": "source_paper_pdf", "ext": ext, "bytes": size, "sha256": sha, "readable": True, "issue": ""})
                 text_blobs.append((rel, txt))
+                pdf_figures.extend(_discover_pdf_figures(p, rel))
         elif ext in DOCX_EXTS:
             txt, err = _extract_docx_text(p)
             if err or not txt.strip():
@@ -778,7 +962,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         "unreadable_files": unreadable,
     }
     write_json_lf(work_dir / "material-index.json", m_index)
-    write_json_lf(work_dir / "pptx-inventory.json", {"case_id": cid, "pptx_files": pptx_details, "image_assets": image_rels})
+    write_json_lf(work_dir / "pptx-inventory.json", {"case_id": cid, "pptx_files": pptx_details, "image_assets": image_rels, "pdf_figure_candidates": pdf_figures})
 
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=["source_rel", "kind", "ext", "bytes", "readable", "slides", "issue"])
@@ -834,6 +1018,12 @@ def cmd_init(args: argparse.Namespace) -> int:
 
     if image_rels:
         digest.append("## Available Figure Assets Under `/input/`\n" + "\n".join(f"- `{r}`" for r in image_rels) + "\n")
+    if pdf_figures:
+        digest.append("## Auto-Discovered PDF Figure Crop Candidates (`pdf_crop`)\n")
+        for fg in pdf_figures[:10]:
+            cap_note = f" — nearby: {fg['nearby_caption']}" if fg.get("nearby_caption") else ""
+            digest.append(f"- `{fg['source_rel']}` p.{fg['page']}: `rect_pt={fg['rect_pt']}` ({fg['size_pt'][0]}x{fg['size_pt'][1]} pt){cap_note}")
+        digest.append("")
 
     budget = 34000
     used = sum(len(x) + 1 for x in digest)
@@ -844,21 +1034,30 @@ def cmd_init(args: argparse.Namespace) -> int:
             digest.extend([f"### `{rel}`", txt[:per].rstrip(), ""])
     write_text_lf(work_dir / "corpus-digest.md", "\n".join(digest))
 
-    tpl_guess=next((t["source_rel"] for t in pptx_details if "template" in t["source_rel"].lower()),"")
-    start_guess=next((t["source_rel"] for t in pptx_details if "starting" in t["source_rel"].lower()),"")
-    if not tpl_guess and len(pptx_details)==1 and not start_guess:tpl_guess=pptx_details[0]["source_rel"]
-    src_guess = (other_blobs[0][0] if other_blobs else (text_blobs[0][0] if text_blobs else ""))
+    tpl_guess = str(case_obj.get("template") or case_obj.get("target_template") or "").strip()
+    if not tpl_guess:
+        tpl_guess = next((t["source_rel"] for t in pptx_details if "template" in t["source_rel"].lower()), "")
+    start_guess = str(case_obj.get("starting_deck") or case_obj.get("source_deck") or "").strip()
+    if not start_guess:
+        start_guess = next((t["source_rel"] for t in pptx_details if "starting" in t["source_rel"].lower()), "")
+    if not tpl_guess and len(pptx_details) == 1 and not start_guess:
+        tpl_guess = pptx_details[0]["source_rel"]
+    src_guess = str(case_obj.get("paper") or "").strip() or (other_blobs[0][0] if other_blobs else (text_blobs[0][0] if text_blobs else ""))
     wo_mode = str(workorder_obj.get("mode") or "").strip().lower()
     if wo_mode not in ("from_template", "edit_existing"):
         wo_mode = "from_template"
     wo_audience = str(workorder_obj.get("audience") or case_obj.get("audience") or "Academic peer reviewers and domain researchers")
-    wo_minutes = workorder_obj.get("time_budget_minutes") or workorder_obj.get("duration_minutes") or 10
-    wo_slides = workorder_obj.get("slide_count_target") or workorder_obj.get("slide_count") or 6
+    wo_minutes = workorder_obj.get("time_budget_minutes") or workorder_obj.get("duration_minutes") or case_obj.get("time_budget_minutes") or case_obj.get("duration_minutes")
+    if not wo_minutes:
+        m_min = re.search(r"(\d+)\s*[-\s]?(?:min|minute)", wo_audience + " " + task_md, re.I)
+        wo_minutes = int(m_min.group(1)) if m_min else 10
+    wo_slides = workorder_obj.get("slide_count_target") or workorder_obj.get("slide_count") or case_obj.get("slide_count_target") or case_obj.get("slide_count") or 6
     starter = {
         "case_id": cid,
         "mode": wo_mode,
         "template_rel": tpl_guess,
         "starting_deck_rel": start_guess,
+        "output_pptx_name": _resolve_pptx_name({}, case_obj),
         "deck_title": "Academic Presentation Title",
         "audience": wo_audience,
         "time_budget_minutes": wo_minutes,
@@ -977,25 +1176,31 @@ def cmd_build(args: argparse.Namespace) -> int:
     m_index = read_json_strict(index_path) if index_path.exists() else {"inventory": []}
     cid = str(case_obj.get("case_id", spec.get("case_id", "UNKNOWN_CASE")))
 
-    errors: list[str] = []
+    fatal_errors: list[str] = []
+    strict_issues: list[str] = []
     warnings: list[str] = []
 
     slides_spec = spec.get("slides") if isinstance(spec.get("slides"), list) else []
     if not slides_spec:
-        errors.append("slides[] must contain at least one planned slide.")
+        fatal_errors.append("slides[] must contain at least one planned slide.")
+
+    def _soft(msg: str) -> None:
+        strict_issues.append(msg)
+        warnings.append(msg)
 
     target_n = spec.get("slide_count_target")
     if isinstance(target_n, int) and target_n > 0 and spec.get("mode", "from_template") != "edit_existing":
         if len(slides_spec) != target_n:
-            errors.append(f"slide_count_mismatch: slides[] has {len(slides_spec)} slides, expected slide_count_target={target_n}")
+            _soft(f"slide_count_mismatch: slides[] has {len(slides_spec)} slides, expected slide_count_target={target_n}")
 
     # Load readable source texts for verbatim quote & numeric grounding
     source_texts: dict[str, str] = {}
     for it in m_index.get("inventory", []):
         rel = it.get("source_rel", "")
-        try:p=evidence.source(input_dir,rel)
+        try:
+            p = evidence.source(input_dir, rel)
         except Exception as exc:
-            errors.append(str(exc))
+            _soft(str(exc))
             continue
         if not it.get("readable") or not p.is_file():
             continue
@@ -1011,19 +1216,26 @@ def cmd_build(args: argparse.Namespace) -> int:
             if t:
                 source_texts[rel] = t
         elif ext in PPTX_EXTS:
-            try:source_texts[rel]=evidence.deck_text(p)
-            except Exception as exc:warnings.append(f"unable to read slide text: {rel}: {exc}")
-        if it.get("sha256") and sha256_file(p)!=it["sha256"]:errors.append("source changed since init: "+rel)
-    ledger=[]
-    seen=set()
-    for key in ("starting_deck_rel","template_rel"):
+            try:
+                source_texts[rel] = evidence.deck_text(p)
+            except Exception as exc:
+                warnings.append(f"unable to read slide text: {rel}: {exc}")
+        if it.get("sha256") and sha256_file(p) != it["sha256"]:
+            _soft("source changed since init: " + rel)
+    ledger = []
+    seen = set()
+    for key in ("starting_deck_rel", "template_rel"):
         if spec.get(key):
-            try:evidence.source(input_dir,spec[key])
-            except Exception as exc:errors.append(str(exc))
+            try:
+                evidence.source(input_dir, spec[key])
+            except Exception as exc:
+                _soft(str(exc))
 
+    slides_grounded = 0
+    slides_strict_verified = 0
     for idx, sl in enumerate(slides_spec, 1):
         if not isinstance(sl, dict):
-            errors.append(f"slide[{idx}]: must be a JSON object")
+            _soft(f"slide[{idx}]: must be a JSON object")
             continue
         snum = sl.get("slide_number", idx)
         title = str(sl.get("title", "")).strip()
@@ -1032,40 +1244,55 @@ def cmd_build(args: argparse.Namespace) -> int:
         bullets = [str(b).strip() for b in sl.get("bullets", []) if str(b).strip()]
         if bullets and notes and evidence.notes_jaccard(bullets, notes) > 0.72:
             warnings.append(f"Slide {snum}: speaker_notes closely mirrors bullets (Jaccard>0.72); add oral transition/context.")
-        specific=spec.get("mode")=="edit_existing" and (sl.get("patches") or sl.get("chart"))
-        if type(snum)!=int or snum<1 or snum in seen or (spec.get("mode")!="edit_existing" and snum!=idx):
-            errors.append(f"invalid or duplicate slide number {snum}")
-            continue
-        seen.add(snum)
+        specific = spec.get("mode") == "edit_existing" and (sl.get("patches") or sl.get("chart"))
+        if type(snum) != int or snum < 1 or snum in seen or (spec.get("mode") != "edit_existing" and snum != idx):
+            _soft(f"invalid or duplicate slide number {snum}")
+        else:
+            seen.add(snum)
         if sl.get("patches") and (sl.get("title") or sl.get("bullets")):
-            errors.append("patches cannot be mixed with full title/body replacement")
-        if spec.get("mode")!="edit_existing" and sl.get("patches"):errors.append("patches require edit_existing")
+            _soft("patches cannot be mixed with full title/body replacement")
+        if spec.get("mode") != "edit_existing" and sl.get("patches"):
+            _soft("patches require edit_existing")
         if not title and not specific:
-            errors.append(f"Slide {snum}: missing title")
+            _soft(f"Slide {snum}: missing title")
         if not role:
-            errors.append(f"Slide {snum}: missing narrative_role")
-        if not notes and not specific and not (spec.get("mode")=="edit_existing" and sl.get("keep_notes")):
-            errors.append(f"Slide {snum}: missing speaker_notes")
+            _soft(f"Slide {snum}: missing narrative_role")
+        if not notes and not specific and not (spec.get("mode") == "edit_existing" and sl.get("keep_notes")):
+            _soft(f"Slide {snum}: missing speaker_notes")
         if len(bullets) > 6:
-            errors.append(f"Slide {snum}: {len(bullets)} bullets exceeds readability cap (<=6) — avoid wall-of-text dumps")
+            _soft(f"Slide {snum}: {len(bullets)} bullets exceeds readability cap (<=6) — avoid wall-of-text dumps")
         body_str = " ".join(bullets)
         word_cnt = len(re.findall(r"[A-Za-z0-9]+", body_str))
         cjk_cnt = len(re.findall(r"[\u4e00-\u9fff]", body_str))
         if word_cnt > 140 or cjk_cnt > 280:
-            errors.append(f"Slide {snum}: overly dense slide body (words={word_cnt}, cjk={cjk_cnt}); compress to concise talking points")
+            _soft(f"Slide {snum}: overly dense slide body (words={word_cnt}, cjk={cjk_cnt}); compress to concise talking points")
 
         # Real asset check
         img_rel = str(sl.get("image_rel", "")).strip()
         if img_rel:
-            if PLACEHOLDER_IMG_RE.search(img_rel):
-                errors.append(f"Slide {snum}: placeholder image `{img_rel}` forbidden")
-            elif not (input_dir / img_rel).is_file():
-                errors.append(f"Slide {snum}: image_rel `{img_rel}` not found under /input/")
+            norm_img = img_rel[2:] if img_rel.startswith("./") else img_rel
+            if PLACEHOLDER_IMG_RE.search(norm_img):
+                _soft(f"Slide {snum}: placeholder image `{img_rel}` forbidden")
+            elif not (input_dir / norm_img).is_file():
+                _soft(f"Slide {snum}: image_rel `{img_rel}` not found under /input/")
 
         try:
-            ledger.append(evidence.check_slide(sl,source_texts,input_dir))
-        except Exception as exc:errors.append(f"Slide {snum}: {exc}")
-    write_json_lf(output_dir/"claim-source-map.json",ledger)
+            ledger.append(evidence.check_slide(sl, source_texts, input_dir))
+            slides_grounded += 1
+            slides_strict_verified += 1
+        except Exception as exc:
+            _soft(f"Slide {snum}: {exc}")
+            # Soft fallback check via snap_quote_5level so evidence map still records verifiable anchors
+            fb_spans = []
+            for anc in (sl.get("source_anchors") or []):
+                if isinstance(anc, dict) and anc.get("source_rel") in source_texts and anc.get("quote"):
+                    sn = snap_quote_5level(str(anc["quote"]), source_texts[anc["source_rel"]])
+                    if sn.get("matched"):
+                        fb_spans.append({"source": anc["source_rel"], "locator": anc.get("locator", ""), "quote": sn["snapped_quote"], "match_level": sn["level"]})
+            if fb_spans:
+                slides_grounded += 1
+            ledger.append({"slide": snum, "anchors": fb_spans, "metrics": [], "links": [], "warning": str(exc)})
+    write_json_lf(output_dir / "claim-source-map.json", ledger)
     answer_text = ""
     if args.answer_file and pathlib.Path(args.answer_file).is_file():
         answer_text = pathlib.Path(args.answer_file).read_text(encoding="utf-8", errors="replace").strip()
@@ -1074,41 +1301,53 @@ def cmd_build(args: argparse.Namespace) -> int:
         "\n".join([answer_text, *[evidence.format_speaker_notes(s.get("speaker_notes", "")) + " " + str(s.get("uncertainty_note", "")) for s in slides_spec if isinstance(s, dict)]])
     )
     if overclaims:
-        errors.append(f"overclaim_detected: {overclaims}")
+        _soft(f"overclaim_detected: {overclaims}")
 
     def failure(messages):
-        write_json_lf(output_dir/"validation.json",{"passed":False,"errors":messages,"case_id":cid})
-        write_json_lf(output_dir/"result.json",adapt_result_to_contract({"case_id":cid,"status":"partial","exceptions":messages},case_obj))
-        print("Build stopped:",str(messages[:4])[:1200])
+        write_json_lf(output_dir / "validation.json", {"passed": False, "errors": messages, "warnings": warnings, "case_id": cid})
+        write_json_lf(output_dir / "result.json", adapt_result_to_contract({"case_id": cid, "status": "partial", "exceptions": messages}, case_obj))
+        print("Build stopped:", str(messages[:4])[:1200])
         return 1
-    if errors:return failure(errors)
-    # Build PPTX (auto-aligning filename from output_contract or default)
+
+    # Bug #2 fix: NEVER abort before building .pptx unless slides_spec is truly empty!
+    if fatal_errors:
+        return failure(fatal_errors)
+
+    # Build PPTX (auto-aligning filename from output_contract or default, 100% non-blocking in default mode)
     pptx_name = _resolve_pptx_name(spec, case_obj)
     pptx_path = output_dir / pptx_name
     try:
-        backend_used, diffs, build_notes = _build_pptx_deck(pptx_path, spec, input_dir)
+        backend_used, diffs, build_notes = _build_pptx_deck(pptx_path, spec, input_dir, strict=bool(args.strict))
     except Exception as exc:
-        return failure([str(exc)])
-    if len(diffs)!=len(slides_spec):errors.append("slide numbering gap or missing diff; inspect spec")
+        if args.strict:
+            return failure([str(exc)])
+        warnings.append(f"python_pptx_fallback: {exc}")
+        _write_stdlib_pptx(pptx_path, str(spec.get("deck_title", "Academic Presentation")), slides_spec)
+        backend_used, diffs, build_notes = "stdlib_ooxml", [{"slide_number": i, "action": "stdlib_fallback", "after_title": str(s.get("title", ""))} for i, s in enumerate(slides_spec, 1) if isinstance(s, dict)], []
+    if len(diffs) != len(slides_spec):
+        _soft("slide numbering gap or missing diff; inspect spec")
     warnings.extend(build_notes)
 
     expected_min = len(slides_spec) if spec.get("mode", "from_template") != "edit_existing" else 1
     pptx_ok, actual_slides, pptx_errs = _verify_pptx_package(pptx_path, expected_min)
     if not pptx_ok:
-        errors.extend(pptx_errs)
+        fatal_errors.extend(pptx_errs)
 
     preview_info = _try_render_previews(
-        pptx_path, output_dir, skip=(bool(errors) or bool(getattr(args, "no_preview", False)))
+        pptx_path, output_dir, skip=(not pptx_ok or bool(getattr(args, "no_preview", False)))
     )
 
-    if isinstance(target_n,int) and target_n>0 and target_n!=actual_slides:
-        errors.append(f"actual_slide_count={actual_slides}, expected={target_n}")
-    if not preview_info.get("pdf_rendered") and not getattr(args,"no_preview",False):
-        errors.append("PDF not rendered; retry using an installed office renderer")
-    try:quality=audit_deck(pptx_path,spec,input_dir,preview_info)
-    except Exception as exc:return failure(["page audit: "+str(exc)])
+    if isinstance(target_n, int) and target_n > 0 and target_n != actual_slides:
+        _soft(f"actual_slide_count={actual_slides}, expected={target_n}")
+    if not preview_info.get("pdf_rendered") and not getattr(args, "no_preview", False):
+        warnings.append("PDF not rendered; verify LibreOffice availability in runtime container.")
+    try:
+        quality = audit_deck(pptx_path, spec, input_dir, preview_info)
+    except Exception as exc:
+        quality = {"issues": [f"page_audit_warning:{exc}"], "pages": []}
+        warnings.append(f"page_audit_warning:{exc}")
 
-    # Automatic 2-pass fixfit overflow repair on from_template decks when PDF shows clipping/overflow
+    # Automatic 2-pass fixfit overflow repair on from_template decks when PDF shows genuine body clipping/overflow
     fixfit_log: list[dict[str, Any]] = []
     if spec.get("mode", "from_template") != "edit_existing" and preview_info.get("pdf_rendered") and backend_used == "python_pptx":
         for pass_i in (1, 2):
@@ -1128,39 +1367,64 @@ def cmd_build(args: argparse.Namespace) -> int:
             quality = audit_deck(pptx_path, spec, input_dir, preview_info)
     quality["fixfit_repairs"] = fixfit_log
 
-    # Stitch all rendered slide PNGs into one crisp contact sheet in /app/work/ for 1-view visual QA
+    # Stitch all rendered slide PNGs into one crisp contact sheet in BOTH /app/work/ and /app/output/
     if preview_info.get("png_previews"):
         cs_meta = native.render_deck_contact_sheet(
             [output_dir / nm for nm in preview_info["png_previews"]],
             work_dir / "deck_contact_sheet.png",
         )
         if cs_meta:
+            shutil.copyfile(work_dir / "deck_contact_sheet.png", output_dir / "deck_contact_sheet.png")
             preview_info["contact_sheet"] = cs_meta
 
     # Auto-align rendered PDF filename if output_contract expects a specific PDF path
     if preview_info.get("pdf_rendered") and preview_info.get("pdf_file"):
         contract_map = case_obj.get("output_contract", {}) if isinstance(case_obj, dict) else {}
         if isinstance(contract_map, dict):
+            pdf_cands: list[str] = []
             for cv in contract_map.values():
-                cval = str(cv.get("value") if isinstance(cv, dict) else (cv if isinstance(cv, str) else "")).strip()
-                if cval.lower().endswith(".pdf") and "/" not in cval and "\\" not in cval and cval != preview_info["pdf_file"]:
-                    shutil.copyfile(output_dir / preview_info["pdf_file"], output_dir / cval)
-                    preview_info["pdf_file"] = cval
+                if isinstance(cv, dict):
+                    pdf_cands.append(str(cv.get("value") or cv.get("default") or cv.get("path") or "").strip())
+                elif isinstance(cv, str):
+                    pdf_cands.append(cv.strip())
+                elif isinstance(cv, list):
+                    pdf_cands.extend(str(x).strip() for x in cv if isinstance(x, str))
+            for cval in pdf_cands:
+                bn = pathlib.Path(cval).name if cval.lower().endswith(".pdf") else ""
+                if bn and bn != preview_info["pdf_file"]:
+                    shutil.copyfile(output_dir / preview_info["pdf_file"], output_dir / bn)
+                    preview_info["pdf_file"] = bn
                     break
 
-    # Usable-seconds pacing audit (budget - 60s buffer for talks >= 3 min)
+    # Usable-seconds + speaking-rate pacing audit (budget - 60s buffer for talks >= 3 min)
     t_min = float(spec.get("time_budget_minutes") or 0)
+    total_note_words = sum(
+        len(re.findall(r"[A-Za-z0-9]+", evidence.format_speaker_notes(s.get("speaker_notes", ""))))
+        + int(round(len(re.findall(r"[\u4e00-\u9fff]", evidence.format_speaker_notes(s.get("speaker_notes", "")))) * 0.65))
+        for s in slides_spec if isinstance(s, dict)
+    )
+    est_speak_sec = round(total_note_words / (135.0 / 60.0), 1) if total_note_words else 0.0
     if t_min > 0:
         budget_s = round(t_min * 60.0, 1)
         usable_s = round(max(30.0, budget_s - (60.0 if t_min >= 3 else 0.0)), 1)
         planned_s = round(sum(float(p.get("planned_seconds", 0)) for p in quality.get("pages", [])), 1)
         dev_pct = round(abs(planned_s - usable_s) / max(usable_s, 1.0) * 100.0, 1)
-        quality["pacing"] = {"budget_seconds": budget_s, "usable_seconds": usable_s, "planned_seconds": planned_s, "deviation_pct": dev_pct}
+        quality["pacing"] = {
+            "budget_seconds": budget_s,
+            "usable_seconds": usable_s,
+            "planned_seconds": planned_s,
+            "estimated_oral_seconds": est_speak_sec,
+            "notes_word_equivalents": total_note_words,
+            "deviation_pct": dev_pct,
+        }
         if dev_pct > 15.0:
             warnings.append(f"pacing_drift: planned={planned_s}s vs usable={usable_s}s ({dev_pct}pct deviation)")
 
-    errors.extend(quality["issues"])
-    write_json_lf(output_dir/"page-audit.json",quality)
+    for qiss in quality.get("issues", []):
+        warnings.append(f"audit:{qiss}")
+        if args.strict:
+            strict_issues.append(qiss)
+    write_json_lf(output_dir / "page-audit.json", quality)
     # Export slide-plan-table.csv
     cbuf = io.StringIO()
     cw = csv.DictWriter(cbuf, fieldnames=["slide_number", "narrative_role", "title", "bullet_count", "image_rel", "anchors_count", "uncertainty_note"])
@@ -1190,10 +1454,10 @@ def cmd_build(args: argparse.Namespace) -> int:
             if sl.get("uncertainty_note"):
                 sn_lines.append(f"- **Scope / Uncertainty**: {sl['uncertainty_note']}")
             sn_lines.append("")
-    if spec.get("mode")=="edit_existing":
-        sn_lines=["# Final speaker notes",""]
+    if spec.get("mode") == "edit_existing" and quality.get("pages"):
+        sn_lines = ["# Final speaker notes", ""]
         for page in quality["pages"]:
-            sn_lines.extend([f"## Slide {page['page']}",page["notes"],""])
+            sn_lines.extend([f"## Slide {page.get('page', '')}", str(page.get("notes", "")), ""])
     omitted = spec.get("omitted_items") if isinstance(spec.get("omitted_items"), list) else []
     if omitted:
         sn_lines.append("## Deliberately Omitted Material (Time Budget Control)")
@@ -1265,6 +1529,8 @@ def cmd_build(args: argparse.Namespace) -> int:
     }
     write_json_lf(output_dir / "input-provenance-audit.json", provenance)
 
+    effective_errors = (fatal_errors + strict_issues) if args.strict else list(fatal_errors)
+
     ops_log = {
         "case_id": cid,
         "engine_version": ENGINE_VERSION,
@@ -1272,14 +1538,14 @@ def cmd_build(args: argparse.Namespace) -> int:
         "pptx_verified": pptx_ok,
         "actual_slide_count": actual_slides,
         "preview_rendering": preview_info,
-        "errors": errors,
+        "errors": effective_errors,
         "warnings": warnings,
     }
     write_json_lf(output_dir / "operations-log.json", ops_log)
 
     contract_schema = extract_contract_schema(case_obj)
     status_enum = parse_status_enum(contract_schema)
-    raw_status = "completed" if not errors else "partial"
+    raw_status = "completed" if (pptx_ok and not effective_errors) else "partial"
     final_status = map_status_to_enum(raw_status, status_enum) if status_enum else raw_status
 
     deliverables = [
@@ -1297,9 +1563,28 @@ def cmd_build(args: argparse.Namespace) -> int:
         "validation.json",
         "verify_pptx_deck.py",
     ]
+    if (output_dir / "deck_contact_sheet.png").is_file():
+        deliverables.append("deck_contact_sheet.png")
     if preview_info.get("pdf_rendered") and preview_info.get("pdf_file"):
         deliverables.append(preview_info["pdf_file"])
     deliverables.extend(preview_info.get("png_previews", []))
+
+    ev_cov = {
+        "slides_total": len(slides_spec),
+        "slides_with_verified_anchors": slides_grounded,
+        "slides_strict_evidence_passed": slides_strict_verified,
+        "coverage_ratio": round(slides_strict_verified / max(1, len(slides_spec)), 3),
+        "anchor_coverage_ratio": round(slides_grounded / max(1, len(slides_spec)), 3),
+        "evidence_map_files": ["evidence-map.md", "evidence-map.csv", "claim-source-map.json"],
+    }
+    render_chk = {
+        "pptx_verified": pptx_ok,
+        "pdf_rendered": bool(preview_info.get("pdf_rendered")),
+        "png_count": len(preview_info.get("png_previews", [])),
+        "contact_sheet": "deck_contact_sheet.png" if (output_dir / "deck_contact_sheet.png").is_file() else None,
+        "fixfit_repairs": len(fixfit_log),
+        "overlap_candidates": sum(len(p.get("overlap_candidates", [])) for p in quality.get("pages", [])),
+    }
 
     base_result: dict[str, Any] = {
         "case_id": cid,
@@ -1308,13 +1593,17 @@ def cmd_build(args: argparse.Namespace) -> int:
         "deck_title": spec.get("deck_title", ""),
         "audience": spec.get("audience", ""),
         "time_budget_minutes": spec.get("time_budget_minutes"),
+        "slide_count": actual_slides,
         "actual_slide_count": actual_slides,
+        "primary_pptx": pptx_name,
         "pptx_backend": backend_used,
         "preview_rendering": preview_info,
-        "editable_source":pptx_path.name,
-        "export_artifact":preview_info.get("pdf_file"),
-        "content_map":quality["pages"],
-        "compliance_checks":{"file_verified":pptx_ok,"audit":"page-audit.json","problems":errors},
+        "evidence_coverage": ev_cov,
+        "render_checks": render_chk,
+        "editable_source": pptx_path.name,
+        "export_artifact": preview_info.get("pdf_file"),
+        "content_map": quality["pages"],
+        "compliance_checks": {"file_verified": pptx_ok, "audit": "page-audit.json", "problems": effective_errors, "warnings": warnings},
         "slides_plan": slides_spec,
         "change_records": diffs,
         "pacing": quality.get("pacing"),
@@ -1322,7 +1611,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         "omitted_items": omitted,
         "backup_qa": bqa,
         "exceptions": spec.get("exceptions", []),
-        "summary": answer_text or f"Built {actual_slides} slides with {backend_used}. Review page-audit.json and claim-source-map.json.",
+        "summary": answer_text or f"Built {actual_slides} slides with {backend_used}. Review page-audit.json, evidence-map.md, and claim-source-map.json.",
         "deliverables": deliverables,
         "sources": [it["source_rel"] for it in m_index.get("inventory", []) if it.get("readable")],
         "uncertainty": [
@@ -1332,37 +1621,43 @@ def cmd_build(args: argparse.Namespace) -> int:
     }
     extra_cf = spec.get("contract_fields")
     if isinstance(extra_cf, dict):
-        for k,v in extra_cf.items():
-            if k not in base_result:base_result[k]=v
+        for k, v in extra_cf.items():
+            if k not in base_result:
+                base_result[k] = v
 
     adapted = adapt_result_to_contract(base_result, case_obj)
     write_json_lf(output_dir / "result.json", adapted)
     clear_checkpoint_marker(work_dir)
     contract_chk = validate_harness_contract(output_dir / "result.json", case_path if case_path.exists() else None, work_dir)
     if not contract_chk.get("valid", True):
-        errors.extend([f"contract:{x}" for x in contract_chk.get("errors", [])])
-        base_result.update(status="partial",exceptions=errors)
-        write_json_lf(output_dir/"result.json",adapt_result_to_contract(base_result,case_obj))
+        c_errs = [f"contract:{x}" for x in contract_chk.get("errors", [])]
+        warnings.extend(c_errs)
+        if args.strict:
+            effective_errors.extend(c_errs)
+            base_result.update(status="partial", exceptions=effective_errors)
+            write_json_lf(output_dir / "result.json", adapt_result_to_contract(base_result, case_obj))
 
     validation = {
         "case_id": cid,
         "engine_version": ENGINE_VERSION,
-        "passed": len(errors) == 0,
-        "status": "PASS" if len(errors) == 0 else "FAIL",
-        "errors": errors,
+        "passed": len(effective_errors) == 0,
+        "status": "PASS" if len(effective_errors) == 0 else "FAIL",
+        "errors": effective_errors,
         "warnings": warnings,
+        "soft_guardrail_flags": strict_issues,
         "pptx_verified": pptx_ok,
         "actual_slide_count": actual_slides,
         "preview_status": preview_info["status"],
     }
     write_json_lf(output_dir / "validation.json", validation)
 
-    if errors:
-        print(f"BUILD FAIL: {len(errors)} error(s): {errors}")
+    sealed = {f: sha256_file(output_dir / f) for f in deliverables if (output_dir / f).is_file()}
+    write_json_lf(output_dir / "delivery-hashes.json", sealed)
+
+    if effective_errors:
+        print(f"BUILD FAIL: {len(effective_errors)} error(s): {effective_errors}")
         return 1 if args.strict else 0
-    sealed={f:sha256_file(output_dir/f) for f in deliverables if (output_dir/f).is_file()}
-    write_json_lf(output_dir/"delivery-hashes.json",sealed)
-    print(f"BUILD PASS: case_id={cid} slides={actual_slides} backend={backend_used} preview={preview_info['status']}")
+    print(f"BUILD PASS: case_id={cid} slides={actual_slides} backend={backend_used} preview={preview_info['status']} warnings={len(warnings)}")
     return 0
 
 

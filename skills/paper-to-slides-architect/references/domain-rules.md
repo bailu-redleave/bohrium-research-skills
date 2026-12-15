@@ -1,4 +1,4 @@
-# 学术 PPT 工程领域规则与规格字段字典（v2.0）
+# 学术 PPT 工程领域规则与规格字段字典（v3.1.0）
 
 ## 1. 证据锚定与易混数据核对
 - **物理定位规则**：PDF 锚点填 `page` 与 `locator: "p. 3"`（二者必须一致）；Markdown 填精确唯一章节标题或 `L8-L12`；CSV/纯文本填行号 `L3`；源 PPTX 填 `slide` 与 `locator: "Slide 2"`。同一范围内重复短句须补上下文消除歧义。
@@ -8,7 +8,10 @@
   - 图表单元格溯源：`chart.evidence: [{"label": "East", "series": "Reading", "unit": "mm", "anchor": 1}]`（加 `require_all_cells: true` 核查全部单元格）；
   - 下溢保护：图表非零极小值若在 float 下溢为 0 会主动报错，须先按声明单位换算。
 
-## 2. 媒体入口与对象级编辑 / 迁移约束
+## 2. 视觉组件、媒体入口与对象级编辑 / 迁移约束
+- **`kpi_cards`**：顶部定量摘要卡片条（最多 4 张），格式 `[{"label": "C2+ FE", "value": "88.4 ± 0.8%", "delta": "+40.2 pp vs Bare Cu"}]`，引擎自动依据标题占位符底边计算卡片位置并将正文/媒体下移防遮挡；卡片数值同样纳入证据核查。
+- **`media_side`**：`"left"`（左图右结论）或 `"right"`（左要点右图表/表格，默认）；自动保留页眉与页底来源脚注安全带。
+- **`table`**：`{"headers": [...], "rows": [...]}` 或 `{"source_rel": "results.csv", "columns": [...], "max_rows": 8}`；采用比例归一化列宽（`sum(widths) == total_w`，杜绝第 0 列压扁），并自动继承母版主题强调色。
 - **`chart`**：`{"source_rel": "data.csv", "category": "Site", "series": ["Rainfall (mm)"], "kind": "column|bar|line", "axis_title": "...", "axis_format": "0.0%"}`。
 - **`pdf_crop`**：`{"source_rel": "paper.pdf", "page": 3, "rect_pt": [40, 100, 490, 370]}`（未旋转页左上角为原点的 PDF 点坐标，须配 `caption` 与同文件同页锚点）。
 - **`edit_existing` 局部编辑（`patches` + `chart`）**：
@@ -17,8 +20,9 @@
 - **`transfer` 跨模板对象迁移**：
   - `{"slide": 2, "shape_id": 7, "preserve_crop": true, "direct_labels": false}`：支持原生简单图表（保留内嵌工作簿、图例位置与轴顺序）、无合并单元格表格与原图；裁剪图须确认后设 `preserve_crop: true`；旋转/翻转/蒙版图须人工复核。
 
-## 3. 控时、结构化讲稿与自动 `fixfit`
-- **控时**：`time_budget_minutes >= 3` 时，`usable_seconds = time_budget_minutes * 60 - 60`，`page-audit.json` 自动计算总 `seconds` 与 `usable_seconds` 偏差。
+## 3. 控时、结构化讲稿、非阻断构建与安全 `fixfit`
+- **非阻断交付**：默认模式（无 `--strict`）下，所有非致命格式/密度/锚点提示降级为 `validation.json["warnings"]`，只要 `slides[]` 非空即完整输出 `.pptx`、PDF/PNG 预览、`deck_contact_sheet.png`、`evidence-map.md/.csv`、`speaker-notes.md` 与 `delivery-hashes.json`。
+- **控时**：`time_budget_minutes >= 3` 时，`usable_seconds = time_budget_minutes * 60 - 60`，`page-audit.json` 同时核算计划秒数与口语语速估算时长（英文约 135 词/分、中文约 210 字/分）。
 - **结构化讲稿**：`speaker_notes` 可填纯字符串，也可填 `{"transition": "承上启下句", "emphasis": "读图与核心结论强调", "backup": "延伸细节与边界提醒"}`；讲稿内计时提示（如 `60 seconds`、`Slide 2`）不会误触发论文数值报错；若讲稿与要点 Jaccard > 0.72 会给出非阻断去复读预警。
 - **省略日志与敌对 Q&A**：顶层可写 `omitted_items: ["省略内容及原因"]` 与 `backup_qa: [{"question": "混杂因素/外推性提问", "answer": "有据回应"}]`，自动汇入 `speaker-notes.md` 与 `result.json`。
-- **自动 `fixfit`**：`from_template` 模式下 LibreOffice 导出 PDF 后若 PyMuPDF 检出文本越界或裁切，自动对溢出页执行最多 2 轮定点缩字（保底正文 `11–12 pt`、标题 `18–20 pt`）与收行距并重渲 PDF，修复轨迹写入 `page-audit.json["fixfit_repairs"]`。
+- **标题/页脚零误伤 `fixfit`**：`from_template` 模式下 LibreOffice 导出真 PDF 后，PyMuPDF 排除页眉/页脚安全带仅检出正文区真实出界，最多执行 2 轮温和正文缩调（严禁触碰 `idx == 0` 标题、页脚/页码占位符与母版继承字号，正文保底 `>= 13 pt`），修复轨迹写入 `page-audit.json["fixfit_repairs"]`。

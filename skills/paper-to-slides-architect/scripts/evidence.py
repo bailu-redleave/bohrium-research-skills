@@ -1,11 +1,15 @@
 """Ground slide claims in explicit sources, page fragments and table cells."""
+from __future__ import annotations
 import sys
 sys.dont_write_bytecode=True
 import csv, hashlib, math, re, unicodedata
 from pathlib import Path
 
 def source(root,rel):
-    p=(root/rel).resolve()
+    clean_rel = str(rel or "").strip()
+    if clean_rel.startswith("./"):
+        clean_rel = clean_rel[2:]
+    p=(root/clean_rel).resolve()
     if not p.is_relative_to(root.resolve()) or not p.is_file():raise ValueError("source unavailable: "+str(rel))
     return p
 
@@ -58,6 +62,10 @@ def locate(text,a):
         if first<0 or last<=first or last>len(lines):raise ValueError("invalid line span")
     elif heads:
         match=[j for j,title in heads if norm(title).casefold()==loc.casefold()]
+        if not match:
+            sub_match=[j for j,title in heads if loc.casefold() in norm(title).casefold()]
+            if len(sub_match)==1:
+                match=sub_match
         if len(match)!=1:raise ValueError("use unique Markdown heading or Lx-Ly: "+loc)
         first=match[0]
         depth=len(lines[first])-len(lines[first].lstrip("#"))
@@ -94,7 +102,82 @@ def locate(text,a):
     # Only the matched paragraph in a named section; a physical page alone is not a numeric citation.
     context=norm("\n".join(lines[start:end+1])) if end-start<5 else q
     if len(context)>1200 or q not in context:context=q
-    return {"source":a["source_rel"],"locator":loc,"lines":[start+1,end+1],"quote":q,"context":context}
+    col_units = _extract_table_row_column_units(lines, start, end, str(a.get("source_rel") or ""))
+    return {"source":a["source_rel"],"locator":loc,"lines":[start+1,end+1],"quote":q,"context":context,"table_col_units":col_units}
+
+
+_HDR_UNIT_PATTERNS = [
+    (re.compile(r"\((%|‰|°C|°F|µg|μg|mg|kg|km|mL|μL|µL|mV|kPa|MPa|ms|min|nm|mm|cm|GHz|MHz|kHz|Hz|mA|mol|ppm|mmol|mM|μM|µM|g|h|s|L|V|K|W|Pa|d)(?:\s+cm[-−]2|/[A-Za-z0-9²³μµ]+)?\)", re.I), 1),
+    (re.compile(r"(?:^|_)pct(?:$|_)", re.I), "%"),
+    (re.compile(r"(?:^|_)mA(?:$|_)", re.I), "mA"),
+    (re.compile(r"(?:^|_)mV(?:$|_)", re.I), "mV"),
+    (re.compile(r"(?:^|_)V(?:$|_)"), "V"),
+    (re.compile(r"(?:^|_)nm(?:$|_)", re.I), "nm"),
+    (re.compile(r"(?:^|_)mg(?:$|_)", re.I), "mg"),
+    (re.compile(r"(?:^|_)mL(?:$|_)", re.I), "mL"),
+    (re.compile(r"(?:^|_)h(?:$|_)", re.I), "h"),
+]
+
+
+def _unit_from_col_header(hdr: str) -> str:
+    h = norm(hdr)
+    for pat, repl in _HDR_UNIT_PATTERNS:
+        m = pat.search(h)
+        if m:
+            u = m.group(repl) if isinstance(repl, int) else repl
+            return u.replace("µ", "μ")
+    return ""
+
+
+def _resolve_hdr_col_units(hdr_cells: list[str]) -> list[str]:
+    col_units = [_unit_from_col_header(h) for h in hdr_cells]
+    for ci, h in enumerate(hdr_cells):
+        if not col_units[ci] and ci > 0 and col_units[ci - 1] and re.search(r"(?:^|[_\s\-])(?:sd|std|se|sem|err|error|ci)$", h.strip(), re.I):
+            col_units[ci] = col_units[ci - 1]
+    return col_units
+
+
+def _extract_table_row_column_units(lines: list[str], start: int, end: int, source_rel: str) -> list[tuple[str, str]]:
+    """When an anchor matches a Markdown table row or CSV/TSV row, bind each column's declared header unit
+    STRICTLY to the unitless number in that exact column (never loosening cross-unit mismatch checks)."""
+    out: list[tuple[str, str]] = []
+    if not lines or start < 0 or start >= len(lines):
+        return out
+    first_ln = lines[start].strip()
+    if first_ln.startswith("|") and first_ln.count("|") >= 2:
+        # Walk upward to find the Markdown table header row immediately above the separator/data rows
+        hdr_idx = start - 1
+        while hdr_idx >= 0 and lines[hdr_idx].strip().startswith("|"):
+            hdr_idx -= 1
+        hdr_idx += 1
+        if hdr_idx <= end and lines[hdr_idx].strip().startswith("|"):
+            hdr_cells = [c.strip() for c in lines[hdr_idx].strip().strip("|").split("|")]
+            col_units = _resolve_hdr_col_units(hdr_cells)
+            for r_i in range(max(hdr_idx + 1, start), min(len(lines), end + 1)):
+                ln = lines[r_i].strip()
+                if not ln.startswith("|") or re.fullmatch(r"[\|\s:\-]+", ln):
+                    continue
+                cells = [c.strip() for c in ln.strip("|").split("|")]
+                for ci, cell in enumerate(cells):
+                    if ci < len(col_units) and col_units[ci]:
+                        for n, u in quantities(cell):
+                            if not u:
+                                out.append((n, col_units[ci]))
+    elif source_rel.lower().endswith((".csv", ".tsv")) and end >= 1:
+        delim = "\t" if source_rel.lower().endswith(".tsv") else ","
+        try:
+            hdr_cells = next(csv.reader([lines[0]], delimiter=delim))
+            col_units = _resolve_hdr_col_units(hdr_cells)
+            for r_i in range(max(1, start), min(len(lines), end + 1)):
+                cells = next(csv.reader([lines[r_i]], delimiter=delim))
+                for ci, cell in enumerate(cells):
+                    if ci < len(col_units) and col_units[ci]:
+                        for n, u in quantities(cell):
+                            if not u:
+                                out.append((n, col_units[ci]))
+        except Exception:
+            pass
+    return out
 
 # Keep compound units intact, so a changed denominator cannot pass on matching numerators.
 NUM=re.compile(r"(?<![A-Za-z0-9_])([+\-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*((?:%|‰|°C|°F|µg|μg|mg|kg|km|mL|μL|µL|[fpnuμµmkMGT]?(?:W|V|A|Pa|J|Hz|Ω|mol|M)|mV|kPa|MPa|ms|min|nm|mm|cm|GHz|MHz|kHz|Hz|mA|mol|ppm|mmol|mM|μM|µM|g|h|s|L|V|K|C|m|W|Pa|d|years?|stations?)(?:/(?:[μµumk]?g|[μµum]?L|m[lL]|mol|m[²³]?|s|min|d|h|yr|km[²³]?))?)?(?![a-zA-Z0-9_])")
@@ -144,13 +227,28 @@ def notes_jaccard(bullets, notes_text):
         return 0.0
     return round(len(b_toks & n_toks) / float(len(b_toks | n_toks)), 3)
 
+PM_UNIT_RE = re.compile(
+    r"(?<![A-Za-z0-9_])([+\-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*(?:±|\+/-)\s*"
+    r"([+\-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*"
+    r"((?:%|‰|°C|°F|µg|μg|mg|kg|km|mL|μL|µL|[fpnuμµmkMGT]?(?:W|V|A|Pa|J|Hz|Ω|mol|M)|mV|kPa|MPa|ms|min|nm|mm|cm|GHz|MHz|kHz|Hz|mA|mol|ppm|mmol|mM|μM|µM|g|h|s|L|V|K|C|m|W|Pa|d|years?|stations?)(?:/(?:[μµumk]?g|[μµum]?L|m[lL]|mol|m[²³]?|s|min|d|h|yr|km[²³]?))?)(?![a-zA-Z0-9_])"
+)
+
 def quantities(text):
     out=[]
     for line in str(text).splitlines():
         # Scientific publishers group thousands with spaces.
         val=re.sub(r"(?<![\d.])(\d{1,3})(?:[ \u2009\u202f\u00a0]\d{3})+(?!\d)",lambda m:re.sub(r"\s","",m[0]),norm(line))
+        pm_units={}
+        for pm in PM_UNIT_RE.finditer(val):
+            n1, _n2, u_shared = pm.group(1).replace(",",""), pm.group(2).replace(",",""), pm.group(3).replace("µ","μ")
+            if u_shared:
+                pm_units[n1] = u_shared
         for n,u in NUM.findall(val):
-            out.append((n.replace(",",""),u.replace("µ","μ")))
+            nc = n.replace(",","")
+            uc = u.replace("µ","μ")
+            if not uc and nc in pm_units:
+                uc = pm_units[nc]
+            out.append((nc,uc))
     return out
 
 def chart_rows(root,cfg):
@@ -170,8 +268,9 @@ def chart_rows(root,cfg):
     if not labels or len(set(labels))!=len(labels) or not all(labels):raise ValueError("category keys must be unique and nonempty")
     def number(token):
         from decimal import Decimal
-        v=float(token)
-        if v==0 and Decimal(token)!=0:raise ValueError("chart underflow; rescale with declared units")
+        clean_tok = str(token).strip().replace(",", "")
+        v=float(clean_tok)
+        if v==0 and Decimal(clean_tok)!=0:raise ValueError("chart underflow; rescale with declared units")
         return v
     values={k:[number(r[k]) for r in rows] for k in keys}
     if not all(math.isfinite(x) for col in values.values() for x in col):raise ValueError("non-finite chart value")
@@ -192,7 +291,7 @@ def check_slide(slide,texts,root):
         if not slide.get("caption") or not any(a["source_rel"]==crop["source_rel"] and a.get("page")==crop["page"] for a in anchors):
             raise ValueError("PDF crop requires caption and explicit same-page anchor")
     rows=chart_rows(root,slide["chart"]) if slide.get("chart") else None
-    values=[quantities(x["context"]) for x in spans]
+    values=[quantities(x["context"]) + list(x.get("table_col_units") or []) for x in spans]
     notes_str = format_speaker_notes(slide.get("speaker_notes", ""))
     tbl_cells = []
     if isinstance(slide.get("table"), dict) and not slide["table"].get("source_rel"):
@@ -200,15 +299,24 @@ def check_slide(slide,texts,root):
         for row in slide["table"].get("rows", []):
             if isinstance(row, list):
                 tbl_cells.extend(str(c) for c in row)
-    body=[slide.get("title",""),*slide.get("bullets",[]),slide.get("caption",""),notes_str,*tbl_cells]
+    kpi_cells = []
+    for kc in slide.get("kpi_cards", []) or []:
+        if isinstance(kc, dict):
+            for kf in ("label", "value", "delta"):
+                if kc.get(kf):
+                    kpi_cells.append(str(kc[kf]))
+    def _clean_md(s):
+        return re.sub(r"\*\*([^*]+)\*\*", r"\1", str(s or ""))
+    body=[_clean_md(slide.get("title","")),*[_clean_md(b) for b in slide.get("bullets",[])],_clean_md(slide.get("caption","")),_clean_md(notes_str),*[_clean_md(c) for c in tbl_cells],*[_clean_md(k) for k in kpi_cells]]
     body.extend(p["new"] for p in slide.get("patches",[]))
     # Strip pure structural references (Fig. 2, Table 1, Section 3) & speaker-note pacing markers before numeric grounding
     claim_sources = [
-        strip_structural_refs(slide.get("title","")),
-        *[strip_structural_refs(b) for b in slide.get("bullets",[])],
-        strip_structural_refs(slide.get("caption","")),
-        strip_structural_refs(strip_staging_numbers(notes_str)),
-        *tbl_cells,
+        strip_structural_refs(_clean_md(slide.get("title",""))),
+        *[strip_structural_refs(_clean_md(b)) for b in slide.get("bullets",[])],
+        strip_structural_refs(_clean_md(slide.get("caption",""))),
+        strip_structural_refs(strip_staging_numbers(_clean_md(notes_str))),
+        *[_clean_md(c) for c in tbl_cells],
+        *[strip_structural_refs(_clean_md(k)) for k in kpi_cells],
     ]
     claim_sources.extend(p["new"] for p in slide.get("patches",[]))
     claims=quantities("\n".join(claim_sources))
@@ -226,7 +334,13 @@ def check_slide(slide,texts,root):
             if limit not in cited_limits:raise ValueError("unsupported threshold direction: "+"".join(limit))
     matched=[]
     for num,unit in dict.fromkeys(claims):
-        where=[j+1 for j,v in enumerate(values) if any(n==num and (not unit or u==unit) for n,u in v)]
+        where=[
+            j+1 for j,v in enumerate(values)
+            if any(
+                n==num and (not unit or u==unit)
+                for n,u in v
+            )
+        ]
         if not where:raise ValueError("unsupported number or unit at cited lines: "+num+unit)
         matched.append({"value":num,"unit":unit,"anchor_ids":where})
     links=[]
