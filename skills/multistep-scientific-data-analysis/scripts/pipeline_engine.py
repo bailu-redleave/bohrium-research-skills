@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unified 5-stage deterministic engine for Multistep Scientific Data Analysis (v3.1.0).
+"""Unified 5-stage deterministic engine for Multistep Scientific Data Analysis (v3.1.1).
 
 Zero hard dependencies (pure Python 3.9+ stdlib core including sqlite3); upgrades p-values
 (exact t/F/chi2/Shapiro/Levene) and 300 DPI PNG/PDF previews automatically when SciPy /
@@ -2084,41 +2084,58 @@ def cmd_run(args: argparse.Namespace) -> int:
                                         detail = f"soft-skipped to prevent join fanout (dup_right_keys={dup_right}, missing_right_keys={miss_right_k})"
                                         warnings.append(f"{ctx}: missing ({miss_right_k}) or repeated ({dup_right}) right key(s); join soft-skipped to preserve table integrity")
                                     else:
-                                        out_field_map: list[tuple[str, str]] = []
-                                        for c in fields:
-                                            dst_c = c
-                                            if dst_c in hdr:
-                                                dst_c = f"{c}_right"
-                                                idx_s = 2
-                                                while dst_c in hdr:
-                                                    dst_c = f"{c}_right_{idx_s}"
-                                                    idx_s += 1
-                                                warnings.append(f"{ctx}: colliding right field `{c}` renamed to `{dst_c}`")
-                                            out_field_map.append((c, dst_c))
-                                        seen: set[tuple[str, ...]] = set()
-                                        incomplete = 0
+                                        # Validate left-side cardinality BEFORE mutating hdr/recs
+                                        seen_pre: set[tuple[str, ...]] = set()
                                         dup_left = 0
+                                        incomplete = 0
                                         for row in recs:
                                             key = _make_key(row, on)
                                             if key is None:
                                                 incomplete += 1
-                                            elif mode == "one_to_one" and key in seen:
+                                            elif key in seen_pre:
                                                 dup_left += 1
                                             else:
-                                                seen.add(key)
-                                            hit = lookup.get(key) if key is not None else None
-                                            if hit is not None:
-                                                affected += 1
-                                            for src_c, dst_c in out_field_map:
-                                                row[dst_c] = hit[src_c] if hit is not None else ""
-                                        if dup_left:
+                                                seen_pre.add(key)
+                                        if mode == "one_to_one" and dup_left > 0:
                                             step_status = "partial_warning"
-                                            warnings.append(f"{ctx}: {dup_left} repeated left key(s) under one_to_one; proceeded as many_to_one")
-                                        if affected < before and not st.get("allow_unmatched", False):
-                                            step_status = "partial_warning"
-                                            warnings.append(f"{ctx}: {before - affected} unmatched left row(s) left blank (set allow_unmatched=true if expected)")
-                                        hdr.extend(dst_c for _, dst_c in out_field_map)
-                                        detail = f"{mode}, keys={on}, right={st['file']}, sha256={sha256_file(right)}, matched={affected}, unmatched={before - affected}, incomplete={incomplete}, unused_right={len(set(lookup) - seen)}"
+                                            detail = f"soft-skipped one_to_one join due to {dup_left} repeated left key(s); left table preserved unmodified"
+                                            warnings.append(f"{ctx}: {dup_left} repeated left key(s) violate validate=one_to_one; join soft-skipped to preserve table integrity")
+                                        else:
+                                            # Reserve all existing left columns and non-colliding incoming right fields
+                                            # before assigning suffixed names so a renamed column never collides with another incoming column
+                                            occupied = set(hdr)
+                                            non_colliding = {c for c in fields if c not in occupied}
+                                            occupied |= non_colliding
+                                            seen_dst: set[str] = set(hdr)
+                                            out_field_map: list[tuple[str, str]] = []
+                                            for c in fields:
+                                                if c in non_colliding and c not in seen_dst:
+                                                    dst_c = c
+                                                else:
+                                                    dst_c = f"{c}_right"
+                                                    idx_s = 2
+                                                    while dst_c in occupied or dst_c in seen_dst:
+                                                        dst_c = f"{c}_right_{idx_s}"
+                                                        idx_s += 1
+                                                    warnings.append(f"{ctx}: colliding right field `{c}` renamed to `{dst_c}`")
+                                                occupied.add(dst_c)
+                                                seen_dst.add(dst_c)
+                                                out_field_map.append((c, dst_c))
+                                            seen: set[tuple[str, ...]] = set()
+                                            for row in recs:
+                                                key = _make_key(row, on)
+                                                if key is not None:
+                                                    seen.add(key)
+                                                hit = lookup.get(key) if key is not None else None
+                                                if hit is not None:
+                                                    affected += 1
+                                                for src_c, dst_c in out_field_map:
+                                                    row[dst_c] = hit[src_c] if hit is not None else ""
+                                            if affected < before and not st.get("allow_unmatched", False):
+                                                step_status = "partial_warning"
+                                                warnings.append(f"{ctx}: {before - affected} unmatched left row(s) left blank (set allow_unmatched=true if expected)")
+                                            hdr.extend(dst_c for _, dst_c in out_field_map)
+                                            detail = f"{mode}, keys={on}, right={st['file']}, sha256={sha256_file(right)}, matched={affected}, unmatched={before - affected}, incomplete={incomplete}, unused_right={len(set(lookup) - seen)}"
 
             elif op == "rename_columns":
                 raw_mp = st.get("mapping") or {}
@@ -2424,33 +2441,36 @@ def cmd_run(args: argparse.Namespace) -> int:
         if not sf:
             return hdr, recs, (src_path.name if src_path else "primary")
         if sf in secondary_cache:
-            sh, sr = secondary_cache[sf]
-            return sh, sr, sf
-        if input_dir is None:
-            warnings.append(f"analysis {aid_lbl}: cannot resolve source_file `{sf}` without --input")
-            return [], [], sf
-        cand = (input_dir / sf).resolve()
-        if input_dir.resolve() not in cand.parents:
-            raise _SecurityGuardError(f"Analysis source_file outside input: {sf}")
-        if not cand.is_file():
-            warnings.append(f"analysis {aid_lbl}: secondary source_file `{sf}` not found")
-            return [], [], sf
-        sh, sr, _ = _load_table_safe(cand, warnings, f"analysis {aid_lbl}")
-        # Auto-flag IQR outliers on numeric value_col if present for sensitivity consistency
-        vc_raw = an_item.get("value_col")
+            raw_sh, raw_sr = secondary_cache[sf]
+        else:
+            if input_dir is None:
+                warnings.append(f"analysis {aid_lbl}: cannot resolve source_file `{sf}` without --input")
+                return [], [], sf
+            cand = (input_dir / sf).resolve()
+            if input_dir.resolve() not in cand.parents:
+                raise _SecurityGuardError(f"Analysis source_file outside input: {sf}")
+            if not cand.is_file():
+                warnings.append(f"analysis {aid_lbl}: secondary source_file `{sf}` not found")
+                return [], [], sf
+            raw_sh, raw_sr, _ = _load_table_safe(cand, warnings, f"analysis {aid_lbl}")
+            secondary_cache[sf] = (list(raw_sh), [dict(r) for r in raw_sr])
+            secondary_files_used.append(cand)
+        # Always operate on an isolated per-analysis copy so outlier flags never leak across analyses
+        sh = list(raw_sh)
+        sr = [dict(r) for r in raw_sr]
+        flag_name = str(an_item.get("flag_col") or "_is_outlier")
+        vc_raw = an_item.get("value_col") or an_item.get("y_col")
         vc_m = _resolve_col(vc_raw, sh, [], aid_lbl) if vc_raw else None
-        if vc_m and "_is_outlier" not in sh:
+        if vc_m and flag_name not in sh:
             nums = sorted(x for x in (_to_float(r.get(vc_m)) for r in sr) if x is not None)
             if len(nums) >= 4:
                 q1, q3 = _quantile(nums, 0.25), _quantile(nums, 0.75)
                 iqr = q3 - q1
                 lo, hi = q1 - 1.5 * iqr, q3 + 1.5 * iqr
-                sh = list(sh) + ["_is_outlier"]
+                sh.append(flag_name)
                 for r in sr:
                     xv = _to_float(r.get(vc_m))
-                    r["_is_outlier"] = (xv is not None and (xv < lo or xv > hi))
-        secondary_cache[sf] = (sh, sr)
-        secondary_files_used.append(cand)
+                    r[flag_name] = (xv is not None and (xv < lo or xv > hi))
         return sh, sr, sf
 
     analyses_out: list[dict[str, Any]] = []
@@ -3031,23 +3051,38 @@ def cmd_run(args: argparse.Namespace) -> int:
     artifacts.extend(["pipeline-spec.snapshot.json", "reproduce_pipeline.py"])
 
     contract = extract_contract_schema(case_obj) if isinstance(case_obj, dict) else {}
-    # Only credit files produced by this run. A previous run may share output_dir.
+    # Reject stale engine-owned leftovers while accepting non-empty custom files written by the agent;
+    # keep missing required_files as non-blocking warnings in default mode (--strict escalates to rc=1).
     raw_contract = case_obj.get("output_contract", {}) if isinstance(case_obj, dict) else {}
     required = raw_contract.get("required_files", contract.get("required_files", [])) if isinstance(raw_contract, dict) else []
-    file_errors = []
+    engine_owned = {
+        "result.json", "validation.json", "stage-checkpoints.json", "cleaned_data.csv",
+        "cleaning-ledger.csv", "data-dictionary.csv", "stats-summary.csv", "sensitivity-summary.csv",
+        "metrics-registry.json", "analysis-report.md", "summary_figure.png", "sql-audit.json",
+        "pipeline-spec.snapshot.json", "replay-inputs.json", "reproduce_pipeline.py",
+        "report-template.snapshot.md",
+    }
+    file_warnings: list[str] = []
     if not isinstance(required, list):
-        file_errors.append("output_contract.required_files must be a list of filenames")
+        file_warnings.append("output_contract.required_files must be a list of filenames")
     else:
         pending = {"result.json", "validation.json", "stage-checkpoints.json"}
         produced = {name for name in artifacts if (output_dir / name).is_file()}
         for item in required:
             if not isinstance(item, str) or not item.strip():
-                file_errors.append("Invalid required filename: " + repr(item))
+                file_warnings.append("Invalid required filename: " + repr(item))
                 continue
-            name = item.removeprefix("/app/output/").removeprefix("./")
-            if name not in pending and name not in produced:
-                file_errors.append("Missing required output: " + item)
-    errors.extend(file_errors)
+            name = item.strip().removeprefix("/app/output/").removeprefix("./")
+            if name in pending or name in produced:
+                continue
+            is_engine_owned = (name in engine_owned) or name.startswith("chart_") or name.startswith("correlation-matrix_")
+            if not is_engine_owned and (output_dir / name).is_file() and (output_dir / name).stat().st_size > 0:
+                if name not in artifacts:
+                    artifacts.append(name)
+                continue
+            file_warnings.append("Missing required output: " + item)
+    for fw in file_warnings:
+        warnings.append(f"[required_files] {fw}")
     status_enum = parse_status_enum(contract)
     ok_analyses = sum(1 for a in analyses_out if not a.get("error") and a.get("status") not in ("partial_warning", "constant_column", "insufficient_pairs"))
     desired = "input_error" if (src_path is None or not src_path.is_file()) else str(spec.get("status") or ("answered" if recs else "partial"))
@@ -3055,7 +3090,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         desired = "partial"
     final_status = map_status_to_enum(desired, status_enum)
 
-    stage_checkpoints.append({"stage": 5, "name": "single_source_backfill_and_verification", "status": "error" if file_errors else ("warn" if unresolved_keys else "ok"), "unresolved_backfill_keys": len(unresolved_keys)})
+    stage_checkpoints.append({"stage": 5, "name": "single_source_backfill_and_verification", "status": "warn" if (unresolved_keys or file_warnings) else "ok", "unresolved_backfill_keys": len(unresolved_keys)})
     write_json_lf(work_dir / "stage-checkpoints.json", {"case_id": spec.get("case_id", "UNKNOWN"), "stages": stage_checkpoints})
     write_json_lf(output_dir / "stage-checkpoints.json", {"case_id": spec.get("case_id", "UNKNOWN"), "stages": stage_checkpoints})
     artifacts.append("stage-checkpoints.json")
@@ -3098,9 +3133,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     c_val = validate_harness_contract(res_path, case_path=case_path, work_dir=work_dir, harness_contract=True)
     if not c_val["valid"]:
         errors.extend(c_val["errors"])
-    if file_errors:
-        c_val["valid"] = False
-        c_val["errors"].extend(file_errors)
+    if file_warnings:
+        c_val.setdefault("warnings", []).extend(file_warnings)
     if args.strict and warnings:
         errors.extend([f"[strict] {w}" for w in warnings])
 

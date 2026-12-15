@@ -1,6 +1,6 @@
 # Reviewer Guide（5 分钟离线复核手册）
 
-本手册用于快速核验 `multistep-scientific-data-analysis` **v3.1.0** 的纯离线自包含性、只读 SQLite 安全防护、非安全单步容错、非静默清洗账本、完整统计与回归诊断、可编辑图表与字节级可复现同源回填能力。
+本手册用于快速核验 `multistep-scientific-data-analysis` **v3.1.1** 的纯离线自包含性、只读 SQLite 安全防护、非安全单步容错、非静默清洗账本、完整统计与回归诊断、可编辑图表与字节级可复现同源回填能力。
 
 ## 1. CLI 冒烟与只读目录防呆（~10 秒）
 

@@ -64,7 +64,8 @@ class TestPipelineV3(unittest.TestCase):
             self.assertEqual(mreg["SQL1.total_rows"], 24)
             self.assertTrue((out / "sensitivity-summary.csv").is_file())
             self.assertTrue((out / "chart_A2_scatter.svg").is_file())
-            self.assertEqual((out / "summary_figure.png").is_file(), find_spec("matplotlib") is not None)
+            has_overview = find_spec("matplotlib") is not None and find_spec("PIL") is not None
+            self.assertEqual((out / "summary_figure.png").is_file(), has_overview)
             rep = (out / "analysis-report.md").read_text(encoding="utf-8")
             self.assertIn("SQLite rows=24", rep)
             self.assertIn("Outlier Sensitivity Audit", rep)

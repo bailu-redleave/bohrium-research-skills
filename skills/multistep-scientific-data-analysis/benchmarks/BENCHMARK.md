@@ -1,4 +1,4 @@
-# Offline Same-Input Ablation Benchmark (`multistep-scientific-data-analysis` v2.0.0)
+# Offline Same-Input Ablation Benchmark (`multistep-scientific-data-analysis` v3.1.1)
 
 > **声明**：全部输入为脚本实时生成的**合成 CSV 与临时 SQLite 表**，仅用于离线核验本 Skill 的确定性工程能力，**不冒充平台正式隐藏案例或正式得分**。
 

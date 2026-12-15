@@ -3,11 +3,11 @@ name: multistep-scientific-data-analysis
 description: Reproducible 5-stage scientific data analysis orchestrator for CSV/TSV/JSON tables and read-only SQLite databases. Performs immutable input snapshotting, full-column profiling, CSV-vs-SQLite parity auditing, non-blocking cleaning & join ledgers with fuzzy column recovery, assumption-checked parametric/non-parametric statistics (Welch t, exact DP Mann-Whitney U, Welch/one-way ANOVA, Kruskal-Wallis + Holm post-hoc, exact 2x2 Fisher, OLS with SE/CI/VIF/Breusch-Pagan/Shapiro/5-fold CV, correlation heatmaps), editable SVG/300-DPI PNG charts, single-source {{metric_key}} report backfill, and reproduce_pipeline.py delivery.
 license: MIT
 metadata:
-  version: "3.1.0"
+  version: "3.1.1"
   compatibility: "Python 3.9+ stdlib core (incl. sqlite3); optional NumPy/SciPy/Matplotlib/Pillow"
 ---
 
-# 多步骤科研数据分析编排引擎（Multistep Scientific Data Analysis v3.1）
+# 多步骤科研数据分析编排引擎（Multistep Scientific Data Analysis v3.1.1）
 
 > 预算护栏：**64 请求 / 900 秒 / 16,384 tokens**。坚持 **2 命令闭环（`init` 全列画像并预填 4 步开箱骨架 → 按需微调 `pipeline-spec.json` 与 `report-template.md` → `run` 非阻断执行、出图、同源回填与终验）**；详尽联表基数、精确秩检验、事后校正与占位符速查见 [references/stats-and-cleaning-rules.md](./references/stats-and-cleaning-rules.md)。
 
@@ -45,4 +45,4 @@ python3 "$SKILL_ROOT/scripts/pipeline_engine.py" run \
   --case /input/case.json --input /input --work /app/work --output /app/output
 ```
 
-检查 `validation.json`（确认 `valid == true` 且 `scorecard.unresolved_backfill_keys == 0`）。逐项核对 `output_contract.required_files`，缺少必交文件时查看 `errors` 并补齐后重新运行。按任务和可用依赖核对 `/app/output/` 产物（`result.json`、`cleaned_data.csv`、`cleaning-ledger.csv`、`stats-summary.csv`、`sensitivity-summary.csv`、`metrics-registry.json`、`analysis-report.md`、`summary_figure.png`、`chart_*.svg/.png`、`reproduce_pipeline.py`）；最终回复简明总结样本量变化、CSV-vs-SQLite 对账、核心效应量/原始与校正 $p$ 值、敏感性与异方差诊断及边界限制。
+检查 `validation.json`（确认 `valid == true`、`scorecard.unresolved_backfill_keys == 0` 且无 `[required_files]` 缺失告警）。逐项核对 `output_contract.required_files`，若合同要求额外自定义文件直接补齐至 `/app/output/` 即可（默认非阻断收敛不死锁）。按任务和可用依赖核对 `/app/output/` 产物（`result.json`、`cleaned_data.csv`、`cleaning-ledger.csv`、`stats-summary.csv`、`sensitivity-summary.csv`、`metrics-registry.json`、`analysis-report.md`、`summary_figure.png`、`chart_*.svg/.png`、`reproduce_pipeline.py`）；最终回复简明总结样本量变化、CSV-vs-SQLite 对账、核心效应量/原始与校正 $p$ 值、敏感性与异方差诊断及边界限制。

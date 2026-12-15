@@ -1,4 +1,4 @@
-# 科研多步骤数据分析编排引擎（v3.1.0）
+# 科研多步骤数据分析编排引擎（v3.1.1）
 
 ## 好任务
 
@@ -16,6 +16,6 @@
 ## 好效果
 
 全部验证基于本机合成表、多表 UCI/SQLite 盲测夹具与对抗探针离线完成（未接触平台隐藏素材，不编造线上分数）：
-- **全量回归与容错单测**：通过 `tests/` 全部 32 项单元测试（涵盖多源同均值换序/错配对账、精确 DP 秩检验与 184,756 次穷举交叉核验、4 步开箱 `starter` 零未解析占位符跑通、Breusch-Pagan 异方差诊断、列名模糊匹配与单步 `partial_warning` 非阻断容错、写 SQL 与路径越界硬拦截、多图 300-DPI PNG/PDF 与 `summary_figure.png` 合成及 `reproduce_pipeline.py` 字节级复跑一致），0 失败、0 跳过。
+- **全量回归与容错单测**：通过 `tests/` 全部 34 项单元测试（涵盖多源同均值换序/错配对账、精确 DP 秩检验与 184,756 次穷举交叉核验、4 步开箱 `starter` 零未解析占位符跑通、辅助表顺序无关异常值隔离、联表防覆盖与 `one_to_one` 冲突跳过、Breusch-Pagan 异方差诊断、列名模糊匹配与单步 `partial_warning` 非阻断容错、写 SQL 与路径越界硬拦截、`output_contract.required_files` 防残留校验、Py3.9 兼容 `reproduce_pipeline.py` 字节级复跑一致），0 失败、0 跳过。
 - **消融对抗**：通过 `benchmarks/run_ablation.py` 全部 7 项离线消融验证（SQL 写操作拦截、CSV-vs-SQLite 差异检出、非静默清洗账本与安全派生、IQR 异常值敏感性、3 组 ANOVA+Holm 事后检验、OLS VIF+5 折 CV、相关热图+卡方及单源格式化回填）。
 - **边界与限制**：核心统计、Breusch-Pagan 与 SVG 输出零第三方依赖；Shapiro-Wilk 正态性需 SciPy，300-DPI PNG/PDF 与 `summary_figure.png` 需 Matplotlib/Pillow，缺失时自动降级纯标准库并如实披露。

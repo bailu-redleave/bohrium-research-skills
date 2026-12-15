@@ -1,4 +1,4 @@
-# 多步骤科研数据分析 — 清洗、联表、容错与统计口径细则（v3.1.0）
+# 多步骤科研数据分析 — 清洗、联表、容错与统计口径细则（v3.1.1）
 
 ## 1. 安全硬边界 vs 单步非阻断容错（v3.1.0 核心）
 - **仅保留 3 处只读/路径安全硬拦截**：`primary_source.sql` 与 `sql_queries[].sql` 中的写库语句（`DROP`/`DELETE`/`UPDATE`/`INSERT`/`ALTER`/`CREATE`/`ATTACH`/`PRAGMA =`），以及 `left_join` / `source_file` 的路径穿越（`..` 或越出 `/input/`）。

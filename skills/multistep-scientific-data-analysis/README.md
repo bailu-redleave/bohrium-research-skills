@@ -1,4 +1,4 @@
-# Multistep Scientific Data Analysis (`multistep-scientific-data-analysis` v3.1.0)
+# Multistep Scientific Data Analysis (`multistep-scientific-data-analysis` v3.1.1)
 
 零硬依赖（纯 Python 3.9+ 标准库含 `sqlite3`）的五段式可复现科研数据分析编排 Skill，覆盖只读多源导入、CSV-vs-SQLite 一致性核对、非静默清洗与派生账本、单步非阻断容错、前提自检统计与回归诊断、可编辑矢量/总览可视化及 `{{metric_key}}` 同源数字回填。
 

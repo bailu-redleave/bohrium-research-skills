@@ -58,10 +58,11 @@ class TestPipelineV24(unittest.TestCase):
             self.assertEqual(len(res["result"]["stage_checkpoints"]), 5)
             self.assertTrue((out / "stage-checkpoints.json").is_file())
             has_mpl = find_spec("matplotlib") is not None
+            has_overview = has_mpl and find_spec("PIL") is not None
             for stem in ("chart_A2_scatter", "chart_A3_heatmap", "chart_A4_pred_vs_actual"):
                 self.assertTrue((out / (stem + ".svg")).is_file())
                 self.assertEqual((out / (stem + ".png")).is_file(), has_mpl)
-            self.assertEqual((work / "pipeline_charts_overview.png").is_file(), has_mpl)
+            self.assertEqual((work / "pipeline_charts_overview.png").is_file(), has_overview)
 
 
 if __name__ == "__main__":
