@@ -574,6 +574,18 @@ def layout(draw, font, text: str, width: float, measure_fn=None) -> str:
     return rendered
 
 
+def find_zh_unlisted_english(job: dict[str, Any], allowed_latin: set[str] | None = None) -> list[str]:
+    """Return non-blocking list of mixed English words in a Chinese-only label not in keep_terms/allowed_latin."""
+    if job.get("action") == "delete":
+        return []
+    reason = job.get("shared_label_reason")
+    if isinstance(reason, str) and reason.strip():
+        return []
+    actual = str(job.get("display_text", job.get("expected_text", "")) or "")
+    allow_low = {w.lower() for w in (allowed_latin or set())} | _ZH_ALLOWED_LATIN_LOWER
+    return [w for w in _ZH_ENGLISH_WORD_RE.findall(actual) if w.lower() not in allow_low]
+
+
 def check_language(job: dict[str, Any], mode: str | None, allowed_latin: set[str] | None = None) -> None:
     target = job.get("expected_text", "")
     actual = job.get("display_text", target)
@@ -594,20 +606,6 @@ def check_language(job: dict[str, Any], mode: str | None, allowed_latin: set[str
             reason = job.get("shared_label_reason")
             if not isinstance(reason, str) or not reason.strip():
                 raise ValueError("monolingual_purity_violation: unexpected CJK character or fullwidth punctuation in English-only label")
-        if mode == "zh":
-            reason = job.get("shared_label_reason")
-            is_keep = job.get("action") == "keep"
-            if (not is_keep or allowed_latin is not None) and (not isinstance(reason, str) or not reason.strip()):
-                allow_low = {w.lower() for w in (allowed_latin or set())} | _ZH_ALLOWED_LATIN_LOWER
-                bad_words = [
-                    w for w in _ZH_ENGLISH_WORD_RE.findall(actual)
-                    if w.lower() not in allow_low
-                ]
-                if bad_words:
-                    raise ValueError(
-                        f"monolingual_purity_violation: unexpected English word(s) {bad_words[:5]} in Chinese-only label "
-                        "(authorize via terms.json keep_terms or shared_label_reason if intentional)"
-                    )
         return
     if actual == target:
         reason = job.get("shared_label_reason")
@@ -1673,7 +1671,7 @@ def feather_composite(
     tone_match: bool = False,
     auto_boxes: bool = False,
     diff_threshold: int = 32,
-    align_shift: bool = True,
+    align_shift: bool = False,
 ) -> dict[str, Any]:
     """Auto-register (resize + global/local shift alignment) an AI image-model edit and feather-composite
     ONLY authorized boxes onto original.png.

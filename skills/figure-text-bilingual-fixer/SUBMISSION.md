@@ -1,25 +1,23 @@
-# 科研绘图·文字修正与中英双语排版（v2.3.2）
+# SUBMISSION — `figure-text-bilingual-fixer`（G04｜科研绘图文字修正与中英双语排版 `v2.4.1`）
 
 ## 好任务
+本 Skill 面向 G04 科研图文字修正与中英双语排版任务，覆盖四类真实高频科研图精修场景：
+1. **生物/机理图定点拼写与大小写修正**（如 `MAPs → MMPs`、`mW ≠ MW`，要求复杂生物结构、箭头与配色零破坏）；
+2. **整张算法流程图按已确认 `terms.json` 全量翻译**（兼顾中文笔画清晰度、`keep_terms` 冻结与拓扑忠实度）；
+3. **横版流程图多处文字、希腊字母、上下标与科学公式修正**（`°C`、`±`、`≤`、`≥`、`μ`、`cm⁻²`、`CO₂`）；
+4. **技术路线长标题 2 行平衡重排（保留全部科学限定语）与多余阈值彻底无残影删除**。
 
-科研插图在投稿与答辩返修中，高频遇到四类核心刚需：① 复杂生物机制图/示意图的定点拼写与符号修正（如 `MAPs → MMPs`，中文指令下保持原图英文不变）；② 整张算法流程图依据确认词表（`terms.json`）批量切换为中文或中英双语排版，并原样保留专业缩写；③ 横版流程图中的多处文字与数学公式/上下标修正（`°C`、`±`、`≤`、`≥`、`μ`、`cm⁻²`、`CO₂` 等）；④ 技术路线图的长标题平衡折行重排与多余阈值彻底删除。该任务的核心难点在于“文字与公式逐字保真 + 语言版本零残留 + 复杂图形结构零破坏 + 全图转译后消除极少数生图残字”。本 Skill 明确限定在给定原图、权威词表、字体规则与指定语言版本范围内作业，不擅自创作科学内容，也不自行翻译未授权术语。
+典型输入为 `/input/case.json`、`/input/task.md`、`/input/original.png`、`capability_scope.json`、`font_rules.json` 及可选 `terms.json`；期望产出严格服从 `output_contract`，在 `/app/output/` 交付任务指定唯一语言版本的更新图（默认 `figure.png`）、逐项核对台账 `labels_check.json` 及 `result.json`。明确不处理：无参考词表时的自由科学术语自译、超出中英双语范围的其他语种、以及未经授权篡改原图实验数据曲线或图形拓扑。
 
 ## 好作品
-
-本 Skill 采用**轨道 A（平台生图模型 + 配准零漂移回贴 / 原分辨率分块审计 + 二轮定点补丁）为主、轨道 B（确定性 Pillow 精排）为辅**的三步闭环架构（入口 [SKILL.md](SKILL.md)，详尽规则与提示词模板见 [references/domain-rules.md](references/domain-rules.md)）：
-
-1. **只读盘点、词表解析与标尺定位（`scripts/label_fix_guard.py init`）**：一次读取 `case.json`、`task.md`、`capability_scope.json`、`font_rules.json`、`terms.json`（智能跳过元数据字段，完整提取嵌套词表、`wrong_variants` 与不译术语 `keep_terms`）及 `environment/resources.yaml`，自动扫描容器可用中英字体并按词表规模预填最优默认轨道，生成像素标尺网格图 `grid_overlay.png`、全量词表提示词包 `edit-prompt-pack.md`（不截断词条）与可选 OCR 候选框，并落盘早期 `partial` 检查点。
-2. **轨道 A 主修 + 零漂移配准与原分辨率分块审计**：
-   - **局部精准回贴（`composite`）**：面向定点改字、公式修正、长标题重排与删阈值。自动执行分辨率对齐、**纯 Pillow 全局 `±14 px` 与局部外环 `±3 px` `(dx, dy)` 平移配准**、中位数色温校准、自动变化框贴边裁剪保护与**原始授权框精确像素并集向内羽化回贴**（绝不退化为大外接矩形覆盖空角，数学保证 `outside_changed_pixels == 0`、`protected_mae == 0.0`），并按每个原始标签的独占区逐一核验改字与删除，同步检测框边裁切与 2px 中位数接缝 CIE76 ΔE，输出 **3× 局部放大视觉审核板 `audit_sheet.png`**。
-   - **整图转译原分辨率分块审计与二轮定点补丁（`audit`）**：面向整图算法流程图转中文（`model_full_canvas`）。自动将成品图切分为 2×2 / 3×2 重叠分块并输出 **100% 原分辨率左右对照图 `/app/work/audit_tiles/tile_*.png`**，便于逐格查清每一个汉字与公式；若仅 1–2 处节点出现生图错字或漏译，支持基于一轮成果做定点局部回贴或轨道 B 纯色框精准补丁并重新运行 `audit` 刷新审核图；保护区误差采用 `±16 px` 移位补偿 `protected_aligned_mae` 硬门禁（容忍完整箭头微小平移、强拦保护区箭头缺失或破坏）。
-   - **轨道 B 确定性精排（`scripts/typeset.py`）**：面向纯色/均匀底标签、垂直 90° Y 轴标签、双语两行与纯色框二轮补丁，支持 `action: "keep"` 零重绘跳过、`background: "auto"` 2px 内环底色采样、**真基线偏移上下标绘制 + FontTools 跨字体 cmap 回退（0 豆腐块缺字）**、长标题 2 行平衡折行、数字+复合单位原子不断行与核心像素 WCAG `contrast_p10 >= 3.0`。
-3. **严格语言纯净度、词表边界校验与防篡改交付（`build` + `verify_labels_fix.py`）**：词表核验消除相邻汉字换行同时保留英文词与数字边界（防止编号 `1` 被 `10` 误满足），强制交叉核验 `capability_scope.json` 目标语言、拦截 `en` 中文残留、`zh` 未授权英文残留及输出目录多余语言变体图，独立复核脚本同步校验 `result.json` 的 `case_id`、`status` 与必填合同路径文件。
+`v2.4.0` 采用**视觉优先主轨 + 只读原分辨率审计 + 零假阳性契约门禁**架构：
+- **入口 `SKILL.md`**（约 53 行高信噪比 3 步闭环）：
+  1. `scripts/label_fix_guard.py init`：只读盘点输入、解析 `environment/resources.yaml` 与容器字体、零截断导出完整 `terms.json` / `keep_terms` 与就绪提示词包 `edit-prompt-pack.md`，生成可选 `grid_overlay.png` 与 `labels-spec.starter.json`（默认 `edit_mode: "model_direct"`）。
+  2. **视觉优先轨道 A 主修 + `audit` 原分辨率核查**：调用平台生图/编辑模型生成 `/app/work/candidate_1.png`，运行只读 `audit` 输出 `Before | After | Diff(×5)` 审核板与 100% 原分辨率 2×2 分块图（`audit_tiles/`）；若 1–2 处有瑕疵直接做定点二轮模型精修；目视确认文字、排版与非目标图形保真后直接交付 `/app/output/figure.png`（避免手估像素框裁切长标题或引入羽化方框接缝）。仅当非目标图形明显漂移时按需启用零移位 `composite` 零漂移回贴，或无生图模型时使用确定性 `scripts/typeset.py` 兜底。
+  3. `scripts/label_fix_guard.py build` + `verify_labels_fix.py`：仅对客观 Harbor 契约条件（成品图有效非空且已改动、无多余未要求语言变体 PNG、`en` 模式零中文、完整核验台账、`result.json` 路径与完成态）执行硬检查，将启发式像素/词表/混合英文提示严格限定为非阻断 `warnings`，杜绝假阳性 `status: "partial"`。
 
 ## 好效果
-
-全部验证均基于本机合成四类典型科研图、脏标签盲测图稿与自建对抗夹具离线完成（未接触平台隐藏测试素材，不编造线上分数）：
-
-- **四类 G04 场景专项测试与全量回归单测**：通过 `tests/` 全部单测（覆盖全局/局部 `(dx, dy)` 平移配准与保护区边缘裁剪、45 词表含元数据与 `keep_terms` 的整图转译 + 2×2 原分辨率 `audit_tiles` + 二轮 `typeset.py` 补丁 + 移位补偿保护区核验、宽幅横版流程图重叠扩框并集羽化与 3× 放大核查、技术路线长标题与删除阈值、真上下标与 90° 旋转、单语纯净度拦截与混合链路），0 失败、0 跳过。
-- **离线盲测与 200% 目视核验**：在带拼写错字、ASCII 符号（`oC`、`+-`、`cm-2`、`K-1`、`CO2 -> CH4`）与混合标题的 1280×840 科研折线图上验证 `en` / `zh` / `bilingual` 三种语言模式，实测框外变化像素 `0`、2px 接缝 RGB 差与 CIE76 ΔE 均为 `0.0`、零中文残留、曲线与边框像素级无损。
-- **消融对抗**：运行 `benchmarks/run_ablation.py`，全部对抗探针（漏双语第二行、单语残留中文拦截、词表篡改、缺成品图、非法语言模式、非目标图形篡改、未核验标签放行、空交付验真、生图分辨率偏移+全局漂移消除、保护区重叠拦截、非阻断降级、真上下标旋转与零接缝）100% 通过。
-- **已知边界与限制**：离线测试采用合成科研图模拟生图模型平移与漂移，未在离线环境调用真实在线生图模型；像素差、移位补偿 MAE、接缝 ΔE 与对比度测量无法替代人工/视觉模型对复杂数学公式渲染、语义与笔画美观度的最终目视复核；运行需 Python 3.9+ 与 Pillow（可选 FontTools 做 cmap 检查、Tesseract 做 OCR 辅助）。
+- **本地单元测试与消融探针**：覆盖 `model_direct` 视觉优先交付、只读 `audit` 原分辨率分块图、零假阳性 `warnings` 降级、二轮回贴兼容性、精确像素并集羽化回贴、双语/删除/上下标与 `en` 零中文门禁，全部通过；
+- **本地盲测**：达到 `BUILD PASS`、`VERIFY PASS`、`outside_changed_pixels = 0`、`SEAM DeltaE = 0.0`；
+- **洁净室预检**：`preflight_skill.py --smoke-help` 0 错 0 警，全文本 UTF-8 LF，无 BOM/CRLF/二进制或 `.pyc` 残留。
+- **诚实限制**：若平台生图模型自身在极密集小字上多次生成仍存在笔画模糊，需要目视复核后切换大号清底重排；本 Skill 在 `labels_check.json` 与 `warnings` 中如实披露诊断信息，不伪造未执行的检查。

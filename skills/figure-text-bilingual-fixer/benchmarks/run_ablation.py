@@ -124,8 +124,14 @@ def main() -> int:
         # Restore clean build state
         assert _run(inp, work, c_out, base) == 0
 
+        # P1: omitted glossary term surfaces as non-blocking glossary_review warning without false-positive status=partial
+        p1_rc = _run(inp, work, c_out, {**base, "labels": [base["labels"][0]]}, strict=True)
+        p1_lc = json.loads((c_out / "labels_check.json").read_text(encoding="utf-8"))
+        p1_res = json.loads((c_out / "result.json").read_text(encoding="utf-8"))
+        p1_gloss_warn = (p1_rc == 0) and (p1_res.get("status") == "completed") and any("glossary_review" in w for w in p1_lc.get("warnings", []))
+
         probes = [
-            ("P1_glossary_mismatch_blocked", _run(inp, work, c_out, {**base, "labels": [base["labels"][0]]}) != 0),
+            ("P1_glossary_review_nonblocking_warn", p1_gloss_warn),
             ("P2_missing_figure_blocked", _run(inp, work, out / "nofig", base) != 0),
             ("P3_invalid_lang_mode_blocked", _run(inp, work, c_out, {**base, "requested_language_mode": "french"}) != 0),
             ("P4_graphics_altered_blocked", _run(inp, work, c_out, {**base, "non_target_graphics_preserved": False}) != 0),

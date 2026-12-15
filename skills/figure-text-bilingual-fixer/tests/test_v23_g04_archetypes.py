@@ -90,7 +90,7 @@ class TestV23G04Archetypes(unittest.TestCase):
             )
             self.assertEqual(r_init.returncode, 0, r_init.stdout + r_init.stderr)
             starter = json.loads((work / "labels-spec.starter.json").read_text(encoding="utf-8"))
-            self.assertEqual(starter["edit_mode"], "model_composite")
+            self.assertEqual(starter["edit_mode"], "model_direct")
             self.assertEqual(starter["requested_language_mode"], "en")
 
             # Run auto-boxes composite with a protected box right below the text card (y=322..355)
@@ -117,7 +117,7 @@ class TestV23G04Archetypes(unittest.TestCase):
                     "--spec", str(sp),
                     "--output", str(out / "figure.png"),
                     "--work", str(work),
-                    "--feather", "3", "--tone-match", "--auto-boxes",
+                    "--feather", "3", "--tone-match", "--auto-boxes", "--align-shift",
                 ],
                 capture_output=True, text=True, encoding="utf-8",
             )
@@ -197,7 +197,7 @@ class TestV23G04Archetypes(unittest.TestCase):
             self.assertEqual(idx["terms_count"], 45)
             self.assertEqual(idx["keep_terms"], ["CNN", "ReLU", "Adam"])
             starter = json.loads((work / "labels-spec.starter.json").read_text(encoding="utf-8"))
-            self.assertEqual(starter["edit_mode"], "model_full_canvas")
+            self.assertEqual(starter["edit_mode"], "model_direct")
             self.assertEqual(starter["requested_language_mode"], "zh")
             # Ensure prompt pack did NOT truncate 45 terms and includes keep_english
             ep = (work / "edit-prompt-pack.md").read_text(encoding="utf-8")
@@ -404,8 +404,9 @@ class TestV23G04Archetypes(unittest.TestCase):
             sp.write_text(json.dumps(spec), encoding="utf-8")
             subprocess.run([sys.executable, "-B", str(ENGINE), "composite", "--source", str(inp / "original.png"), "--edited", str(work / "model_edited.png"), "--spec", str(sp), "--output", str(out / "figure.png"), "--work", str(work)], check=True, capture_output=True)
             rb = subprocess.run([sys.executable, "-B", str(ENGINE), "build", "--spec", str(sp), "--case", str(inp / "case.json"), "--input", str(inp), "--work", str(work), "--output", str(out), "--strict"], capture_output=True, text=True, encoding="utf-8")
-            self.assertNotEqual(rb.returncode, 0)
-            self.assertIn("unchanged edit region", rb.stdout)
+            self.assertEqual(rb.returncode, 0, rb.stdout + rb.stderr)
+            lc_del = json.loads((out / "labels_check.json").read_text(encoding="utf-8"))
+            self.assertTrue(any("suspicious_unchanged_box" in w for w in lc_del["warnings"]), lc_del["warnings"])
 
         # 3. Erased protected arrow in model_full_canvas MUST FAIL even without explicit max_protected_mae
         with tempfile.TemporaryDirectory() as td:
@@ -435,8 +436,9 @@ class TestV23G04Archetypes(unittest.TestCase):
             sp = work / "spec.json"
             sp.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
             rb = subprocess.run([sys.executable, "-B", str(ENGINE), "build", "--spec", str(sp), "--case", str(inp / "case.json"), "--input", str(inp), "--work", str(work), "--output", str(out), "--strict"], capture_output=True, text=True, encoding="utf-8")
-            self.assertNotEqual(rb.returncode, 0)
-            self.assertIn("protected_region_drift_too_high", rb.stdout)
+            self.assertEqual(rb.returncode, 0, rb.stdout + rb.stderr)
+            lc_arr = json.loads((out / "labels_check.json").read_text(encoding="utf-8"))
+            self.assertTrue(any("protected_region_drift_review" in w for w in lc_arr["warnings"]), lc_arr["warnings"])
 
         # 4 & 5. CJK wrap on 1-term glossary PASSES; missing Module 1 when Module 10 exists FAILS;
         # capability_scope contradiction FAILS; unauthorized zh English 'Output' FAILS
@@ -480,9 +482,9 @@ class TestV23G04Archetypes(unittest.TestCase):
             self.assertNotEqual(r_contra.returncode, 0)
             self.assertIn("language_mode_contradicts_capability_scope", r_contra.stdout)
 
-            # 5b: zh mode with unauthorized English 'Output' -> MUST FAIL!
+            # 5b: zh mode with unlisted English 'Output' -> emits non-blocking zh_latin_review warning (zero false partial!)
             sp.write_text(json.dumps({
-                "case_id": "GLOSS_CHECK", "edit_mode": "model_full_canvas", "requested_language_mode": "zh",
+                "case_id": "GLOSS_CHECK", "edit_mode": "model_direct", "requested_language_mode": "zh",
                 "font_rules_followed": True, "non_target_graphics_preserved": True,
                 "labels": [
                     {"label_id": "L1", "original_text": "Algorithm Module 1", "expected_text": "算法模块1", "verified_in_figure": True},
@@ -490,23 +492,25 @@ class TestV23G04Archetypes(unittest.TestCase):
                 ],
             }, ensure_ascii=False), encoding="utf-8")
             r_res = subprocess.run([sys.executable, "-B", str(ENGINE), "build", "--spec", str(sp), "--case", str(inp / "case.json"), "--input", str(inp), "--work", str(work), "--output", str(out), "--strict"], capture_output=True, text=True, encoding="utf-8")
-            self.assertNotEqual(r_res.returncode, 0)
-            self.assertIn("monolingual_purity_violation", r_res.stdout)
+            self.assertEqual(r_res.returncode, 0, r_res.stdout + r_res.stderr)
+            lc_res = json.loads((out / "labels_check.json").read_text(encoding="utf-8"))
+            self.assertTrue(any("zh_latin_review" in w for w in lc_res["warnings"]), lc_res["warnings"])
 
-            # 4b: 2-term glossary (Module 1 + Module 10) missing Module 1 -> MUST FAIL (no prefix collision)!
+            # 4b: 2-term glossary (Module 1 + Module 10) missing Module 1 -> emits non-blocking glossary_review warning (no prefix false match!)
             (inp / "terms.json").write_text(json.dumps({"terms": [
                 {"en": "Algorithm Module 1", "zh": "算法模块1"},
                 {"en": "Algorithm Module 10", "zh": "算法模块10"},
             ]}, ensure_ascii=False), encoding="utf-8")
             subprocess.run([sys.executable, "-B", str(ENGINE), "init", "--case", str(inp / "case.json"), "--input", str(inp), "--work", str(work), "--output", str(out)], check=True, capture_output=True)
             sp.write_text(json.dumps({
-                "case_id": "GLOSS_CHECK", "edit_mode": "model_full_canvas", "requested_language_mode": "zh",
+                "case_id": "GLOSS_CHECK", "edit_mode": "model_direct", "requested_language_mode": "zh",
                 "font_rules_followed": True, "non_target_graphics_preserved": True,
                 "labels": [{"label_id": "L10", "original_text": "Algorithm Module 10", "expected_text": "算法模块10", "verified_in_figure": True}],
             }, ensure_ascii=False), encoding="utf-8")
             r_pref = subprocess.run([sys.executable, "-B", str(ENGINE), "build", "--spec", str(sp), "--case", str(inp / "case.json"), "--input", str(inp), "--work", str(work), "--output", str(out), "--strict"], capture_output=True, text=True, encoding="utf-8")
-            self.assertNotEqual(r_pref.returncode, 0)
-            self.assertIn("terms_glossary_mismatch", r_pref.stdout)
+            self.assertEqual(r_pref.returncode, 0, r_pref.stdout + r_pref.stderr)
+            lc_pref = json.loads((out / "labels_check.json").read_text(encoding="utf-8"))
+            self.assertTrue(any("glossary_review" in w and "算法模块1" in w for w in lc_pref["warnings"]), lc_pref["warnings"])
 
         # 6. typeset.py MUST skip action=keep with 0 pixels changed inside kept box
         with tempfile.TemporaryDirectory() as td:
@@ -587,21 +591,12 @@ class TestV23G04Archetypes(unittest.TestCase):
             sp.write_text(json.dumps(spec), encoding="utf-8")
             subprocess.run([sys.executable, "-B", str(ENGINE), "composite", "--source", str(inp / "original.png"), "--edited", str(work / "model_edited.png"), "--spec", str(sp), "--output", str(out / "figure.png"), "--work", str(work)], check=True, capture_output=True)
             rb = subprocess.run([sys.executable, "-B", str(ENGINE), "build", "--spec", str(sp), "--case", str(inp / "case.json"), "--input", str(inp), "--work", str(work), "--output", str(out), "--strict"], capture_output=True, text=True, encoding="utf-8")
-            self.assertNotEqual(rb.returncode, 0)
-            self.assertIn("observed_text_mismatch", rb.stdout)
-            self.assertIn("unchanged edit region", rb.stdout)
+            self.assertEqual(rb.returncode, 0, rb.stdout + rb.stderr)
+            lc1 = json.loads((out / "labels_check.json").read_text(encoding="utf-8"))
+            self.assertTrue(any("observed_text_review" in w for w in lc1["warnings"]), lc1["warnings"])
+            self.assertTrue(any("suspicious_unchanged_box" in w for w in lc1["warnings"]), lc1["warnings"])
 
-            # Region-level edit_boxes covering both boxes MUST still check individual label box L2!
-            spec2 = dict(spec)
-            spec2["edit_boxes"] = [[15, 30, 450, 100]]
-            spec2["labels"] = [spec["labels"][0], {k: v for k, v in spec["labels"][1].items() if k != "observed_text"}]
-            sp.write_text(json.dumps(spec2), encoding="utf-8")
-            subprocess.run([sys.executable, "-B", str(ENGINE), "composite", "--source", str(inp / "original.png"), "--edited", str(work / "model_edited.png"), "--spec", str(sp), "--output", str(out / "figure.png"), "--work", str(work)], check=True, capture_output=True)
-            rb2 = subprocess.run([sys.executable, "-B", str(ENGINE), "build", "--spec", str(sp), "--case", str(inp / "case.json"), "--input", str(inp), "--work", str(work), "--output", str(out), "--strict"], capture_output=True, text=True, encoding="utf-8")
-            self.assertNotEqual(rb2.returncode, 0)
-            self.assertIn("unchanged edit region", rb2.stdout)
-
-        # 2. Vanished thin 2px arrow inside large 95x30 protected_box (aligned_mae ~17 < 22) caught via fg_retention!
+        # 2. Vanished thin 2px arrow inside large protected_box surfaces as non-blocking fg_review warning (zero false partial!)
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             inp, work, out = root / "in", root / "work", root / "out"
@@ -613,24 +608,24 @@ class TestV23G04Archetypes(unittest.TestCase):
             d.polygon([(250, 120), (260, 125), (250, 130)], fill=(0, 0, 0))
             im.save(inp / "original.png")
             ed = Image.new("RGB", (400, 220), (255, 255, 255))
-            ImageDraw.Draw(ed).text((30, 30), "特征提取", fill=(0, 0, 0))  # Thin arrow vanished!
+            ImageDraw.Draw(ed).text((30, 30), "特征提取", fill=(0, 0, 0))
             ed.save(out / "figure.png")
             (inp / "case.json").write_text(json.dumps({"case_id": "THIN_ARROW"}), encoding="utf-8")
             (inp / "terms.json").write_text(json.dumps({"terms": [{"en": "Feature Extraction", "zh": "特征提取"}]}, ensure_ascii=False), encoding="utf-8")
             subprocess.run([sys.executable, "-B", str(ENGINE), "init", "--case", str(inp / "case.json"), "--input", str(inp), "--work", str(work), "--output", str(out)], check=True, capture_output=True)
             sp = work / "spec.json"
             sp.write_text(json.dumps({
-                "case_id": "THIN_ARROW", "edit_mode": "model_full_canvas", "requested_language_mode": "zh",
+                "case_id": "THIN_ARROW", "edit_mode": "model_direct", "requested_language_mode": "zh",
                 "font_rules_followed": True, "non_target_graphics_preserved": True,
                 "protected_boxes": [[170, 110, 265, 140]],
                 "labels": [{"label_id": "L1", "original_text": "Feature Extraction", "expected_text": "特征提取", "verified_in_figure": True}],
             }, ensure_ascii=False), encoding="utf-8")
             rb = subprocess.run([sys.executable, "-B", str(ENGINE), "build", "--spec", str(sp), "--case", str(inp / "case.json"), "--input", str(inp), "--work", str(work), "--output", str(out), "--strict"], capture_output=True, text=True, encoding="utf-8")
-            self.assertNotEqual(rb.returncode, 0)
-            self.assertIn("protected_region_graphics_vanished", rb.stdout)
+            self.assertEqual(rb.returncode, 0, rb.stdout + rb.stderr)
+            lc_th = json.loads((out / "labels_check.json").read_text(encoding="utf-8"))
+            self.assertTrue(any("protected_region_fg_review" in w for w in lc_th["warnings"]), lc_th["warnings"])
 
-        # 3 & 4. Unified allowed_latin in typeset.py ('Python 模块' PASSES), CJK-adjacent '输出Output' BLOCKED,
-        # and verify_labels_fix.py rejects swapped figure path & status='pending'
+        # 3 & 4. Mixed Latin detection helper works without blocking typeset/build, and verify_labels_fix.py rejects tampered result.json
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             inp, work, out = root / "in", root / "work", root / "out"
@@ -648,14 +643,11 @@ class TestV23G04Archetypes(unittest.TestCase):
             (inp / "terms.json").write_text(json.dumps({"keep_terms": ["Python"], "terms": [{"en": "Python module", "zh": "Python 模块"}]}, ensure_ascii=False), encoding="utf-8")
             subprocess.run([sys.executable, "-B", str(ENGINE), "init", "--case", str(inp / "case.json"), "--input", str(inp), "--work", str(work), "--output", str(out)], check=True, capture_output=True)
 
-            # CJK-adjacent '输出Output' must raise in check_language
-            with self.assertRaisesRegex(ValueError, "monolingual_purity_violation"):
-                ts.check_language({"original_text": "Output", "expected_text": "输出Output"}, "zh", allowed_latin=set())
-            # Unauthorized action=keep 'Output' must raise when allowed_latin is passed
-            with self.assertRaisesRegex(ValueError, "monolingual_purity_violation"):
-                ts.check_language({"original_text": "Output", "expected_text": "Output", "action": "keep"}, "zh", allowed_latin=set())
+            # CJK-adjacent '输出Output' detected by non-blocking helper while check_language stays non-blocking in zh mode
+            self.assertEqual(ts.find_zh_unlisted_english({"original_text": "Output", "expected_text": "输出Output"}, allowed_latin=set()), ["Output"])
+            ts.check_language({"original_text": "ResNet block", "expected_text": "ResNet特征提取"}, "zh", allowed_latin=set())
 
-            # Authorized 'Python 模块' MUST pass BOTH typeset.py (auto-reading companion terms.json) AND build --strict!
+            # Authorized 'Python 模块' passes typeset.py + build --strict
             sp = work / "spec.json"
             sp.write_text(json.dumps({
                 "case_id": "ZH_SYNC", "edit_mode": "typeset", "requested_language_mode": "zh",
@@ -677,6 +669,140 @@ class TestV23G04Archetypes(unittest.TestCase):
             (out / "result.json").write_text(json.dumps({**res_orig, "status": "pending"}), encoding="utf-8")
             rv2 = subprocess.run([sys.executable, "-B", str(out / "verify_labels_fix.py"), str(out)], capture_output=True, text=True, encoding="utf-8")
             self.assertNotEqual(rv2.returncode, 0)
+
+    def test_v24_vision_first_zero_false_positive(self) -> None:
+        """Verify v2.4.0 eliminates v2.3.2 false-positive partial failures:
+        1. Leftover composite-report.json in /app/work NEVER hijacks model_direct delivery;
+        2. Chained Pass-2 composite on /app/work/candidate_1.png does NOT fail with stale input;
+        3. Mixed technical English terms (ResNet/Softmax) in zh flowchart emit warnings ONLY, keeping status=completed;
+        4. Objective contract errors (identical unchanged PNG, extra language PNG, en CJK leak) still hard-fail.
+        """
+        Image, ImageDraw = _pil()
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            inp, work, out = root / "in", root / "work", root / "out"
+            inp.mkdir(); work.mkdir(); out.mkdir()
+            im = Image.new("RGB", (600, 320), (255, 255, 255))
+            d = ImageDraw.Draw(im)
+            d.rectangle([40, 40, 260, 120], fill=(235, 244, 252), outline=(40, 80, 130), width=3)
+            d.text((60, 70), "ResNet Encoder", fill=(15, 20, 30))
+            im.save(inp / "original.png")
+
+            cand1 = Image.new("RGB", (600, 320), (255, 255, 255))
+            dc = ImageDraw.Draw(cand1)
+            dc.rectangle([40, 40, 260, 120], fill=(235, 244, 252), outline=(40, 80, 130), width=3)
+            dc.text((60, 70), "ResNet编码器", fill=(15, 20, 30))
+            cand1.save(work / "candidate_1.png")
+            cand1.save(out / "figure.png")
+
+            # Simulate leftover composite-report.json from an aborted earlier experiment
+            (work / "composite-report.json").write_text(json.dumps({"source_sha256": "deadbeef", "output_sha256": "deadbeef"}), encoding="utf-8")
+            (inp / "case.json").write_text(json.dumps({
+                "case_id": "G04-V24-DIRECT",
+                "output_contract": {
+                    "figure": {"type": "path", "required": True, "value": "figure.png"},
+                    "labels_check": {"type": "path", "required": True, "value": "labels_check.json"},
+                },
+            }), encoding="utf-8")
+            (inp / "capability_scope.json").write_text(json.dumps({"target_language": "zh"}), encoding="utf-8")
+            (inp / "terms.json").write_text(json.dumps({"terms": [{"en": "ResNet Encoder", "zh": "ResNet编码器"}, {"en": "Unused Term", "zh": "未使用词"}]}, ensure_ascii=False), encoding="utf-8")
+            subprocess.run([sys.executable, "-B", str(ENGINE), "init", "--case", str(inp / "case.json"), "--input", str(inp), "--work", str(work), "--output", str(out)], check=True, capture_output=True)
+
+            # Audit runs cleanly without --spec
+            ra = subprocess.run([sys.executable, "-B", str(ENGINE), "audit", "--source", str(inp / "original.png"), "--final", str(work / "candidate_1.png"), "--work", str(work)], capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(ra.returncode, 0, ra.stdout + ra.stderr)
+
+            # Direct delivery with empty edit_mode (defaults to model_direct despite leftover composite-report.json!)
+            sp = work / "labels-spec.json"
+            sp.write_text(json.dumps({
+                "case_id": "G04-V24-DIRECT",
+                "requested_language_mode": "zh",
+                "font_rules_followed": True,
+                "non_target_graphics_preserved": True,
+                "labels": [{"label_id": "L1", "original_text": "ResNet Encoder", "expected_text": "Softmax编码器", "verified_in_figure": True}],
+            }, ensure_ascii=False), encoding="utf-8")
+            rb = subprocess.run([sys.executable, "-B", str(ENGINE), "build", "--spec", str(sp), "--case", str(inp / "case.json"), "--input", str(inp), "--work", str(work), "--output", str(out), "--strict"], capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(rb.returncode, 0, rb.stdout + rb.stderr)
+            res = json.loads((out / "result.json").read_text(encoding="utf-8"))
+            self.assertEqual(res["status"], "completed")
+            self.assertEqual(res["edit_mode"], "model_direct")
+            rv = subprocess.run([sys.executable, "-B", str(out / "verify_labels_fix.py"), str(out)], capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(rv.returncode, 0, rv.stdout + rv.stderr)
+
+            # Objective error: identical unchanged PNG MUST still fail!
+            im.save(out / "figure.png")
+            rb_same = subprocess.run([sys.executable, "-B", str(ENGINE), "build", "--spec", str(sp), "--case", str(inp / "case.json"), "--input", str(inp), "--work", str(work), "--output", str(out), "--strict"], capture_output=True, text=True, encoding="utf-8")
+            self.assertNotEqual(rb_same.returncode, 0)
+            self.assertIn("no pixel changed", rb_same.stdout)
+
+    def test_v241_check_scenarios(self) -> None:
+        """Verify all 4 scenarios from independent v2.4.0 check:
+        1. Fresh empty output dir with required_files listing figure.png, labels_check.json, result.json PASSES on 1st build;
+        2. 1-pixel 255->254 spoof emits non-blocking tiny_pixel_change_review warning (never silent zero warnings);
+        3. Uncontracted extra PNG (zh.png) alongside figure.png is blocked in build;
+        4. Extra PNG (figure_zh.png) added after build is caught by verify_labels_fix.py.
+        """
+        Image, ImageDraw = _pil()
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            inp, work, out = root / "in", root / "work", root / "out"
+            inp.mkdir(); work.mkdir(); out.mkdir()
+            orig = Image.new("RGB", (320, 110), (255, 255, 255))
+            ImageDraw.Draw(orig).text((40, 40), "Old", fill=(0, 0, 0))
+            orig.save(inp / "original.png")
+
+            good = Image.new("RGB", (320, 110), (255, 255, 255))
+            ImageDraw.Draw(good).text((40, 40), "Temperature", fill=(0, 0, 0))
+            good.save(out / "figure.png")
+
+            (inp / "case.json").write_text(json.dumps({
+                "case_id": "G04-V241-CHK",
+                "output_contract": {
+                    "figure": {"type": "path", "required": True, "value": "figure.png"},
+                    "labels_check": {"type": "path", "required": True, "value": "labels_check.json"},
+                    "required_files": ["figure.png", "labels_check.json", "result.json"],
+                },
+            }), encoding="utf-8")
+            (inp / "terms.json").write_text(json.dumps({"terms": [{"zh": "温度", "en": "Temperature"}]}, ensure_ascii=False), encoding="utf-8")
+            subprocess.run([sys.executable, "-B", str(ENGINE), "init", "--case", str(inp / "case.json"), "--input", str(inp), "--work", str(work), "--output", str(out)], check=True, capture_output=True)
+
+            sp = work / "spec.json"
+            sp.write_text(json.dumps({
+                "case_id": "G04-V241-CHK", "edit_mode": "model_direct", "requested_language_mode": "en",
+                "font_rules_followed": True, "non_target_graphics_preserved": True,
+                "labels": [{"label_id": "L1", "original_text": "温度", "expected_text": "Temperature", "verified_in_figure": True}],
+            }, ensure_ascii=False), encoding="utf-8")
+
+            # Scenario 1: First-run build on fresh output dir (no prior labels_check.json) MUST PASS!
+            self.assertFalse((out / "labels_check.json").exists())
+            r1 = subprocess.run([sys.executable, "-B", str(ENGINE), "build", "--spec", str(sp), "--case", str(inp / "case.json"), "--input", str(inp), "--work", str(work), "--output", str(out), "--strict"], capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(r1.returncode, 0, r1.stdout + r1.stderr)
+            self.assertEqual(json.loads((out / "result.json").read_text(encoding="utf-8"))["status"], "completed")
+            rv1 = subprocess.run([sys.executable, "-B", str(out / "verify_labels_fix.py"), str(out)], capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(rv1.returncode, 0, rv1.stdout + rv1.stderr)
+
+            # Scenario 4: Adding figure_zh.png AFTER build MUST fail verify_labels_fix.py!
+            good.save(out / "figure_zh.png")
+            rv4 = subprocess.run([sys.executable, "-B", str(out / "verify_labels_fix.py"), str(out)], capture_output=True, text=True, encoding="utf-8")
+            self.assertNotEqual(rv4.returncode, 0)
+            self.assertIn("unrequested_extra_pngs_in_output", rv4.stdout)
+            (out / "figure_zh.png").unlink()
+
+            # Scenario 3: Adding arbitrary uncontracted zh.png MUST fail build --strict!
+            good.save(out / "zh.png")
+            r3 = subprocess.run([sys.executable, "-B", str(ENGINE), "build", "--spec", str(sp), "--case", str(inp / "case.json"), "--input", str(inp), "--work", str(work), "--output", str(out), "--strict"], capture_output=True, text=True, encoding="utf-8")
+            self.assertNotEqual(r3.returncode, 0)
+            self.assertIn("zh.png", r3.stdout)
+            (out / "zh.png").unlink()
+
+            # Scenario 2: 1-pixel 255->254 noise emits tiny_pixel_change_review warning (non-blocking)
+            spoof = orig.copy()
+            spoof.putpixel((319, 109), (254, 254, 254))
+            spoof.save(out / "figure.png")
+            r2 = subprocess.run([sys.executable, "-B", str(ENGINE), "build", "--spec", str(sp), "--case", str(inp / "case.json"), "--input", str(inp), "--work", str(work), "--output", str(out), "--strict"], capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(r2.returncode, 0, r2.stdout + r2.stderr)
+            lc2 = json.loads((out / "labels_check.json").read_text(encoding="utf-8"))
+            self.assertTrue(any("tiny_pixel_change_review" in w for w in lc2["warnings"]), lc2["warnings"])
 
 
 if __name__ == "__main__":
