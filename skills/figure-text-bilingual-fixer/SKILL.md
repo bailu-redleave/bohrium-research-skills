@@ -3,11 +3,11 @@ name: figure-text-bilingual-fixer
 description: Correct scientific labels, symbols, formulas and Chinese/English/bilingual text on raster figures (G04). Combines AI image-model editing with zero-drift feathered back-compositing and surgical Pillow typesetting, plus coordinate grid/font discovery, zoomed visual audit sheets, glossary/font-rule verification, and contract-safe delivery.
 license: MIT
 metadata:
-  version: "2.0.1"
+  version: "2.0.2"
   compatibility: "Python 3.9+ with Pillow (optional fontTools / tesseract)"
 ---
 
-# 科研绘图｜G04 文字修正与中英双语排版（v2.0.1）
+# 科研绘图｜G04 文字修正与中英双语排版（v2.0.2）
 
 > 预算护栏：**64 请求 / 900 秒 / 16,384 tokens**。按 **盘点定位 (`init`) → 选轨改图与零漂移回贴 → 目视复核与交付 (`build`)** 3 步闭环，详尽字段字典、生图提示词模板与特例规则见 [references/domain-rules.md](./references/domain-rules.md)。
 

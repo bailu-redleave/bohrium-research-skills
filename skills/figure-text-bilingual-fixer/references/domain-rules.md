@@ -34,8 +34,11 @@ Exact label changes (follow spelling, case, units, subscripts/superscripts verba
 2. [Region / Position]: "<original_text>" -> REMOVE cleanly and restore local background
 
 Hard rules:
-- Do NOT abbreviate, paraphrase, or drop qualifiers/units (e.g., preserve mW vs MW, minus sign, Greek letters).
+- Do NOT abbreviate, paraphrase, or drop qualifiers/units (e.g., preserve mW vs MW, MAPs vs MMPs, minus sign, subscripts/superscripts, Greek letters).
 - Do NOT translate terms not listed above or alter arrows/legends/axis ticks.
+- For long title replacements: wrap cleanly into 2 balanced lines inside the title area without dropping qualifiers, colliding with arrows/boxes, or shrinking text too small.
+- For deleted labels/thresholds: erase the text and any attached leader/pointer cleanly and seamlessly restore the local background with zero ghosting.
+- For full-figure Chinese translation: translate EVERY listed English term strictly per the glossary, keep listed technical abbreviations/symbols verbatim, and render every Chinese stroke sharply without garbling.
 - Output at the exact same aspect ratio and crisp high resolution as the input.
 ```
 

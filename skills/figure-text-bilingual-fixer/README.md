@@ -1,4 +1,4 @@
-# Figure Text & Bilingual Fixer (`figure-text-bilingual-fixer` v2.0.1)
+# Figure Text & Bilingual Fixer (`figure-text-bilingual-fixer` v2.0.2)
 
 面向 **G04 科研绘图·文字修正与中英双语排版**（`challenge-f2630d48`）的双轨工程 Skill：将平台生图/编辑模型能力与确定性像素零漂移回贴、外科手术式 Pillow 排版及词表/字体硬核验融为一体。
 

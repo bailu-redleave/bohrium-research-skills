@@ -969,10 +969,10 @@ def render_audit_sheet(
     header_h = 22
     sheet_w = panel_w * 3 + pad * 4
 
-    # Prepare zoomed crops (up to 12 boxes, 2 per row)
+    # Prepare zoomed crops (up to 20 boxes, 2 per row, up to 3.0x zoom and 240px height for crisp formulas/subscripts)
     crop_items = []
     label_list = labels or []
-    for idx, b in enumerate(boxes[:12]):
+    for idx, b in enumerate(boxes[:20]):
         x0, y0, x1, y1 = b
         m = 10
         cx0, cy0, cx1, cy1 = max(0, x0 - m), max(0, y0 - m), min(w, x1 + m), min(h, y1 + m)
@@ -980,7 +980,7 @@ def render_audit_sheet(
         c_new = final_cmp.crop((cx0, cy0, cx1, cy1))
         cw, ch = c_orig.size
         max_cw = (sheet_w - pad * 5) // 4
-        zoom = min(2.5, max_cw / float(max(1, cw)), 160.0 / float(max(1, ch)))
+        zoom = min(3.0, max_cw / float(max(1, cw)), 240.0 / float(max(1, ch)))
         zw, zh = max(40, int(round(cw * zoom))), max(24, int(round(ch * zoom)))
         tag = label_list[idx].get("label_id", f"BOX{idx + 1:02d}") if idx < len(label_list) else f"BOX{idx + 1:02d}"
         crop_items.append((tag, c_orig.resize((zw, zh), resample=resamp), c_new.resize((zw, zh), resample=resamp)))

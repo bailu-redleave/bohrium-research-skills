@@ -42,7 +42,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "2.0.1"
+ENGINE_VERSION = "2.0.2"
 VALID_LANG_MODES = {"zh", "en", "bilingual"}
 VALID_EDIT_MODES = {"typeset", "model_composite", "model_full_canvas", "external"}
 _TERM_META_KEYS = {
@@ -659,9 +659,12 @@ def cmd_build(args: argparse.Namespace) -> int:
         explicit = [x["box"] for x in labels if isinstance(x, dict) and x.get("box")]
         boxes = spec.get("edit_boxes") or explicit
 
-        # Load composite report first if Track A (model_composite)
-        if spec.get("composite_report"):
-            cp = (work_dir / spec["composite_report"]).resolve()
+        # Load composite report first if Track A (model_composite); auto-discover if omitted in spec
+        comp_rel = spec.get("composite_report")
+        if not comp_rel and edit_mode == "model_composite" and (work_dir / "composite-report.json").is_file():
+            comp_rel = "composite-report.json"
+        if comp_rel:
+            cp = (work_dir / comp_rel).resolve()
             if not cp.is_relative_to(work_dir.resolve()):
                 raise ValueError("composite_report outside work")
             composite_ev = read_json_strict(cp)
@@ -678,7 +681,9 @@ def cmd_build(args: argparse.Namespace) -> int:
             if explicit and (len(explicit) != len(labels) or (spec.get("edit_boxes") and boxes != explicit)):
                 errors.append("incomplete or inconsistent label boxes")
             for i, box in enumerate(boxes):
-                if any(_ts.overlap(box, v) for v in boxes[:i] + protected_boxes):
+                # In model_composite, allow widened adjacent edit boxes to touch each other while still strictly protecting protected_boxes
+                against = protected_boxes if edit_mode == "model_composite" else (boxes[:i] + protected_boxes)
+                if any(_ts.overlap(box, v) for v in against):
                     errors.append("overlap with protected or other region")
             # Enforce 1-to-1 box count for typeset/external modes (auto-grouped composite boxes are allowed)
             if not (composite_ev and composite_ev.get("auto_detected_boxes")) and len(boxes) != len(labels):
