@@ -1,4 +1,4 @@
-# Guardrail Ablation Benchmark — `statistical-analysis-interpreter`
+# Guardrail Ablation Benchmark — `statistical-analysis-interpreter` v3.1.0
 
 `run_ablation.py` evaluates 6 deterministic statistical-integrity probes against `scripts/stats_engine.py`:
 
