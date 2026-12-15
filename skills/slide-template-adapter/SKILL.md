@@ -1,56 +1,49 @@
 ---
 name: slide-template-adapter
-description: Non-blocking academic presentation template and master/layout adaptation engine supporting real `.pptx` master/layout templates and starting decks via python-pptx. Preserves 100% of master fonts, color themes, headers/footers, and placeholder geometry; aligns output .pptx filename to output_contract; prevents text-media overlap via automatic 2-column / multi-placeholder routing; supports aspect-ratio-locked image_rel, pdf_crop, native editable tables & CSV charts, structured speaker notes, 2-pass PDF overflow fixfit repair, deck_contact_sheet.png, and independent template-adaptation-audit.json.
+description: Non-blocking academic presentation template and master/layout adaptation engine supporting 4:3-to-16:9 full-object cross-template migration (`migrate_from_starting`) and fresh template authoring (`from_template`) via python-pptx. Preserves 100% of target master XML, fonts, color themes, and footers; recalculates safe content margins for native tables, native charts, pictures, and textboxes with zero aspect-ratio distortion; normalizes table column widths; protects titles/footers in body-only PDF overflow fixfit; and outputs deck_contact_sheet.png plus template-adaptation-audit.json.
 license: MIT
 metadata:
-  version: "3.0.0"
+  version: "3.1.0"
   compatibility: "Python 3.9+ with python-pptx, Pillow (optional PyMuPDF / LibreOffice)"
 ---
 
-# Academic Presentation Template & Layout Adapter (`v3.0.0`)
+# 学术 PPT 模板适配与跨版式迁移引擎（Slide Template Adapter v3.1）
 
-Adapt existing academic slides or research materials into a target organizer `.pptx` master/layout template — preserving 100% of master fonts, color themes, headers/footers, and native placeholder geometry while mapping titles, bullets, real figures, native tables/charts, and speaker notes losslessly, auditing master inheritance and zero image distortion in `template-adaptation-audit.json`, and verifying rendered PDF/PNG previews with automatic overflow `fixfit`.
+> 预算护栏：**64 请求 / 900 秒 / 16,384 tokens**。按 **盘点目标母版与源稿 (`init`) → 4:3→16:9 全对象迁移或按母版适配 → 渲染与母版一致性验真 (`build`)** 两命令闭环；详见 [references/domain-rules.md](./references/domain-rules.md)。
 
-## Fast 2-Step Workflow
+## 核心原则
+1. **100% 完整继承目标母版与主题 XML**：直接打开主办方真实目标 `.pptx` 模板，严禁覆盖 `slideMasters`、`slideLayouts`、`theme1.xml` 色板、主题字体及页眉页脚占位符；表头自动读取目标母版 `accent1` 色板实现全册配色统一。
+2. **4:3 → 16:9 全对象安全边距重算与零拉伸失真**：`migrate_from_starting` 模式自动将源稿全部页面、标题、要点、原生表格（比例归一化列宽，杜绝第 0 列压扁）、原生图表（保留全部类别/系列/轴/图例/数据标签）、位图（严格锁死原始长宽比与裁剪，0% 变形）、文本框及演讲备注无损迁移至目标母版安全内容带（严格避让标题带与页底页脚带）。
+3. **标题/页脚零误伤 `fixfit`**：PDF 溢出检查排除页眉/页脚安全带，绝不触碰 `idx == 0` 标题、页脚/页码占位符与母版继承字号（严禁覆写成 `12 pt`），仅对正文区真实出界温和缩调（保底 `>= 13 pt`）。
 
-### Step 1: Inspect Target Template Masters, Placeholder Bounds & Starting Deck (`init`)
+## 第 1 步：盘点目标母版、占位符坐标与源稿对象（`init`）
 
 ```bash
-python3 /skills/weekly-skill/scripts/ppt_engine.py init \
+S=/skills/weekly-skill/scripts/ppt_engine.py
+python3 "$S" init --case /input/case.json --input /input --work /app/work --output /app/output
+cp /app/work/deck-spec.starter.json /app/work/deck-spec.json
+```
+
+阅读 `/app/work/corpus-digest.md`、`pptx-inventory.json`（含目标模板各 `slide_layouts[]` 名称/占位符坐标，以及源稿各页尺寸、表格行列、图表系列与位图）与 `/input/case.json` `output_contract`。当 `/input/` 同时包含源稿与目标模板时，`init` 自动预填 `mode: "migrate_from_starting"` 及逐页迁移骨架。
+
+## 第 2 步：编排跨模板迁移或适配规格（`deck-spec.json`）
+- **`mode: "migrate_from_starting"`**（推荐用于 4:3→16:9 或旧模板→新母版全册迁移）：
+  - 指定 `template_rel`（目标 16:9 母版）与 `starting_deck_rel`（源 4:3 演示稿）；
+  - `slides[]` 每页设 `source_slide`（1-based）：可留空 `bullets` 直接无损承接源页要点/原生表/原生图表/图片/备注，也可显式填入精炼 `bullets[]`（自动压缩过密旧页）、覆盖 `title`/`layout_index`/`speaker_notes`/`source_anchors[]`；设 `footer_text` 可统一填充目标母版页脚占位符。
+- **`mode: "from_template"`**（从论文/材料直接套用目标母版）：
+  - 逐页映射真实 `layout_index`，支持 `media_side: "left"|"right"`、`image_rel`、`pdf_crop`、原生 `table`/`chart`，以及单页 `transfer_from_slide`。
+
+## 第 3 步：非阻断构建、母版继承审计与视觉验真（`build`）
+
+```bash
+python3 "$S" build --spec /app/work/deck-spec.json --index /app/work/material-index.json \
   --case /input/case.json --input /input --work /app/work --output /app/output
+python3 /app/output/verify_pptx_deck.py /app/output /input
 ```
 
-Read `/app/work/corpus-digest.md` (32 KB) and `/app/work/pptx-inventory.json`. Map the target `.pptx` template's exact `slide_layouts[]` (indices, names, placeholder `bounds_in`), any starting deck's slides/shapes/notes, source papers/figures, and `/input/case.json` `output_contract` (audience, time budget, slide count, and required `.pptx` filename).
+默认非阻断收敛（退出码 `0`，软提示写入 `validation.json["warnings"]`），自动交付：
+- 契约对齐的适配版 `.pptx`、真 PDF、逐页 PNG（支持 `pdftoppm` + `PyMuPDF` 双后端）与 `deck_contact_sheet.png`（同步写入 `/app/work/` 与 `/app/output/`）
+- **`template-adaptation-audit.json`** 与 **`template-adaptation-report.md`**（核验 `master_theme_xml_unchanged`、`template_dimensions_match`、`aspect_ratio_adapted`、`title_hierarchy_preserved`、`zero_image_distortion` 与 `out_of_bounds_shapes`）
+- `evidence-map.md/.csv`、`slide-plan-table.csv`、`speaker-notes.md`、`slide-diff-ledger.json`、`result.json`、`validation.json` 与 `verify_pptx_deck.py`
 
-### Step 2: Populate Template-Adaptation Spec & Render Adapted `.pptx` (`build`)
-
-Update `/app/work/deck-spec.starter.json` -> `/app/work/deck-spec.json`:
-- **`mode: "from_template"`** with **`template_rel`** set to the target organizer `.pptx` template (and **`starting_deck_rel`** recorded when migrating an existing deck), plus fixed `audience`, `time_budget_minutes`, and `slide_count_target`.
-- **`slides[]`**: Map every slide cleanly onto a real `layout_index` from `pptx-inventory.json`:
-  - `slide_number`, `layout_index`, `narrative_role`, `title`, concise `bullets[]` (`<= 6` bullets, `<= 140` words / `<= 280` CJK chars; supports `"Key point: detail"` automatic bold lead-in),
-  - optional media (automatically placed into a native 2nd placeholder or non-overlapping right column, never stretching images): `image_rel` (real `/input/` figure, aspect-ratio-locked), `pdf_crop` (`{source_rel, page, rect_pt}`), native editable `table` (`{headers, rows}` or `{source_rel}`), or native `chart` (`{source_rel, category_col, value_cols}`),
-  - `verified_metrics[]`, `speaker_notes` (plain string or `{"transition", "emphasis", "backup"}`), `source_anchors[]` (`snap_quote_5level`), and `uncertainty_note`.
-- **`contract_fields`**: Populate any extra keys required by `/input/case.json` (output `.pptx` filename is automatically aligned to `output_contract`, e.g., `presentation.pptx`).
-
-Optionally write `/app/work/answer.md`, then run (non-blocking by default, exit code `0`; add `--strict` only for hard-gate checks):
-
-```bash
-python3 /skills/weekly-skill/scripts/ppt_engine.py build \
-  --spec /app/work/deck-spec.json --answer-file /app/work/answer.md \
-  --case /input/case.json --input /input --index /app/work/material-index.json \
-  --work /app/work --output /app/output
-```
-
-Engine automatically renders PDF/PNG previews, runs up to 2 passes of PyMuPDF overflow `fixfit` if text extends beyond page bounds, stitches `/app/work/deck_contact_sheet.png`, and writes independent `template-adaptation-audit.json` & `template-adaptation-report.md`. Inspect the contact sheet and `validation.json`, then run `python3 /app/output/verify_pptx_deck.py /app/output /input`.
-
-## Non-Negotiable Template-Adaptation Rules
-
-1. **Zero Master/Theme Destruction**: Open the actual target `.pptx` template and use its native slide layouts and placeholders without overriding master fonts, colors, or footers.
-2. **Lossless Metric & Content Migration**: Preserve every figure number, unit, sample size, and citation verbatim (`verified_metrics[]` + `source_anchors[]`); never drop footnotes/caveats silently.
-3. **Zero Overlap & Aspect-Ratio Safety**: Auto-narrow body slots when pairing bullets with right-column media and lock image aspect ratios (`zero_image_distortion` verified in `template-adaptation-audit.json`).
-4. **Honest Technical vs Scientific Boundary**: Technical file checks verify openability and template structure only; they do not certify presentation science or quality.
-
-## Deliverables Under `/app/output/`
-
-- Contract-aligned adapted `.pptx` (e.g., `presentation.pptx` or `academic-presentation.pptx`), plus rendered `.pdf` & slide `.png` previews
-- `result.json`, `template-adaptation-audit.json`, `template-adaptation-report.md`, `slide-plan-table.csv`, `speaker-notes.md`, `slide-diff-ledger.json`, `input-provenance-audit.json`, `operations-log.json`, `validation.json`, `verify_pptx_deck.py`
+目检 `/app/output/deck_contact_sheet.png` 与 `template-adaptation-audit.json`，确认母版层次完整、零拉伸失真、零越界重叠后交付。

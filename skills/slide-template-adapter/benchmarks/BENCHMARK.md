@@ -1,4 +1,4 @@
-# Guardrail Ablation Benchmark — `paper-to-slides-architect`
+# Guardrail Ablation Benchmark — `slide-template-adapter` (`v3.1.0`)
 
 `run_ablation.py` verifies 6 deterministic academic-presentation guardrails:
 

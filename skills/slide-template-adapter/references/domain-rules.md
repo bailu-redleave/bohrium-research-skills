@@ -1,6 +1,7 @@
-# Domain Rules — Academic Presentation Authoring & Editing
+# Domain Rules — Academic Presentation Template & Cross-Layout Adaptation (v3.1)
 
-1. **Master & Layout Fidelity**: Always open the organizer's actual `.pptx` template or starting deck so fonts, color palettes, footers, and slide masters remain intact.
-2. **Audience, Time & Readability**: Match the fixed slide count and time budget; keep every slide scannable (`<= 6` concise bullets, zero raw paragraph dumps).
-3. **Source & Numeric Grounding**: Anchor every slide's claims and metrics verbatim to `/input/` sources (`snap_quote_5level`); never round metrics from memory or fabricate figures/curves.
-4. **Honest Quality Boundaries**: Technical file/XML verification confirms openability and traceability only; it never certifies scientific validity or presentation quality.
+1. **Zero Master/Theme XML Destruction**: Always open the organizer's actual target `.pptx` template via `python-pptx` and instantiate every slide on its native layouts without modifying `ppt/slideMasters/`, `ppt/slideLayouts/`, or `ppt/theme/` XML.
+2. **4:3 to 16:9 Full-Object Safe-Margin Migration (`migrate_from_starting`)**: Recalculate all non-title objects (native tables, native charts, pictures, textboxes) strictly within the target safe content band (`0.055W..0.945W`, `0.220H..0.885H`), applying normalized proportional column widths (never crushing column 0), target theme accent palette, lossless chart series/axis preservation, and strict aspect-ratio locking (`<= 3%` error).
+3. **Title, Footer & Master Inheritance Protection in `fixfit`**: Overflow detection strictly ignores header (`y1 <= 0.16H`) and footer (`y0 >= 0.88H`) safe zones; `fixfit` never touches `idx == 0` title shapes, footer/date/slide-number placeholders, or overwrites inherited (`None`) fonts to `12pt`, obeying a strict `>= 13pt` body floor.
+4. **Source & Numeric Grounding**: Anchor migrated slides verbatim to `/input/` sources (including the source `.pptx`, CSVs, and papers) via `snap_quote_5level`; never fabricate unseen metrics or drop caveats silently.
+5. **Independent Auditability**: Deliver `template-adaptation-audit.json`, `template-adaptation-report.md`, `deck_contact_sheet.png`, `evidence-map.md/.csv`, and `verify_pptx_deck.py`. Technical checks verify openability and template structure only; they never certify scientific validity or presentation quality.

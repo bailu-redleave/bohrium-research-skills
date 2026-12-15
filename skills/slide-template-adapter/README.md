@@ -1,4 +1,4 @@
-# Academic Presentation Template & Layout Adapter (`v1.0.0`)
+# Academic Presentation Template & Layout Adapter (`slide-template-adapter` `v3.1.0`)
 
 Master/layout-preserving `.pptx` template adaptation engine with native placeholder mapping, anti-overflow density checks, verbatim metric/source grounding, aspect-ratio-locked figures, and LibreOffice PDF/PNG previews.
 
