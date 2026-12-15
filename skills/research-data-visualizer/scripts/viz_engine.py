@@ -41,6 +41,7 @@ import json
 import math
 import pathlib
 import re
+import shutil
 import sqlite3
 import statistics
 from typing import Any
@@ -64,7 +65,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "3.0.0"
+ENGINE_VERSION = "3.2.0"
 
 _T_CRIT_95 = {
     1: 12.706205, 2: 4.302653, 3: 3.182446, 4: 2.776445, 5: 2.570582,
@@ -97,6 +98,12 @@ HATCHES = ["", "//", "..", "xx", "\\\\", "++", "--", "oo"]
 
 VALID_CHART_TYPES = {"scatter", "box", "violin", "bar_with_error", "line", "histogram", "heatmap_corr", "passthrough"}
 VALID_ERROR_DEFS = {"sd", "se", "ci95", "iqr", "none"}
+
+_ID_NAME_RE = re.compile(r"^(?:id|row_?id|sample_?id|record_?id|obs_?id|subject_?id|item_?id|index|idx|seq|pk)$", re.I)
+_TIME_X_RE = re.compile(r"(?:age|time|day|hour|min|sec|week|month|year|step|dose|conc|temp|cycle|epoch|period|visit)", re.I)
+_DEUT_MAT = (0.625, 0.375, 0.0, 0.0, 0.70, 0.30, 0.0, 0.0, 0.0, 0.30, 0.70, 0.0)
+_PROT_MAT = (0.56667, 0.43333, 0.0, 0.0, 0.55833, 0.44167, 0.0, 0.0, 0.0, 0.24167, 0.75833, 0.0)
+_DATE_FMTS = ("%Y-%m-%d", "%Y/%m/%d", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m", "%Y/%m")
 
 
 def _norm_sf_two_sided(z: float) -> float:
@@ -223,34 +230,189 @@ def _bt709_lum(rgb: tuple[int, int, int]) -> float:
     return (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255.0
 
 
+def _srgb_lin(c: float) -> float:
+    c = max(0.0, min(1.0, float(c)))
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def _best_cell_text_color(rgba: tuple[float, ...]) -> str:
+    lum = 0.2126 * _srgb_lin(rgba[0]) + 0.7152 * _srgb_lin(rgba[1]) + 0.0722 * _srgb_lin(rgba[2])
+    ink = 0.2126 * _srgb_lin(15 / 255.0) + 0.7152 * _srgb_lin(23 / 255.0) + 0.0722 * _srgb_lin(42 / 255.0)
+    return "#FFFFFF" if (1.05 / (lum + 0.05)) >= ((lum + 0.05) / (ink + 0.05)) else "#0F172A"
+
+
+def _sim_cvd_rgb(rgb: tuple[int, int, int], mat: tuple[float, ...]) -> tuple[int, int, int]:
+    r, g, b = rgb
+    return (
+        max(0, min(255, int(round(mat[0] * r + mat[1] * g + mat[2] * b)))),
+        max(0, min(255, int(round(mat[4] * r + mat[5] * g + mat[6] * b)))),
+        max(0, min(255, int(round(mat[8] * r + mat[9] * g + mat[10] * b)))),
+    )
+
+
+def _load_pil_font(size: int, bold: bool = True) -> Any:
+    try:
+        from PIL import ImageFont  # type: ignore
+    except Exception:
+        return None
+    try:
+        from matplotlib import font_manager  # type: ignore
+        fp = font_manager.findfont(font_manager.FontProperties(family="DejaVu Sans", weight="bold" if bold else "normal"), fallback_to_default=True)
+        if fp and pathlib.Path(fp).is_file():
+            return ImageFont.truetype(fp, size=size)
+    except Exception:
+        pass
+    try:
+        return ImageFont.load_default()
+    except Exception:
+        return None
+
+
+def _parse_date_ord(val: Any) -> float | None:
+    if val is None:
+        return None
+    s = str(val).strip()
+    if len(s) < 6 or not re.match(r"^\d{4}[-/]\d{1,2}", s):
+        return None
+    s_clean = s.rstrip("Z")
+    try:
+        return datetime.datetime.fromisoformat(s_clean).timestamp()
+    except Exception:
+        pass
+    for fmt in _DATE_FMTS:
+        try:
+            return datetime.datetime.strptime(s_clean, fmt).timestamp()
+        except Exception:
+            continue
+    return None
+
+
+def _smart_sort_labels(keys: list[str]) -> list[str]:
+    if not keys:
+        return []
+    nums = [_to_float(k) for k in keys]
+    if all(v is not None for v in nums):
+        return [k for _, k in sorted(zip(nums, keys), key=lambda pr: (pr[0], pr[1]))]
+    dts = [_parse_date_ord(k) for k in keys]
+    if all(v is not None for v in dts):
+        return [k for _, k in sorted(zip(dts, keys), key=lambda pr: (pr[0], pr[1]))]
+    return sorted(keys, key=lambda s: [(0, float(p)) if _to_float(p) is not None else (1, p.casefold()) for p in re.split(r"(\d+(?:\.\d+)?)", s) if p])
+
+
+def _resolve_group_order(chart: dict[str, Any], observed: list[str]) -> list[str]:
+    go = chart.get("group_order")
+    if go is None:
+        return _smart_sort_labels(observed)
+    if not isinstance(go, list) or any(isinstance(k, (bool, dict, list)) or k is None for k in go):
+        raise ValueError("group_order must be a list of group names")
+    go_s = [str(k) for k in go]
+    if len(go_s) != len(set(go_s)) or set(go_s) != set(observed):
+        raise ValueError("group_order must list each observed group exactly once: " + repr(_smart_sort_labels(observed)))
+    return go_s
+
+
+def _sanitize_json_finite(obj: Any) -> Any:
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {k: _sanitize_json_finite(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_sanitize_json_finite(v) for v in obj]
+    return obj
+
+
+def _pick_clear_corner(xs: list[float], ys: list[float], x_lim: tuple[float, float], y_lim: tuple[float, float], prefer: tuple[str, ...], exclude: str = "") -> str:
+    xr, yr = max(1e-9, x_lim[1] - x_lim[0]), max(1e-9, y_lim[1] - y_lim[0])
+    boxes = {"upper left": (0.0, 0.42, 0.68, 1.0), "upper right": (0.58, 1.0, 0.68, 1.0), "lower left": (0.0, 0.42, 0.0, 0.32), "lower right": (0.58, 1.0, 0.0, 0.32)}
+    best, best_sc = prefer[0], (10**9, 99)
+    for rk, loc in enumerate(prefer):
+        if loc == exclude:
+            continue
+        x0, x1, y0, y1 = boxes[loc]
+        cnt = sum(1 for xv, yv in zip(xs, ys) if math.isfinite(xv) and math.isfinite(yv) and x0 <= (xv - x_lim[0]) / xr <= x1 and y0 <= (yv - y_lim[0]) / yr <= y1)
+        if (cnt, rk) < best_sc:
+            best, best_sc = loc, (cnt, rk)
+    return best
+
+
+def _draw_sig_brackets(ax: Any, labels: list[str], gstats: dict[str, Any], data_max: float, data_min: float, zero_base: bool = False, x_pos: list[float] | None = None) -> None:
+    sig_all = [pw for pw in gstats.get("pairwise_holm", []) if pw.get("p_holm", 1.0) < 0.05]
+    if not sig_all:
+        return
+    sig_top = sorted(sig_all, key=lambda pw: (pw["p_holm"], abs(pw["j"] - pw["i"])))[:3]
+    sig_ord = sorted(sig_top, key=lambda pw: (abs(pw["j"] - pw["i"]), pw["i"]))
+    pos = x_pos if x_pos is not None else [float(i + 1) for i in range(len(labels))]
+    top_base = max(0.0, data_max) if zero_base else data_max
+    low_ref = min(0.0, data_min) if zero_base else data_min
+    span = max(1e-9, top_base - low_ref)
+    tier_y, step, foot = top_base + 0.06 * span, 0.125 * span, 0.03 * span
+    tiers: list[tuple[float, list[tuple[float, float]]]] = []
+    max_y = tier_y
+    for pw in sig_ord:
+        x1, x2 = sorted((pos[pw["i"]], pos[pw["j"]]))
+        cy = None
+        for ty, segs in tiers:
+            if all(x2 < a - 0.15 or x1 > b + 0.15 for a, b in segs):
+                cy = ty
+                segs.append((x1, x2))
+                break
+        if cy is None:
+            cy = tier_y + len(tiers) * step
+            tiers.append((cy, [(x1, x2)]))
+        ax.plot([x1, x1, x2, x2], [cy, cy + foot, cy + foot, cy], color="#334155", linewidth=0.95)
+        ax.text((x1 + x2) / 2.0, cy + foot + 0.012 * span, f"{_p_stars(pw['p_holm'])} (p={pw['p_holm']:.2g})", ha="center", va="bottom", fontsize=7.5, color="#0F172A")
+        max_y = max(max_y, cy + foot + 0.06 * span)
+    cur_lo, cur_hi = ax.get_ylim()
+    ax.set_ylim(min(0.0, cur_lo) if zero_base else cur_lo, max(cur_hi, max_y + 0.09 * span))
+
+
 def _build_accessibility_audit(output_dir: pathlib.Path, work_dir: pathlib.Path, exported_pngs: list[str]) -> dict[str, Any]:
-    lums = [{"hex": h, "bt709_luminance": round(_bt709_lum(_hex_to_rgb(h)), 4)} for h in OKABE_ITO[:6]]
+    lums = []
+    deut_rgbs, prot_rgbs = [], []
+    for h in OKABE_ITO[:6]:
+        rgb = _hex_to_rgb(h)
+        dr, pr = _sim_cvd_rgb(rgb, _DEUT_MAT), _sim_cvd_rgb(rgb, _PROT_MAT)
+        deut_rgbs.append(dr)
+        prot_rgbs.append(pr)
+        lums.append({
+            "hex": h,
+            "bt709_luminance": round(_bt709_lum(rgb), 4),
+            "deuteranopia_hex": f"#{dr[0]:02X}{dr[1]:02X}{dr[2]:02X}",
+            "protanopia_hex": f"#{pr[0]:02X}{pr[1]:02X}{pr[2]:02X}",
+        })
+    min_d = lambda rs: round(min((math.sqrt(sum((a - b) ** 2 for a, b in zip(rs[i], rs[j]))) for i in range(len(rs)) for j in range(i + 1, len(rs))), default=0.0), 2)
     audit: dict[str, Any] = {
-        "palette": "Okabe-Ito colorblind-safe + distinct markers/linestyles/hatches",
+        "palette": "Okabe-Ito colorblind-safe + distinct markers/linestyles/hatches + cividis heatmaps",
         "palette_luminance": lums,
+        "min_pairwise_rgb_distance_deuteranopia": min_d(deut_rgbs[:4]),
+        "min_pairwise_rgb_distance_protanopia": min_d(prot_rgbs[:4]),
         "min_dpi_target": 300,
         "svg_editable_fonts": True,
         "preview_sheet": "",
     }
     pil = try_import_optional("PIL.Image")
-    if pil is not None and exported_pngs:
+    chart_pngs = [f for f in exported_pngs if f != "figure_composite.png"]
+    if pil is not None and chart_pngs:
         try:
             from PIL import Image, ImageDraw  # type: ignore
-            src_img = Image.open(output_dir / exported_pngs[0]).convert("RGB")
-            tw = min(640, src_img.width)
-            th = max(120, int(src_img.height * (tw / max(1, src_img.width))))
-            orig = src_img.resize((tw, th))
+            resample = getattr(Image, "Resampling", Image).LANCZOS
+            src_img = Image.open(output_dir / chart_pngs[0]).convert("RGB")
+            tw = min(520, src_img.width)
+            th = max(140, int(src_img.height * (tw / max(1, src_img.width))))
+            orig = src_img.resize((tw, th), resample)
             gray = orig.convert("L").convert("RGB")
-            # Brettel/Machado approximate deuteranopia matrix
-            deut = orig.convert("RGB", (0.625, 0.375, 0.0, 0.0, 0.70, 0.30, 0.0, 0.0, 0.0, 0.30, 0.70, 0.0))
-            sheet = Image.new("RGB", (tw * 3 + 40, th + 48), (255, 255, 255))
+            deut = orig.convert("RGB", _DEUT_MAT)
+            prot = orig.convert("RGB", _PROT_MAT)
+            pad = 14
+            sheet = Image.new("RGB", (tw * 4 + pad * 5, th + 52), (255, 255, 255))
             draw = ImageDraw.Draw(sheet)
-            for idx, (lbl, im) in enumerate([("Original (Okabe-Ito)", orig), ("BT.709 Grayscale", gray), ("Deuteranopia Sim", deut)]):
-                x0 = 10 + idx * (tw + 10)
-                draw.text((x0 + 4, 8), lbl, fill=(15, 23, 42))
-                sheet.paste(im, (x0, 34))
+            hdr_font = _load_pil_font(18, bold=True)
+            for idx, (lbl, im) in enumerate([("Original (Okabe-Ito)", orig), ("BT.709 Grayscale", gray), ("Deuteranopia Sim", deut), ("Protanopia Sim", prot)]):
+                x0 = pad + idx * (tw + pad)
+                draw.text((x0 + 4, 10), lbl, fill=(15, 23, 42), font=hdr_font)
+                sheet.paste(im, (x0, 40))
             ap = work_dir / "accessibility_audit.png"
-            sheet.save(str(ap), format="PNG")
+            sheet.save(str(ap), format="PNG", dpi=(300, 300))
             audit["preview_sheet"] = str(ap.name)
         except Exception:
             pass
@@ -258,29 +420,55 @@ def _build_accessibility_audit(output_dir: pathlib.Path, work_dir: pathlib.Path,
 
 
 def _compose_multipanel_figure(output_dir: pathlib.Path, png_names: list[str]) -> str:
-    if len(png_names) < 2:
+    chart_pngs = [nm for nm in png_names if nm != "figure_composite.png"]
+    if len(chart_pngs) < 2:
         return ""
     pil = try_import_optional("PIL.Image")
     if pil is None:
         return ""
     try:
         from PIL import Image, ImageDraw  # type: ignore
-        imgs = [Image.open(output_dir / nm).convert("RGB") for nm in png_names[:6]]
+        resample = getattr(Image, "Resampling", Image).LANCZOS
+        raw_imgs = [Image.open(output_dir / nm).convert("RGB") for nm in chart_pngs[:6]]
         cols_n = 2
-        rows_n = math.ceil(len(imgs) / cols_n)
-        cell_w = max(im.width for im in imgs)
-        cell_h = max(im.height for im in imgs)
-        pad = 36
-        canvas = Image.new("RGB", (cols_n * cell_w + (cols_n + 1) * pad, rows_n * cell_h + (rows_n + 1) * pad), (255, 255, 255))
+        target_w, max_h = 1520, 1320
+        resized = []
+        for im in raw_imgs:
+            asp = im.height / max(1, im.width)
+            wn = target_w
+            hn = int(round(wn * asp))
+            if hn > max_h:
+                hn = max_h
+                wn = int(round(hn / max(1e-6, asp)))
+            resized.append(im.resize((max(200, wn), max(200, hn)), resample))
+        rows_n = math.ceil(len(resized) / cols_n)
+        row_hs = [max(im.height for im in resized[r * cols_n: (r + 1) * cols_n]) for r in range(rows_n)]
+        pad = 40
+        cw = cols_n * target_w + (cols_n + 1) * pad
+        ch = sum(row_hs) + (rows_n + 1) * pad
+        canvas = Image.new("RGB", (cw, ch), (255, 255, 255))
         draw = ImageDraw.Draw(canvas)
-        for i, im in enumerate(imgs):
-            r, c = divmod(i, cols_n)
-            x0 = pad + c * (cell_w + pad)
-            y0 = pad + r * (cell_h + pad)
-            canvas.paste(im, (x0, y0))
-            lbl = chr(ord("A") + i)
-            draw.rectangle([x0 + 4, y0 + 4, x0 + 34, y0 + 34], fill=(15, 23, 42))
-            draw.text((x0 + 13, y0 + 12), lbl, fill=(255, 255, 255))
+        badge_font = _load_pil_font(34, bold=True)
+        yc = pad
+        for r in range(rows_n):
+            rh = row_hs[r]
+            sl = resized[r * cols_n: (r + 1) * cols_n]
+            for c, im in enumerate(sl):
+                idx = r * cols_n + c
+                cx = (cw - target_w) // 2 if (len(sl) == 1 and cols_n == 2) else (pad + c * (target_w + pad))
+                draw.rectangle([cx - 2, yc - 2, cx + target_w + 2, yc + rh + 2], fill=(255, 255, 255), outline=(226, 232, 240), width=2)
+                canvas.paste(im, (cx + (target_w - im.width) // 2, yc + (rh - im.height) // 2))
+                lbl = chr(ord("A") + idx)
+                bx0, by0, bx1, by1 = cx + 10, yc + 10, cx + 66, yc + 66
+                draw.rectangle([bx0, by0, bx1, by1], fill=(15, 23, 42))
+                try:
+                    tb = draw.textbbox((0, 0), lbl, font=badge_font)
+                    tx = bx0 + (56 - (tb[2] - tb[0])) // 2 - tb[0]
+                    ty = by0 + (56 - (tb[3] - tb[1])) // 2 - tb[1]
+                except Exception:
+                    tx, ty = bx0 + 18, by0 + 10
+                draw.text((tx, ty), lbl, fill=(255, 255, 255), font=badge_font)
+            yc += rh + pad
         out_p = output_dir / "figure_composite.png"
         canvas.save(str(out_p), format="PNG", dpi=(300, 300))
         return out_p.name
@@ -356,6 +544,31 @@ def _load_table_rows(input_dir: pathlib.Path, source_rel: str, table_name: str =
             return cols, rows, ""
         except Exception as exc:
             return [], [], f"csv_error:{type(exc).__name__}"
+    if ext == ".json":
+        try:
+            obj = json.loads(p.read_text(encoding="utf-8-sig"))
+        except Exception as exc:
+            return [], [], f"json_error:{type(exc).__name__}"
+        if not isinstance(obj, list) or not obj or not all(isinstance(r, dict) for r in obj):
+            return [], [], "json_not_tabular_records"
+        cols: list[str] = []
+        seen_trim: set[str] = set()
+        for r in obj:
+            for k in r.keys():
+                if not isinstance(k, str):
+                    return [], [], "json_non_string_key"
+                ks = k.strip()
+                if not ks:
+                    return [], [], "missing or duplicate column name"
+                if k not in cols:
+                    if ks in seen_trim:
+                        return [], [], "missing or duplicate column name"
+                    seen_trim.add(ks)
+                    cols.append(k)
+        if not cols:
+            return [], [], "json_empty_columns"
+        rows = [{c: r.get(c) for c in cols} for r in obj]
+        return cols, rows, ""
     if ext in DB_EXTS:
         try:
             con = sqlite3.connect(p.resolve().as_uri()+"?mode=ro", uri=True)
@@ -391,16 +604,25 @@ def _profile_rows(cols: list[str], rows: list[dict[str, Any]]) -> dict[str, Any]
             dup_seen.add(key)
 
     col_stats: list[dict[str, Any]] = []
+    id_cols, group_cols, rep_x_cols = [], [], []
     for c in cols:
         vals = [r.get(c) for r in rows]
         missing = sum(1 for v in vals if v is None or str(v).strip() == "" or str(v).strip().lower() in ("na", "nan", "null", "none"))
         nums = [x for x in (_to_float(v) for v in vals) if x is not None]
         if len(nums) >= max(1, (len(rows) - missing) * 0.8) and nums:
+            uniq_n = len(set(nums))
+            is_id = bool(_ID_NAME_RE.match(c.strip())) or (len(rows) >= 10 and uniq_n == len(rows) and any(t in c.lower() for t in ("id", "idx", "index", "seq")))
+            if is_id:
+                id_cols.append(c)
+            elif 3 <= uniq_n <= 30 and len(nums) >= 2 * uniq_n and min(nums) < max(nums):
+                rep_x_cols.append(c)
             col_stats.append({
                 "column": c,
                 "kind": "numeric",
                 "non_missing": len(nums),
                 "missing": missing,
+                "unique_count": uniq_n,
+                "is_id_like": is_id,
                 "min": round(min(nums), 4),
                 "mean": round(statistics.fmean(nums), 4),
                 "median": round(statistics.median(nums), 4),
@@ -408,16 +630,23 @@ def _profile_rows(cols: list[str], rows: list[dict[str, Any]]) -> dict[str, Any]
                 "max": round(max(nums), 4),
             })
         else:
-            uniq = sorted({str(v).strip() for v in vals if v is not None and str(v).strip() != ""})
+            non_empty = [str(v).strip() for v in vals if v is not None and str(v).strip() != "" and str(v).strip().lower() not in ("na", "nan", "null", "none")]
+            dt_cnt = sum(1 for v in non_empty if _parse_date_ord(v) is not None)
+            is_dt = bool(non_empty) and dt_cnt >= max(2, int(len(non_empty) * 0.8))
+            uniq = _smart_sort_labels(list({v for v in non_empty}))
+            if is_dt and len(uniq) >= 3:
+                rep_x_cols.append(c)
+            elif 2 <= len(uniq) <= 8:
+                group_cols.append(c)
             col_stats.append({
                 "column": c,
-                "kind": "categorical",
+                "kind": "datetime" if is_dt else "categorical",
                 "non_missing": len(rows) - missing,
                 "missing": missing,
                 "unique_count": len(uniq),
                 "sample_values": uniq[:6],
             })
-    return {"row_count": len(rows), "duplicate_rows": dup_count, "columns": col_stats}
+    return {"row_count": len(rows), "duplicate_rows": dup_count, "columns": col_stats, "roles": {"id_cols_excluded": id_cols, "group_cols": group_cols, "repeat_x_cols": rep_x_cols}}
 
 
 def cmd_init(args: argparse.Namespace) -> int:
@@ -476,6 +705,26 @@ def cmd_init(args: argparse.Namespace) -> int:
                 rec = {"source_rel": rel, "kind": "unreadable_quarantined", "ext": ext, "bytes": size, "sha256": sha, "readable": False, "issue": f"sqlite_corrupt:{type(exc).__name__}"}
                 inventory.append(rec)
                 unreadable.append(rec)
+        elif ext == ".json":
+            raw = p.read_bytes()
+            if b"\x00" in raw[:4096]:
+                rec = {"source_rel": rel, "kind": "unreadable_quarantined", "ext": ext, "bytes": size, "sha256": sha, "readable": False, "issue": "binary_null_bytes"}
+                inventory.append(rec)
+                unreadable.append(rec)
+            else:
+                cols, rows, err = _load_table_rows(input_dir, rel)
+                if not err:
+                    prof = _profile_rows(cols, rows)
+                    profiles.append({"source_rel": rel, "table_name": "", **prof})
+                    inventory.append({"source_rel": rel, "kind": "tabular_dataset", "ext": ext, "bytes": size, "sha256": sha, "readable": True, "issue": "", "row_count": prof["row_count"]})
+                elif err == "json_not_tabular_records":
+                    txt = raw.decode("utf-8-sig", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+                    inventory.append({"source_rel": rel, "kind": "documentation_or_meta", "ext": ext, "bytes": size, "sha256": sha, "readable": True, "issue": ""})
+                    text_blobs.append((rel, txt))
+                else:
+                    rec = {"source_rel": rel, "kind": "unreadable_quarantined", "ext": ext, "bytes": size, "sha256": sha, "readable": False, "issue": err}
+                    inventory.append(rec)
+                    unreadable.append(rec)
         elif ext in TEXT_EXTS:
             raw = p.read_bytes()
             if b"\x00" in raw[:4096]:
@@ -529,12 +778,16 @@ def cmd_init(args: argparse.Namespace) -> int:
     digest.append("## Dataset Profiles (Exact Row Counts, Duplicates & Column Stats)\n")
     for pr in profiles:
         tb_lbl = f" [table=`{pr['table_name']}`]" if pr["table_name"] else ""
+        roles = pr.get("roles") or {}
         digest.append(f"### `{pr['source_rel']}`{tb_lbl} — rows=`{pr['row_count']}`, duplicate_rows=`{pr['duplicate_rows']}`")
+        if roles:
+            digest.append(f"- *Roles*: groups={roles.get('group_cols',[])}, repeat_x={roles.get('repeat_x_cols',[])}, id_excluded={roles.get('id_cols_excluded',[])}")
         for cs in pr["columns"][:25]:
             if cs["kind"] == "numeric":
-                digest.append(f"- `{cs['column']}` (numeric): n={cs['non_missing']}, missing={cs['missing']}, min={cs['min']}, mean={cs['mean']}, sd={cs['sd']}, max={cs['max']}")
+                id_tag = " [ID]" if cs.get("is_id_like") else ""
+                digest.append(f"- `{cs['column']}` (numeric{id_tag}): n={cs['non_missing']}, missing={cs['missing']}, min={cs['min']}, mean={cs['mean']}, sd={cs['sd']}, max={cs['max']}")
             else:
-                digest.append(f"- `{cs['column']}` (categorical): n={cs['non_missing']}, missing={cs['missing']}, unique={cs['unique_count']}, samples={cs['sample_values']}")
+                digest.append(f"- `{cs['column']}` ({cs['kind']}): n={cs['non_missing']}, missing={cs['missing']}, unique={cs['unique_count']}, samples={cs['sample_values']}")
         digest.append("")
 
     budget = 32000
@@ -549,7 +802,7 @@ def cmd_init(args: argparse.Namespace) -> int:
     starter_charts = []
     if profiles:
         p0 = profiles[0]
-        num_cols = [c["column"] for c in p0["columns"] if c["kind"] == "numeric"]
+        num_cols = [c["column"] for c in p0["columns"] if c["kind"] == "numeric" and not c.get("is_id_like")] or [c["column"] for c in p0["columns"] if c["kind"] == "numeric"]
         cat_cols = [c["column"] for c in p0["columns"] if c["kind"] == "categorical"]
         starter_charts.append({
             "chart_id": "fig01",
@@ -703,9 +956,9 @@ def _render_chart(chart: dict[str, Any], rows: list[dict[str, Any]], output_dir:
         ctype = str(chart.get("chart_type") or "scatter").lower()
         xcol, ycol, gcol = str(chart.get("x_col") or ""), str(chart.get("y_col") or ""), str(chart.get("group_col") or "")
         from matplotlib import font_manager
-        tags="".join(str(chart.get(k) or "") for k in ("title","x_label","y_label"))+"".join(str(v) for v in chart.get("columns",[]))
-        field=gcol or (xcol if ctype in ("bar_with_error","box") else "")
-        if field:tags+="".join({str(r.get(field,"")) for r in rows})
+        tags="".join(str(chart.get(k) or "") for k in ("title","x_label","y_label"))+xcol+ycol+gcol+"".join(str(v) for v in chart.get("columns",[]))
+        for fld in {gcol, xcol if ctype in ("bar_with_error","box","violin","line") else ""}:
+            if fld and fld in rows[0]:tags+="".join({str(r.get(fld,"")) for r in rows})
         if re.search(r"[\u3400-\u9fff]",tags):
             names={f.name for f in font_manager.fontManager.ttflist}
             family=next((s for s in ("Noto Sans CJK SC","Noto Serif CJK SC","Microsoft YaHei","SimHei","SimSun","WenQuanYi Zen Hei","WenQuanYi Micro Hei","Droid Sans Fallback","PingFang SC") if s in names),None)
@@ -719,6 +972,8 @@ def _render_chart(chart: dict[str, Any], rows: list[dict[str, Any]], output_dir:
 
         if ctype == "scatter" and xcol and ycol:
             by_g: dict[str, tuple[list[float], list[float]]] = {}
+            all_xs: list[float] = []
+            all_ys: list[float] = []
             for r in rows:
                 xv, yv = _to_float(r.get(xcol)), _to_float(r.get(ycol))
                 if xv is not None and yv is not None:
@@ -726,43 +981,60 @@ def _render_chart(chart: dict[str, Any], rows: list[dict[str, Any]], output_dir:
                     by_g.setdefault(g, ([], []))
                     by_g[g][0].append(xv)
                     by_g[g][1].append(yv)
+                    all_xs.append(xv)
+                    all_ys.append(yv)
                     plotted += 1
             stat_notes: list[str] = []
+            meta["plot_data"] = []
             for i, (g, (xs, ys)) in enumerate(sorted(by_g.items())):
                 col_c = OKABE_ITO[i % len(OKABE_ITO)]
                 ax.scatter(xs, ys, label=f"{g} (n={len(xs)})", color=col_c, marker=MARKERS[i % len(MARKERS)], alpha=0.78, s=26, edgecolors="white", linewidths=0.4)
-                if chart.get("show_trendline") and len(xs) >= 3:
-                    mx, my = statistics.fmean(xs), statistics.fmean(ys)
-                    sxx = sum((a - mx) ** 2 for a in xs)
-                    if sxx > 0:
-                        slope = sum((a - mx) * (b - my) for a, b in zip(xs, ys)) / sxx
-                        intercept = my - slope * mx
-                        xlo, xhi = min(xs), max(xs)
-                        grid_x = [xlo + (xhi - xlo) * k / 40.0 for k in range(41)]
-                        grid_y = [slope * gx + intercept for gx in grid_x]
-                        ax.plot(grid_x, grid_y, color=col_c, linestyle="--", linewidth=1.4, alpha=0.9)
-                        syy = sum((b - my) ** 2 for b in ys)
-                        r_val = (sum((a - mx) * (b - my) for a, b in zip(xs, ys)) / math.sqrt(sxx * syy)) if syy > 0 else 0.0
-                        r2 = r_val * r_val
-                        rho_val = _spearman_r(xs, ys)
-                        p_val = _t_sf_two_sided_approx(r_val * math.sqrt((len(xs) - 2) / max(1e-15, 1.0 - r2)), len(xs) - 2) if len(xs) > 2 else 1.0
-                        if len(xs) >= 4:
-                            sse = sum((b - (slope * a + intercept)) ** 2 for a, b in zip(xs, ys))
-                            s_err = math.sqrt(max(0.0, sse / (len(xs) - 2)))
-                            tc = _t_crit_95(len(xs) - 2)
-                            band = [tc * s_err * math.sqrt(1.0 / len(xs) + ((gx - mx) ** 2) / sxx) for gx in grid_x]
-                            ax.fill_between(grid_x, [gy - bd for gy, bd in zip(grid_y, band)], [gy + bd for gy, bd in zip(grid_y, band)], color=col_c, alpha=0.14, linewidth=0)
-                        meta.setdefault("trendlines", []).append({
-                            "group": g, "slope": round(slope, 6), "intercept": round(intercept, 6),
-                            "pearson_r": round(r_val, 4), "spearman_rho": round(rho_val, 4), "r2": round(r2, 4), "p_value": p_val, "n": len(xs),
-                        })
-                        prefix = f"{g}: " if len(by_g) > 1 else ""
-                        stat_notes.append(f"{prefix}r={r_val:.3f}, rho={rho_val:.3f}, R^2={r2:.3f}, p={p_val:.2g}")
+                mx, my = statistics.fmean(xs), statistics.fmean(ys)
+                sxx = sum((a - mx) ** 2 for a in xs)
+                syy = sum((b - my) ** 2 for b in ys)
+                r_val = (sum((a - mx) * (b - my) for a, b in zip(xs, ys)) / math.sqrt(sxx * syy)) if (sxx > 0 and syy > 0) else None
+                rho_val = _spearman_r(xs, ys) if (len(xs) >= 3 and sxx > 0 and syy > 0) else None
+                r2 = (r_val * r_val) if r_val is not None else None
+                p_val = _t_sf_two_sided_approx(r_val * math.sqrt((len(xs) - 2) / max(1e-15, 1.0 - r2)), len(xs) - 2) if (r_val is not None and r2 is not None and len(xs) > 2) else None
+                meta["plot_data"].append({
+                    "group": g, "n": len(xs), "x_mean": round(mx, 4), "y_mean": round(my, 4),
+                    "pearson_r": round(r_val, 4) if r_val is not None else None,
+                    "spearman_rho": round(rho_val, 4) if rho_val is not None else None,
+                    "r2": round(r2, 4) if r2 is not None else None, "p_value": p_val,
+                })
+                if chart.get("show_trendline") and len(xs) >= 3 and sxx > 0 and syy > 0 and r_val is not None and r2 is not None and rho_val is not None and p_val is not None:
+                    slope = sum((a - mx) * (b - my) for a, b in zip(xs, ys)) / sxx
+                    intercept = my - slope * mx
+                    xlo, xhi = min(xs), max(xs)
+                    grid_x = [xlo + (xhi - xlo) * k / 40.0 for k in range(41)]
+                    grid_y = [slope * gx + intercept for gx in grid_x]
+                    ax.plot(grid_x, grid_y, color=col_c, linestyle="--", linewidth=1.4, alpha=0.9)
+                    if len(xs) >= 4:
+                        sse = sum((b - (slope * a + intercept)) ** 2 for a, b in zip(xs, ys))
+                        s_err = math.sqrt(max(0.0, sse / (len(xs) - 2)))
+                        tc = _t_crit_95(len(xs) - 2)
+                        band = [tc * s_err * math.sqrt(1.0 / len(xs) + ((gx - mx) ** 2) / sxx) for gx in grid_x]
+                        ax.fill_between(grid_x, [gy - bd for gy, bd in zip(grid_y, band)], [gy + bd for gy, bd in zip(grid_y, band)], color=col_c, alpha=0.14, linewidth=0)
+                    meta.setdefault("trendlines", []).append({
+                        "group": g, "slope": round(slope, 6), "intercept": round(intercept, 6),
+                        "pearson_r": round(r_val, 4), "spearman_rho": round(rho_val, 4), "r2": round(r2, 4), "p_value": p_val, "n": len(xs),
+                    })
+                    prefix = f"{g} (n={len(xs)}): " if len(by_g) > 1 else f"n={len(xs)}: "
+                    stat_notes.append(f"{prefix}r={r_val:.3f}, \u03c1={rho_val:.3f}, R\u00b2={r2:.3f}, p={p_val:.2g}")
+            if chart.get("log_x") and all_xs and min(all_xs) > 0:
+                ax.set_xscale("log")
+            if chart.get("log_y") and all_ys and min(all_ys) > 0:
+                ax.set_yscale("log")
+            xl_c, yl_c = ax.get_xlim(), ax.get_ylim()
+            st_loc = ""
             if stat_notes and len(stat_notes) <= 3:
-                ax.text(0.02, 0.97, "\n".join(stat_notes), transform=ax.transAxes, va="top", ha="left", fontsize=7.5,
+                st_loc = _pick_clear_corner(all_xs, all_ys, xl_c, yl_c, ("upper left", "upper right", "lower right", "lower left"))
+                tx, ty, ha, va = {"upper left": (0.02, 0.97, "left", "top"), "upper right": (0.98, 0.97, "right", "top"), "lower left": (0.02, 0.04, "left", "bottom"), "lower right": (0.98, 0.04, "right", "bottom")}[st_loc]
+                ax.text(tx, ty, "\n".join(stat_notes), transform=ax.transAxes, va=va, ha=ha, fontsize=7.5,
                         bbox={"boxstyle": "round,pad=0.3", "facecolor": "white", "edgecolor": "#CBD5E1", "alpha": 0.9})
             if len(by_g) > 1:
-                ax.legend(frameon=False, fontsize=8.5, loc="best")
+                leg_loc = _pick_clear_corner(all_xs, all_ys, xl_c, yl_c, ("lower right", "upper right", "lower left", "upper left"), exclude=st_loc)
+                ax.legend(frameon=False, fontsize=8.5, loc=leg_loc)
         elif ctype in ("box", "violin") and ycol:
             grouped_2way = bool(xcol and gcol and xcol != gcol)
             if grouped_2way:
@@ -776,8 +1048,8 @@ def _render_chart(chart: dict[str, Any], rows: list[dict[str, Any]], output_dir:
                         if xv_s not in xs_set: xs_set.append(xv_s)
                         if gv_s not in gs_set: gs_set.append(gv_s)
                         plotted += 1
-                x_labels = sorted(xs_set)
-                g_labels = sorted(gs_set)
+                x_labels = _smart_sort_labels(xs_set)
+                g_labels = _resolve_group_order(chart, gs_set)
                 width = 0.72 / max(1, len(g_labels))
                 meta["plot_data"] = []
                 for gi, gl in enumerate(g_labels):
@@ -807,8 +1079,8 @@ def _render_chart(chart: dict[str, Any], rows: list[dict[str, Any]], output_dir:
                     if yv is not None:
                         g = str(r.get(gcol or xcol, "All")) if (gcol or xcol) else "All"
                         by_g_v.setdefault(g, []).append(yv)
-                        plotted += 1
-                labels = list(chart["group_order"]) if isinstance(chart.get("group_order"), list) and all(k in by_g_v for k in chart["group_order"]) else sorted(by_g_v.keys())
+                labels = _resolve_group_order(chart, list(by_g_v.keys()))
+                plotted = sum(len(by_g_v[k]) for k in labels)
                 data = [by_g_v[k] for k in labels]
                 meta["plot_data"] = []
                 for k in labels:
@@ -816,16 +1088,30 @@ def _render_chart(chart: dict[str, Any], rows: list[dict[str, Any]], output_dir:
                     q1, q2, q3 = statistics.quantiles(vs, n=4, method="inclusive") if len(vs) >= 2 else (vs[0], vs[0], vs[0])
                     meta["plot_data"].append({"group": k, "n": len(vs), "mean": statistics.fmean(vs), "sd": statistics.stdev(vs) if len(vs) > 1 else 0.0, "median": q2, "q1": q1, "q3": q3})
                 if ctype == "violin":
-                    vp = ax.violinplot(data, showmeans=False, showmedians=False, showextrema=False)
-                    for i, body in enumerate(vp["bodies"]):
-                        body.set_facecolor(OKABE_ITO[i % len(OKABE_ITO)])
-                        body.set_edgecolor("#0F172A")
-                        body.set_alpha(0.65)
+                    kde_d, kde_p, kde_i = [], [], []
+                    for j_i, k in enumerate(labels):
+                        vs = by_g_v[k]
+                        if len(vs) >= 2 and min(vs) < max(vs):
+                            kde_d.append(vs); kde_p.append(j_i + 1); kde_i.append(j_i)
+                    if kde_d:
+                        vp = ax.violinplot(kde_d, positions=kde_p, showmeans=False, showmedians=False, showextrema=False)
+                        for body, oi in zip(vp["bodies"], kde_i):
+                            body.set_facecolor(OKABE_ITO[oi % len(OKABE_ITO)])
+                            body.set_edgecolor("#0F172A")
+                            body.set_alpha(0.65)
+                            body.set_zorder(2)
+                    if chart.get("show_points"):
+                        for j, k in enumerate(labels, 1):
+                            vs = sorted(by_g_v[k])
+                            ax.scatter([j + 0.20 * ((z * 0.618034) % 1 - 0.5) for z in range(len(vs))], vs, s=13, facecolor="white", edgecolor="#1b2736", linewidth=0.6, alpha=0.68, zorder=3)
                     for j, k in enumerate(labels, 1):
                         vs = by_g_v[k]
                         q1, q2, q3 = statistics.quantiles(vs, n=4, method="inclusive") if len(vs) >= 2 else (vs[0], vs[0], vs[0])
-                        ax.vlines(j, q1, q3, color="#0F172A", linewidth=3.2, zorder=3)
-                        ax.scatter([j], [q2], color="white", edgecolor="#0F172A", s=28, zorder=4)
+                        if q3 > q1:
+                            ax.vlines(j, q1, q3, color="#0F172A", linewidth=3.4, zorder=5)
+                        else:
+                            ax.hlines(q2, j - 0.16, j + 0.16, color="#0F172A", linewidth=2.0, zorder=5)
+                        ax.scatter([j], [q2], color="white", edgecolor="#0F172A", linewidth=1.1, s=34, marker="D", zorder=6)
                     ax.set_xticks(range(1, len(labels) + 1))
                     ax.set_xticklabels([f"{k}\n(n={len(by_g_v[k])})" for k in labels], fontsize=8.5)
                 else:
@@ -836,25 +1122,16 @@ def _render_chart(chart: dict[str, Any], rows: list[dict[str, Any]], output_dir:
                     for i, patch in enumerate(bp["boxes"]):
                         patch.set_facecolor(OKABE_ITO[i % len(OKABE_ITO)])
                         patch.set_alpha(0.65)
-                if chart.get("show_points"):
-                    for j, k in enumerate(labels, 1):
-                        vs = sorted(by_g_v[k])
-                        ax.scatter([j + 0.22 * ((z * 0.618034) % 1 - 0.5) for z in range(len(vs))], vs, s=15, facecolor="white", edgecolor="#1b2736", linewidth=0.7, alpha=0.8, zorder=4)
+                    if chart.get("show_points"):
+                        for j, k in enumerate(labels, 1):
+                            vs = sorted(by_g_v[k])
+                            ax.scatter([j + 0.22 * ((z * 0.618034) % 1 - 0.5) for z in range(len(vs))], vs, s=14, facecolor="white", edgecolor="#1b2736", linewidth=0.65, alpha=0.75, zorder=4)
+                all_bv = [v for k in labels for v in by_g_v[k]]
                 gstats = _compute_group_omnibus_and_posthoc(labels, by_g_v)
                 if gstats:
                     meta["group_stats"] = gstats
-                    if chart.get("annotate_stats", True) and 2 <= len(labels) <= 4:
-                        sig_pairs = [pw for pw in gstats.get("pairwise_holm", []) if pw["p_holm"] < 0.05][:3]
-                        if sig_pairs:
-                            lo_y, hi_y = ax.get_ylim()
-                            span = max(1e-9, hi_y - lo_y)
-                            cur_y = hi_y + 0.05 * span
-                            for pw in sig_pairs:
-                                x1, x2 = pw["i"] + 1, pw["j"] + 1
-                                ax.plot([x1, x1, x2, x2], [cur_y, cur_y + 0.03 * span, cur_y + 0.03 * span, cur_y], color="#334155", linewidth=0.95)
-                                ax.text((x1 + x2) / 2.0, cur_y + 0.035 * span, f"{_p_stars(pw['p_holm'])} (p={pw['p_holm']:.2g})", ha="center", va="bottom", fontsize=7.5, color="#0F172A")
-                                cur_y += 0.11 * span
-                            ax.set_ylim(lo_y, cur_y + 0.06 * span)
+                    if chart.get("annotate_stats", True) and 2 <= len(labels) <= 4 and all_bv:
+                        _draw_sig_brackets(ax, labels, gstats, max(all_bv), min(all_bv), zero_base=False, x_pos=[float(j) for j in range(1, len(labels) + 1)])
         elif ctype == "bar_with_error" and ycol:
             edef = str(chart.get("error_bar_definition") or "none").lower()
             if edef not in VALID_ERROR_DEFS: raise ValueError("Undefined uncertainty measure")
@@ -870,8 +1147,8 @@ def _render_chart(chart: dict[str, Any], rows: list[dict[str, Any]], output_dir:
                         if xv_s not in xs_set: xs_set.append(xv_s)
                         if gv_s not in gs_set: gs_set.append(gv_s)
                         plotted += 1
-                x_labels = sorted(xs_set)
-                g_labels = sorted(gs_set)
+                x_labels = _smart_sort_labels(xs_set)
+                g_labels = _resolve_group_order(chart, gs_set)
                 width = 0.78 / max(1, len(g_labels))
                 meta["plot_data"] = []
                 ax.axhline(0, color="#45556A", linewidth=0.9)
@@ -913,8 +1190,8 @@ def _render_chart(chart: dict[str, Any], rows: list[dict[str, Any]], output_dir:
                     if yv is not None:
                         g = str(r.get(gcol or xcol, "All")) if (gcol or xcol) else "All"
                         by_g_v.setdefault(g, []).append(yv)
-                        plotted += 1
-                labels = list(chart["group_order"]) if isinstance(chart.get("group_order"), list) and all(k in by_g_v for k in chart["group_order"]) else sorted(by_g_v.keys())
+                labels = _resolve_group_order(chart, list(by_g_v.keys()))
+                plotted = sum(len(by_g_v[k]) for k in labels)
                 means = [statistics.fmean(by_g_v[k]) for k in labels]
                 errs = []
                 for k in labels:
@@ -929,7 +1206,7 @@ def _render_chart(chart: dict[str, Any], rows: list[dict[str, Any]], output_dir:
                     if edef == "se":
                         errs.append(sd / math.sqrt(len(vs)))
                     elif edef == "ci95":
-                        errs.append(_t_crit_95(len(vs) - 1) * sd / math.sqrt(len(vs)) if len(vs) > 1 else math.nan)
+                        errs.append(_t_crit_95(len(vs) - 1) * sd / math.sqrt(len(vs)) if len(vs) > 1 else 0.0)
                     elif edef == "none":
                         errs.append(0.0)
                     else:
@@ -947,28 +1224,54 @@ def _render_chart(chart: dict[str, Any], rows: list[dict[str, Any]], output_dir:
                     for j,k in enumerate(labels):
                         vs=sorted(by_g_v[k])
                         ax.scatter([j+0.24*((z*0.618034)%1-0.5) for z in range(len(vs))],vs,s=18,facecolor="white",edgecolor="#1b2736",linewidth=.8,zorder=4)
-                low,high=ax.get_ylim()
-                ax.set_ylim(min(0,low),max(0,high))
+                low, high = ax.get_ylim()
+                ax.set_ylim(min(0, low), max(0, high))
                 gstats = _compute_group_omnibus_and_posthoc(labels, by_g_v)
                 if gstats:
                     meta["group_stats"] = gstats
+                    if chart.get("annotate_stats", True) and 2 <= len(labels) <= 4:
+                        e_hi_l = [e[1] if isinstance(e, list) else float(e) for e in [pd["error"] for pd in meta["plot_data"]]]
+                        d_max = max(m + eh for m, eh in zip(means, e_hi_l)) if means else high
+                        _draw_sig_brackets(ax, labels, gstats, d_max, min(0.0, low), zero_base=True, x_pos=[float(i) for i in xs_idx])
         elif ctype == "line" and xcol and ycol:
-            curves={}
-            meta["plot_data"]=[]
+            curves: dict[str, dict[float, list[float | None]]] = {}
+            meta["plot_data"] = []
             edef = str(chart.get("error_bar_definition") or "none").lower()
-            for row in rows:
-                x,y=_to_float(row.get(xcol)),_to_float(row.get(ycol))
-                if x is None:continue
-                group=str(row[gcol]) if gcol and row[gcol] not in (None,"") else ("(missing)" if gcol else "All")
-                curves.setdefault(group,{}).setdefault(x,[]).append(y)
-            for i,(group,buckets) in enumerate(sorted(curves.items())):
-                pts=[]
+            has_num_x = any(_to_float(row.get(xcol)) is not None for row in rows)
+            x_tick_labels: list[str] = []
+            x_label_map: dict[float, str] = {}
+            if has_num_x:
+                for row in rows:
+                    x, y = _to_float(row.get(xcol)), _to_float(row.get(ycol))
+                    if x is None:
+                        continue
+                    group = str(row[gcol]) if gcol and row[gcol] not in (None, "") else ("(missing)" if gcol else "All")
+                    curves.setdefault(group, {}).setdefault(x, []).append(y)
+            else:
+                raw_xs = [str(row.get(xcol, "")).strip() for row in rows if row.get(xcol) not in (None, "") and str(row.get(xcol, "")).strip()]
+                uniq_x = list(dict.fromkeys(raw_xs))
+                ordered_x = _smart_sort_labels(uniq_x) if (uniq_x and all(_parse_date_ord(u) is not None for u in uniq_x)) else uniq_x
+                x_idx_m = {lbl: float(idx) for idx, lbl in enumerate(ordered_x)}
+                x_tick_labels = ordered_x
+                x_label_map = {float(idx): lbl for idx, lbl in enumerate(ordered_x)}
+                for row in rows:
+                    xr = str(row.get(xcol, "")).strip()
+                    if not xr or xr not in x_idx_m:
+                        continue
+                    group = str(row[gcol]) if gcol and row[gcol] not in (None, "") else ("(missing)" if gcol else "All")
+                    curves.setdefault(group, {}).setdefault(x_idx_m[xr], []).append(_to_float(row.get(ycol)))
+            all_lx, all_ly = [], []
+            for i, (group, buckets) in enumerate(sorted(curves.items())):
+                pts = []
                 band_lo, band_hi, band_x = [], [], []
-                for x,raw in sorted(buckets.items()):
-                    vs=[v for v in raw if v is not None]
-                    if len(vs)>1 and chart.get("replicates") not in ("mean","median"):
-                        raise ValueError(f"Repeated x={x} in {group}. Set replicates to mean/median or group by trajectory.")
-                    y=(statistics.median(vs) if chart.get("replicates")=="median" else statistics.fmean(vs)) if vs else None
+                valid_band = 0
+                grp_n = 0
+                for x, raw in sorted(buckets.items()):
+                    vs = [v for v in raw if v is not None]
+                    grp_n += len(vs)
+                    if len(vs) > 1 and chart.get("replicates") not in ("mean", "median"):
+                        raise ValueError(f"Repeated x={x_label_map.get(x, x)} in {group}. Set replicates to mean/median or group by trajectory.")
+                    y = (statistics.median(vs) if chart.get("replicates") == "median" else statistics.fmean(vs)) if vs else None
                     lo_b = hi_b = None
                     if y is not None and edef != "none" and len(vs) >= 2:
                         if edef == "iqr":
@@ -978,30 +1281,50 @@ def _render_chart(chart: dict[str, Any], rows: list[dict[str, Any]], output_dir:
                             sd_v = statistics.stdev(vs)
                             delta = sd_v if edef == "sd" else (sd_v / math.sqrt(len(vs)) if edef == "se" else _t_crit_95(len(vs) - 1) * sd_v / math.sqrt(len(vs)))
                             lo_b, hi_b = y - delta, y + delta
-                    meta["plot_data"].append(dict(group=group,x=x,y=y,n=len(vs),missing=len(raw)-len(vs),ribbon_lo=lo_b,ribbon_hi=hi_b))
-                    plotted+=int(y is not None)
-                    pts.append((x,y if y is not None else math.nan))
+                    meta["plot_data"].append(dict(group=group, x=x_label_map.get(x, x), y=y, n=len(vs), missing=len(raw) - len(vs), ribbon_lo=lo_b, ribbon_hi=hi_b))
+                    plotted += int(y is not None)
+                    pts.append((x, y if y is not None else math.nan))
+                    if y is not None:
+                        all_lx.append(x); all_ly.append(y)
+                    band_x.append(x)
                     if lo_b is not None and hi_b is not None:
-                        band_x.append(x); band_lo.append(lo_b); band_hi.append(hi_b)
-                col_c = OKABE_ITO[i%len(OKABE_ITO)]
-                ax.plot(*zip(*pts),label=group,linewidth=1.7,markersize=5,color=col_c,
-                        linestyle=["-","--","-.",":"][i%4],marker=MARKERS[i%len(MARKERS)])
-                if len(band_x) >= 2:
+                        band_lo.append(lo_b); band_hi.append(hi_b); valid_band += 1
+                    else:
+                        band_lo.append(math.nan); band_hi.append(math.nan)
+                col_c = OKABE_ITO[i % len(OKABE_ITO)]
+                lbl_g = f"{group} (n={grp_n})" if (gcol and grp_n > 0) else group
+                ax.plot(*zip(*pts), label=lbl_g, linewidth=1.8, markersize=5.2, color=col_c,
+                        linestyle=["-", "--", "-.", ":"][i % 4], marker=MARKERS[i % len(MARKERS)], markeredgecolor="white", markeredgewidth=0.5)
+                if valid_band >= 2:
                     ax.fill_between(band_x, band_lo, band_hi, color=col_c, alpha=0.16, linewidth=0)
-            if gcol and curves:ax.legend(frameon=False)
+            if x_tick_labels:
+                step = max(1, math.ceil(len(x_tick_labels) / 14))
+                tpos = list(range(0, len(x_tick_labels), step))
+                ax.set_xticks(tpos)
+                ax.set_xticklabels([x_tick_labels[k] for k in tpos], rotation=35 if len(tpos) > 5 else 0, ha="right" if len(tpos) > 5 else "center", fontsize=8.2)
+            elif chart.get("log_x") and all_lx and min(all_lx) > 0:
+                ax.set_xscale("log")
+            if chart.get("log_y") and all_ly and min(all_ly) > 0:
+                ax.set_yscale("log")
+            if gcol and curves:
+                leg_loc = _pick_clear_corner(all_lx, all_ly, ax.get_xlim(), ax.get_ylim(), ("lower right", "upper left", "upper right", "lower left"))
+                ax.legend(frameon=False, fontsize=8.5, loc=leg_loc)
         elif ctype == "heatmap_corr":
-            num_cols = [c for c in (list(rows[0].keys()) if rows else []) if sum(1 for r in rows if _to_float(r.get(c)) is not None) >= max(2, len(rows) * 0.8)][:16]
-            if chart.get("columns"):num_cols=list(chart["columns"])
-            if not 2<=len(num_cols)<=18 or len(set(num_cols))!=len(num_cols) or set(num_cols)-set(rows[0]):
+            num_cols = [c for c in (list(rows[0].keys()) if rows else []) if (not _ID_NAME_RE.match(c.strip())) and sum(1 for r in rows if _to_float(r.get(c)) is not None) >= max(2, len(rows) * 0.8)][:18]
+            if chart.get("columns"):
+                num_cols = list(chart["columns"])
+            if not 2 <= len(num_cols) <= 18 or len(set(num_cols)) != len(num_cols) or set(num_cols) - set(rows[0]):
                 raise ValueError("Choose 2 to 18 different numeric variables")
-            counts=[]
-            f_sz = 7.5 if len(num_cols) <= 10 else (6.2 if len(num_cols) <= 14 else 5.4)
-            fig.set_size_inches(max(6.2, 1.2 + len(num_cols) * 0.72), max(5.0, 1.6 + len(num_cols) * 0.62))
+            counts = []
+            n_v = len(num_cols)
+            f_sz = 7.5 if n_v <= 10 else (6.3 if n_v <= 14 else 5.5)
+            fig.set_size_inches(max(6.8, 1.9 + n_v * 0.76), max(5.8, 1.8 + n_v * 0.66))
             mat = []
-            for c1 in num_cols:
+            pair_rows = []
+            for idx_i, c1 in enumerate(num_cols):
                 row_c = []
                 counts.append([])
-                for c2 in num_cols:
+                for idx_j, c2 in enumerate(num_cols):
                     pairs = [(a, b) for r in rows if (a := _to_float(r.get(c1))) is not None and (b := _to_float(r.get(c2))) is not None]
                     counts[-1].append(len(pairs))
                     if len(pairs) > 2:
@@ -1012,22 +1335,34 @@ def _render_chart(chart: dict[str, Any], rows: list[dict[str, Any]], output_dir:
                         row_c.append(num / den if den > 0 else math.nan)
                     else:
                         row_c.append(math.nan)
+                    if idx_j > idx_i:
+                        pair_rows.append({"var1": c1, "var2": c2, "pearson_r": round(row_c[-1], 4) if math.isfinite(row_c[-1]) else None, "pair_n": len(pairs)})
                 mat.append(row_c)
-            if not any(math.isfinite(mat[i][j]) for i in range(len(mat)) for j in range(i)):
-                raise ValueError("No estimable variable pair")
-            meta.update(columns=num_cols,pair_counts=counts,correlations=[[v if math.isfinite(v) else None for v in a] for a in mat])
-            for i,a in enumerate(mat):
-                for j,v in enumerate(a):
-                    label=f"{v:.2f}" if math.isfinite(v) else "NA"
-                    ax.text(j,i,label+"\n"+f"n={counts[i][j]}",ha="center",va="center",fontsize=f_sz,
-                            color="white" if (math.isfinite(v) and v<0.05) else "#101625")
-            im = ax.imshow(mat, cmap="cividis", vmin=-1, vmax=1)
-            fig.colorbar(im, ax=ax, label="Pearson r")
-            ax.set_xticks(range(len(num_cols)))
-            ax.set_xticklabels(num_cols, rotation=45, ha="right", fontsize=max(6.5, f_sz))
-            ax.set_yticks(range(len(num_cols)))
-            ax.set_yticklabels(num_cols, fontsize=max(6.5, f_sz))
-            plotted=sum(any(_to_float(r.get(c)) is not None for c in num_cols) for r in rows)
+            meta.update(columns=num_cols, pair_counts=counts, correlations=[[round(v, 6) if math.isfinite(v) else None for v in a] for a in mat], plot_data=pair_rows)
+            cmap = plt.get_cmap("cividis")
+            cmap = cmap.with_extremes(bad="#E2E8F0") if hasattr(cmap, "with_extremes") else cmap
+            im = ax.imshow(mat, cmap=cmap, vmin=-1, vmax=1, aspect="equal")
+            for i, a in enumerate(mat):
+                for j, v in enumerate(a):
+                    label = f"{v:.2f}" if math.isfinite(v) else "NA"
+                    t_col = _best_cell_text_color(cmap(max(0.0, min(1.0, (v + 1.0) / 2.0)))) if math.isfinite(v) else "#334155"
+                    ax.text(j, i, label + "\n" + f"n={counts[i][j]}", ha="center", va="center", fontsize=f_sz, linespacing=1.05,
+                            color=t_col, fontweight="bold" if (i == j or (math.isfinite(v) and abs(v) >= 0.6)) else "normal")
+            ax.set_xticks([k - 0.5 for k in range(1, n_v)], minor=True)
+            ax.set_yticks([k - 0.5 for k in range(1, n_v)], minor=True)
+            ax.grid(which="minor", color="white", linestyle="-", linewidth=0.6)
+            ax.tick_params(which="minor", bottom=False, left=False)
+            try:
+                from mpl_toolkits.axes_grid1 import make_axes_locatable  # type: ignore
+                cax = make_axes_locatable(ax).append_axes("right", size="4.2%", pad=0.14)
+                fig.colorbar(im, cax=cax, label="Pearson r")
+            except Exception:
+                fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04, label="Pearson r")
+            ax.set_xticks(range(n_v))
+            ax.set_xticklabels(num_cols, rotation=42, ha="right", fontsize=max(7.0, f_sz + 0.5))
+            ax.set_yticks(range(n_v))
+            ax.set_yticklabels(num_cols, fontsize=max(7.0, f_sz + 0.5))
+            plotted = sum(any(_to_float(r.get(c)) is not None for c in num_cols) for r in rows)
         else:
             vals = [x for x in (_to_float(r.get(xcol or ycol)) for r in rows) if x is not None]
             if vals:
@@ -1267,17 +1602,18 @@ def cmd_build(args: argparse.Namespace) -> int:
 
     write_text_lf(output_dir / "figure-captions.md", "\n".join(caption_lines))
 
-    # Emit figure_data_summary.csv (1-to-1 verifiable plotted data summary)
+    # Emit figure_data_summary.csv (1-to-1 verifiable plotted data summary across ALL chart types incl. heatmaps)
     fd_rows: list[dict[str, Any]] = []
     for ca in chart_audits:
         er = ca.get("export_result") or {}
+        pd_kind = "heatmap_corr_pair" if ca.get("chart_type") == "heatmap_corr" else "plot_data"
         for pd_item in (er.get("plot_data") or []):
             if isinstance(pd_item, dict):
-                fd_rows.append({"chart_id": ca.get("chart_id", ""), "chart_type": ca.get("chart_type", ""), "detail_kind": "plot_data", "summary_json": json.dumps(pd_item, ensure_ascii=False)})
+                fd_rows.append({"chart_id": ca.get("chart_id", ""), "chart_type": ca.get("chart_type", ""), "detail_kind": pd_kind, "summary_json": json.dumps(_sanitize_json_finite(pd_item), ensure_ascii=False)})
         for tr_item in (er.get("trendlines") or []):
-            fd_rows.append({"chart_id": ca.get("chart_id", ""), "chart_type": ca.get("chart_type", ""), "detail_kind": "trendline", "summary_json": json.dumps(tr_item, ensure_ascii=False)})
+            fd_rows.append({"chart_id": ca.get("chart_id", ""), "chart_type": ca.get("chart_type", ""), "detail_kind": "trendline", "summary_json": json.dumps(_sanitize_json_finite(tr_item), ensure_ascii=False)})
         if er.get("group_stats"):
-            fd_rows.append({"chart_id": ca.get("chart_id", ""), "chart_type": ca.get("chart_type", ""), "detail_kind": "group_stats", "summary_json": json.dumps(er["group_stats"], ensure_ascii=False)})
+            fd_rows.append({"chart_id": ca.get("chart_id", ""), "chart_type": ca.get("chart_type", ""), "detail_kind": "group_stats", "summary_json": json.dumps(_sanitize_json_finite(er["group_stats"]), ensure_ascii=False)})
     fbuf = io.StringIO()
     fw = csv.DictWriter(fbuf, fieldnames=["chart_id", "chart_type", "detail_kind", "summary_json"])
     fw.writeheader()
@@ -1291,8 +1627,22 @@ def cmd_build(args: argparse.Namespace) -> int:
     if comp_name and comp_name not in exported_files:
         exported_files.append(comp_name)
 
+    contract = extract_contract_schema(case_obj)
+    req_files_list = list(contract.get("required_files") or []) if isinstance(contract, dict) else []
+    extra_artifacts: list[str] = []
+    if "accessibility_audit.json" in req_files_list:
+        write_json_lf(output_dir / "accessibility_audit.json", acc_audit)
+        extra_artifacts.append("accessibility_audit.json")
+    if any(str(rf).startswith("figures") for rf in req_files_list):
+        fig_dir = output_dir / "figures"
+        fig_dir.mkdir(parents=True, exist_ok=True)
+        for ef in exported_files:
+            sf = output_dir / ef
+            if sf.is_file() and ef != "figure_composite.png":
+                shutil.copyfile(sf, fig_dir / ef)
+        extra_artifacts.append("figures/")
+
     # Emit reproducible plotting script
-    import shutil
     for source in [pathlib.Path(__file__),pathlib.Path(__file__).with_name("core_guardrails.py")]:
         shutil.copyfile(source,output_dir/source.name)
     write_text_lf(output_dir/"plot_repro.py",'"""Usage: python3 plot_repro.py INPUT NEW_DIRECTORY. Recompute from the source snapshot configuration."""\nimport sys,json\nfrom pathlib import Path\nsys.dont_write_bytecode=True\nroot=Path(__file__).resolve().parent\ninp=Path(sys.argv[1]) if len(sys.argv)>1 else Path("/input")\ndest=Path(sys.argv[2]) if len(sys.argv)>2 else root/"recomputed"\nimport hashlib\nfor rec in json.loads((root/"operations-log.json").read_text(encoding="utf8"))["input_manifest"]:\n    source=inp/rec["source_rel"]\n    if not source.is_file() or hashlib.sha256(source.read_bytes()).hexdigest()!=rec["sha256"]:raise ValueError("Input changed: "+str(source))\ndest.mkdir(exist_ok=False,parents=True)\nspec=json.loads((root/"viz-spec.snapshot.json").read_text(encoding="utf8"))\nimport viz_engine as engine\nfor ch in spec["charts"]:\n    if ch.get("chart_type")=="passthrough":raise ValueError("externally produced chart requires its own source script")\n    cols,rows,error=engine._load_table_rows(inp,ch["source_rel"],ch.get("table_name",""))\n    if error:raise ValueError(error)\n    result=engine._render_chart(ch,rows,dest)\n    if not result["exported"] or not result["plotted_points"]:raise ValueError(result)\n    for f in result["exported"]:\n        if f.endswith(".png") and hashlib.sha256((dest/f).read_bytes()).digest()!=hashlib.sha256((root/f).read_bytes()).digest():raise ValueError("Image differs from previous render: "+f)\n    print(ch["chart_id"],result["plotted_points"],result["exported"])\n')
@@ -1323,14 +1673,14 @@ def cmd_build(args: argparse.Namespace) -> int:
     sw.writerows(stats_rows)
     write_text_lf(output_dir / "viz-summary-stats.csv", sbuf.getvalue())
 
-    write_json_lf(output_dir / "data-provenance-audit.json", {
+    write_json_lf(output_dir / "data-provenance-audit.json", _sanitize_json_finite({
         "engine_version": ENGINE_VERSION,
         "case_id": cid,
         "cleaning_rules": list(spec.get("cleaning_rules") or []),
         "exported_figures": exported_files,
-        "asset_sha256": {rel:sha256_file(output_dir/rel) for rel in exported_files if (output_dir/rel).is_file()},
+        "asset_sha256": {rel: sha256_file(output_dir / rel) for rel in exported_files if (output_dir / rel).is_file()},
         "chart_audits": chart_audits,
-    })
+    }))
     write_json_lf(output_dir / "operations-log.json", {
         "engine_version": ENGINE_VERSION,
         "case_id": cid,
@@ -1359,11 +1709,18 @@ def cmd_build(args: argparse.Namespace) -> int:
         "operations-log.json",
         "verify_data_viz.py",
         "validation.json",
-    ] + exported_files
+    ] + extra_artifacts + exported_files
 
-    contract = extract_contract_schema(case_obj)
     status_enum = parse_status_enum(contract)
     mapped_status = map_status_to_enum(str(spec.get("status") or "answered"), status_enum)
+
+    stat_annotations = []
+    for ca in chart_audits:
+        er = ca.get("export_result") or {}
+        if er.get("group_stats"):
+            stat_annotations.append({"chart_id": ca.get("chart_id", ""), "kind": "group_stats", **er["group_stats"]})
+        if er.get("trendlines"):
+            stat_annotations.append({"chart_id": ca.get("chart_id", ""), "kind": "trendlines", "series": er["trendlines"]})
 
     raw_result: dict[str, Any] = {
         "case_id": cid,
@@ -1372,11 +1729,15 @@ def cmd_build(args: argparse.Namespace) -> int:
         "executive_summary": exec_sum,
         "answer_markdown": answer_md.strip() or "\n".join(caption_lines[:120]),
         "cleaning_rules": list(spec.get("cleaning_rules") or []),
+        "figures": [{"chart_id": ca.get("chart_id", ""), "chart_type": ca.get("chart_type", ""), "actual_rows": ca.get("actual_rows", 0), "exported_files": (ca.get("export_result") or {}).get("exported", [])} for ca in chart_audits],
         "charts": chart_audits,
+        "statistical_annotations": stat_annotations,
+        "accessibility": acc_audit,
         "exported_figures": exported_files,
-        "asset_sha256": {rel:sha256_file(output_dir/rel) for rel in exported_files if (output_dir/rel).is_file()},
+        "asset_sha256": {rel: sha256_file(output_dir / rel) for rel in exported_files if (output_dir / rel).is_file()},
         "sources": [{"source_id": r["source_rel"], "sha256": r["sha256"]} for r in indexed_inv],
         "uncertainties": list(spec.get("uncertainties") or []),
+        "uncertainty": list(spec.get("uncertainties") or []),
         "exceptions": exc_list,
         "change_log": list(spec.get("change_log") or []),
         "artifacts": artifacts,
@@ -1392,7 +1753,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         for k, v in spec["contract_fields"].items():
             raw_result[k] = v
 
-    final_result = adapt_result_to_contract(raw_result, case_obj)
+    final_result = adapt_result_to_contract(_sanitize_json_finite(raw_result), case_obj)
     write_json_lf(output_dir / "result.json", final_result)
     clear_checkpoint_marker(work_dir)
 
