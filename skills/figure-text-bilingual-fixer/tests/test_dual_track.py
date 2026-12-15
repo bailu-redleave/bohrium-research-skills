@@ -224,7 +224,7 @@ class TestDualTrackV2(unittest.TestCase):
                 capture_output=True, text=True, encoding="utf-8",
             )
             self.assertEqual(r_ok.returncode, 0, r_ok.stdout + r_ok.stderr)
-            # Tight MAE threshold (1.0) -> emits non-blocking diagnostic warning without false-positive status=partial
+            # Tight MAE threshold (1.0) -> records non-blocking diagnostic warning without false-positive status=partial
             spec["max_protected_mae"] = 1.0
             sp.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
             r_warn = subprocess.run(

@@ -1,22 +1,22 @@
 ---
 name: figure-text-bilingual-fixer
-description: Correct scientific labels, symbols, formulas and Chinese/English/bilingual text on raster figures (G04). Uses a vision-first AI image-editing workflow with zero-truncation glossary prompt packing, Before/After/Diff and native-resolution 2x2 visual tile auditing, direct high-fidelity delivery (plus optional zero-drift feathered composite and Pillow typesetting fallbacks), and zero-false-positive Harbor contract verification.
+description: Correct scientific labels, symbols, formulas and Chinese/English/bilingual text on raster figures (G04). Combines AI image-model editing with zero-drift feathered back-compositing and surgical Pillow typesetting, plus coordinate grid/font discovery, zoomed visual audit sheets, glossary/font-rule verification, and contract-safe delivery.
 license: MIT
 metadata:
-  version: "2.4.1"
+  version: "2.0.1"
   compatibility: "Python 3.9+ with Pillow (optional fontTools / tesseract)"
 ---
 
-# 科研绘图｜G04 文字修正与中英双语排版（v2.4.1）
+# 科研绘图｜G04 文字修正与中英双语排版（v2.0.1）
 
-> 预算护栏：**64 请求 / 900 秒 / 16,384 tokens**。按 **盘点词表 (`init`) → 视觉优先 AI 精修与原分辨率核查 (`audit`) → 契约零误报交付 (`build`)** 3 步闭环，详尽提示词模板与字段见 [references/domain-rules.md](./references/domain-rules.md)。
+> 预算护栏：**64 请求 / 900 秒 / 16,384 tokens**。按 **盘点定位 (`init`) → 选轨改图与零漂移回贴 → 目视复核与交付 (`build`)** 3 步闭环，详尽字段字典、生图提示词模板与特例规则见 [references/domain-rules.md](./references/domain-rules.md)。
 
-## 硬红线（紧扣 4 大评分维度）
-1. **文字、数字与符号 100% 精准**：严格按 `/input/task.md`、`terms.json` 与 `font_rules.json` 执行；逐字符保留大小写（`MAPs→MMPs`、`mW≠MW`）、正负号、上下标（`°C`/`±`/`≤`/`≥`/`μ`/`cm⁻²`/`CO₂`）、希腊字母、数学公式与全部科学限定语，绝不为缩短文字而删减限定词或擅自意译未授权术语。
-2. **语言版本绝对纯净**：严格按 `capability_scope.json` + `/input/task.md` 锁定 `en` / `zh` / `bilingual`；**绝不因任务说明用中文书写就把要求英文的图改译成中文**；仅在 `/app/output/` 输出目标语言唯一成品图（中间候选图一律留在 `/app/work/`，禁止在 `/app/output/` 遗留多余语言变体图）。
-3. **排版清晰 + 非目标图形原样保真**：长标题与双语标签平衡折行（不压框、不遮挡、不裁边、不缩小至难以阅读）；要求删除的标签/阈值彻底擦净无残影；除目标文字外，原有曲线、图标、生物/算法结构、箭头、配色与逻辑关系完整保留。
+## 硬红线
+1. **逐字逐符号零差错**：严格按 `/input/task.md`、`capability_scope.json`、`terms.json` 与 `font_rules.json` 执行；保留大小写（`mW`≠`MW`）、正负号、上下标、希腊字母与科学限定语，严禁自译未授权术语或删减限定词。
+2. **严格遵守要求语言版本**：`requested_language_mode` 取 `zh` / `en` / `bilingual`；仅交付任务指定的语言版本，绝不因提问使用中文就擅改要求保留英文的图稿。
+3. **非目标图形零破坏**：除授权文字区外，原有曲线、箭头、坐标、配色与拓扑关系原样保留；实际交付文件名与字段以 `/input/case.json` 的 `output_contract` 为准。
 
-## 第 1 步：盘点输入与全量词表打包（`init`）
+## 第 1 步：盘点输入、自动定位与字体发现（`init`）
 
 ```bash
 S=/skills/weekly-skill/scripts
@@ -24,34 +24,42 @@ python3 "$S/label_fix_guard.py" init --case /input/case.json --input /input --wo
 cp /app/work/labels-spec.starter.json /app/work/labels-spec.json
 ```
 
-只首次复制 `starter.json`。阅读 `/app/work/corpus-digest.md`（汇集 `environment/resources.yaml` 可用生图/编辑模型、`capability_scope.json`、`font_rules.json` 与完整无截断 `terms.json` / `keep_terms`）及 `/app/work/edit-prompt-pack.md`，并直接查看 `/input/original.png` 核对每处目标文字位置与上下文。
+只首次复制 `starter.json`（勿覆盖后续修订）。阅读 `/app/work/corpus-digest.md`（已汇集 `environment/resources.yaml`、可用生图资源、容器自动发现的中英字体、`font_rules.json`、`terms.json` 与可选 OCR 框），打开 `/app/work/grid_overlay.png` 直读像素坐标 `[左, 上, 右, 下]` 并标记 `protected_boxes`（邻近箭头/图例/曲线）。
 
-## 第 2 步：视觉优先 AI 精修与原分辨率核查（主轨道）
+## 第 2 步：双轨改图与零漂移保护（按图稿复杂度二选一）
 
-1. **高精度单次提示词修图**：调用 `environment/resources.yaml` 提供的平台生图/编辑模型，传入 `/input/original.png` 与精确修改清单（逐条写出 `原文字 → 精确目标文字` / `彻底删除并自然补全局部底色`、完整 `terms.json` 映射、`keep_terms` 冻结清单、长标题 2 行平衡折行要求，以及“除目标文字外全图图形/曲线/箭头/配色/未列出文字 100% 不动”），保存候选图至 `/app/work/candidate_1.png`（绝不虚报未发生的模型调用）。
-2. **只读视觉差值与原分辨率 2×2 分块审计**：
-   ```bash
-   python3 "$S/label_fix_guard.py" audit --source /input/original.png --final /app/work/candidate_1.png --work /app/work
-   ```
-   打开 `/app/work/audit_sheet.png`（`Before | After | Diff(×5)`）以及密集流程图/小公式场景下的 `/app/work/audit_tiles/tile_01.png`…（100% 原分辨率左右对照），逐一核查 4 项：
-   - **文字与符号**：拼写、中文笔画、大小写、公式上下标、正负号、单位与词表映射是否零差错；
-   - **语言与删除**：单语纯净度是否达标（无未授权残余源语），删除项/多余阈值是否彻底擦净零残影；
-   - **排版与间距**：长标题/双语折行是否平衡美观、无重叠拥挤裁边；
-   - **非目标图形**：`Diff` 中曲线、箭头、图标、框线、配色是否保持完整忠实。
-3. **择优交付与定点返修（最多 2–3 轮）**：
-   - 若发现 1–2 处错字、笔画模糊、漏译、折行拥挤或删字残影：直接把当前较优候选图（或原图）回传生图模型做**针对性第 2 轮精修**（保存 `/app/work/candidate_2.png` 并重跑 `audit` 复查）。
-   - **默认直出交付（零裁边/零接缝风险）**：一旦目视确认全部文字、排版及非目标图形干净准确，直接复制最佳候选图至 `/app/output/figure.png`（`labels-spec.json` 保持 `"edit_mode": "model_direct"`，无需强行手估像素框回贴！）。
-   - **按需兜底工具（仅在确实需要时使用）**：
-     - 仅当 `Diff` 显示生图模型明显破坏/畸变了框外非目标曲线或图标时，可用 `/app/work/grid_overlay.png` 读框并执行零漂移羽化回贴：`label_fix_guard.py composite --source /input/original.png --edited /app/work/candidate_1.png --spec /app/work/labels-spec.json --output /app/work/composited.png --work /app/work --feather 3 --tone-match`，对比 `composited.png` 与原候选图，**谁视觉更干净就用谁**作为 `/app/output/figure.png`！
-     - 仅当无可用生图模型或需纯单色底简单文字兜底时，使用 `typeset.py`。
+### 轨道 A（优先：复杂科研图、纹理背景、上下标公式、整图流程图翻译）
+1. 查 `corpus-digest.md` 中的 `environment/resources.yaml` 与可用生图/编辑工具，将 `/input/original.png` 传入平台生图模型，按 `references/domain-rules.md` 模板给出精确修改清单（原词 → 权威目标词、目标语言、禁改区域），保存生图结果至 `/app/work/model_edited.png`（不虚报未发生的模型调用）。
+2. 执行自动尺寸对齐 + **框内羽化零漂移回贴**（消除生图模型常见分辨率微变与框外扩散漂移，数学保证 `outside_changed_pixels == 0` 且生成 `Before | After | Diff(×6)` + 2× 局部放大审核板 `/app/work/audit_sheet.png`）：
 
-## 第 3 步：诚实登记核验台账并契约交付（`build`）
+```bash
+python3 "$S/label_fix_guard.py" composite \
+  --source /input/original.png --edited /app/work/model_edited.png \
+  --spec /app/work/labels-spec.json --output /app/output/figure.png \
+  --work /app/work --feather 3 --tone-match
+```
 
-在 `/app/work/labels-spec.json` 中如实填好 `requested_language_mode`、`edit_mode`（默认 `"model_direct"`）、每条已目视确认的 `labels[]`（含 `original_text`、`expected_text`、删除项设 `action: "delete"` 与 `expected_text: ""`、`verified_in_figure: true`），并将 `font_rules_followed`、`non_target_graphics_preserved` 置为 `true`（词表中未出现在原图的条目列入 `not_in_figure_terms`）：
+- **防裁切与残影**：长标题重排、公式修正或删除阈值时，回贴 `box` 须完整包住新旧文字外接框并外扩 `8–16 px` 余量（避开曲线/箭头），确保不断字、无残影。
+- 仅当未手填逐项 `box` 时可加 `--auto-boxes` 自动聚类高变化区；在 `labels-spec.json` 写 `"edit_mode": "model_composite"` 与 `"composite_report": "composite-report.json"`。
+- 若整图流程图所有节点框整体随译文伸缩导致无法局部回贴，可直存模型终图至 `/app/output/figure.png`，在规格设 `"edit_mode": "model_full_canvas"` 并填写关键 `protected_boxes` 核验漂移。
+
+### 轨道 B（确定性精排：纯色/已去字底图的精准横排、双语两行、阈值删除或无生图模型）
+将去字底图存至 `/app/work/clean.png`（纯色底可逐项写 `background` 省去 `--clean`），在 `labels-spec.json` 写 `"edit_mode": "typeset"`、`"typeset_report": "layout.json"` 与每个不重叠 `box`（或 `erase_box` + `dark_ink_threshold`）：
+
+```bash
+python3 "$S/typeset.py" /input/original.png /app/work/labels-spec.json /app/output/figure.png /app/work/layout.json \
+  --rules /input/font_rules.json --clean /app/work/clean.png
+```
+
+工具自动按 `font_rules.json` 的 `px`/`pt` 交集取最大字号、保持数字+单位不断行、校验字形 cmap 及每行核心像素亮度比 `contrast_p10 >= 3.0`。
+
+## 第 3 步：目视放大复核与非阻断交付（`build`）
+
+打开 `/app/work/audit_sheet.png` 与 `/app/output/figure.png` 原尺寸复核每一处修改：拼写与大小写（如 `MAPs→MMPs`、`mW≠MW`）、正负号、上下标与公式、单位、长标题完整保留限定语且平衡折行、双语两行（共用缩写填 `shared_label_reason`，纠错双语填 `approved_secondary`）、删除项（`action: "delete"`, `expected_text: ""`）彻底擦净零残影、`/app/output/` 仅保留目标语言的唯一 `figure.png`（不遗留多余语言图），以及非目标图形无残影无偏移；若发现错字、截断或漂移，针对性返修（最多 2 轮）。全部目视确认后再将每项 `verified_in_figure`、`font_rules_followed`、`non_target_graphics_preserved` 置为 `true`（词表中确实未出现在原图的条目列入 `not_in_figure_terms`）：
 
 ```bash
 python3 "$S/label_fix_guard.py" build --spec /app/work/labels-spec.json --case /input/case.json --input /input --work /app/work --output /app/output
 python3 /app/output/verify_labels_fix.py /app/output
 ```
 
-确认输出 `BUILD PASS`、`VERIFY PASS` 且 `/app/output/result.json` 中 `"status": "completed"` 后，简明汇报修改清单、语言版本核验与非目标图形保真结果。
+默认非阻断收敛（退出码 `0`，问题写入 `validation.json` 供定点修正后重跑至 `BUILD PASS`）。确认 `/app/output/figure.png`、`labels_check.json`、`result.json` 完整合规后，在最终回复中简明汇总修改清单、语言版本、零漂移核验结果与受限说明。
