@@ -13,6 +13,7 @@ import sqlite3
 import subprocess
 import tempfile
 import unittest
+from importlib.util import find_spec
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
 ENGINE = SKILL_DIR / "scripts" / "pipeline_engine.py"
@@ -62,7 +63,8 @@ class TestPipelineV3(unittest.TestCase):
             mreg = json.loads((out / "metrics-registry.json").read_text(encoding="utf-8"))
             self.assertEqual(mreg["SQL1.total_rows"], 24)
             self.assertTrue((out / "sensitivity-summary.csv").is_file())
-            self.assertTrue((out / "summary_figure.png").is_file())
+            self.assertTrue((out / "chart_A2_scatter.svg").is_file())
+            self.assertEqual((out / "summary_figure.png").is_file(), find_spec("matplotlib") is not None)
             rep = (out / "analysis-report.md").read_text(encoding="utf-8")
             self.assertIn("SQLite rows=24", rep)
             self.assertIn("Outlier Sensitivity Audit", rep)

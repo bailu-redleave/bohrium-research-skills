@@ -11,6 +11,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from importlib.util import find_spec
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
 ENGINE = SKILL_DIR / "scripts" / "pipeline_engine.py"
@@ -56,10 +57,11 @@ class TestPipelineV24(unittest.TestCase):
             self.assertTrue(res["result"]["answer_markdown"].strip())
             self.assertEqual(len(res["result"]["stage_checkpoints"]), 5)
             self.assertTrue((out / "stage-checkpoints.json").is_file())
-            self.assertTrue((out / "chart_A2_scatter.png").is_file())
-            self.assertTrue((out / "chart_A3_heatmap.png").is_file())
-            self.assertTrue((out / "chart_A4_pred_vs_actual.png").is_file())
-            self.assertTrue((work / "pipeline_charts_overview.png").is_file())
+            has_mpl = find_spec("matplotlib") is not None
+            for stem in ("chart_A2_scatter", "chart_A3_heatmap", "chart_A4_pred_vs_actual"):
+                self.assertTrue((out / (stem + ".svg")).is_file())
+                self.assertEqual((out / (stem + ".png")).is_file(), has_mpl)
+            self.assertEqual((work / "pipeline_charts_overview.png").is_file(), has_mpl)
 
 
 if __name__ == "__main__":

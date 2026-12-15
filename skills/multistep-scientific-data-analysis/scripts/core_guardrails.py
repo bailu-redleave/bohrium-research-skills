@@ -31,6 +31,7 @@ from typing import Any
 CONTRACT_METADATA_KEYS = {
     "format", "output_file", "notes", "instructions", "description", "comment",
     "examples", "title", "$schema", "$id", "schema_version", "version",
+    "required_files", "required_fields",
 }
 SCHEMA_WRAPPER_KEYS = ("output_contract", "result_schema", "json_schema", "output_schema", "schema")
 
@@ -207,12 +208,17 @@ def adapt_result_to_contract(payload: dict[str, Any], case_obj: dict[str, Any] |
                 if not (isinstance(r_sub, dict) and r_sub.get("additionalProperties") is False):
                     out["result"].setdefault("_extended_metadata", extras)
     else:
-        for k in contract:
-            if k not in CONTRACT_METADATA_KEYS and k not in out:
+        req_fields = contract.get("required_fields") if isinstance(contract.get("required_fields"), list) else []
+        target_keys = [k for k in contract if k not in CONTRACT_METADATA_KEYS]
+        for rf in req_fields:
+            if isinstance(rf, str) and rf not in target_keys:
+                target_keys.append(rf)
+        r_obj = out.get("result") if isinstance(out.get("result"), dict) else {}
+        for k in target_keys:
+            if k not in out:
                 kl = k.lower()
                 if kl in ("summary", "answer", "explanation", "report", "note"):
-                    r_obj = out.get("result")
-                    out[k] = str(r_obj.get("answer_markdown") or "") if isinstance(r_obj, dict) else ""
+                    out[k] = str(r_obj.get("answer_markdown") or "")
                 elif kl == "sources":
                     srcs, seen_s = [], set()
                     for cl in (out.get("claims") or []):
@@ -223,13 +229,20 @@ def adapt_result_to_contract(payload: dict[str, Any], case_obj: dict[str, Any] |
                                 srcs.append({"source_id": key_t[0], "location": key_t[1]})
                     out[k] = srcs
                 elif kl in ("artifacts", "files", "outputs"):
-                    r_obj = out.get("result")
-                    out[k] = list(r_obj.get("artifacts") or []) if isinstance(r_obj, dict) else []
+                    out[k] = list(r_obj.get("artifacts") or [])
                 elif kl in ("change_log", "changes", "change_records"):
-                    r_obj = out.get("result")
-                    out[k] = list(r_obj.get("change_log") or []) if isinstance(r_obj, dict) else []
+                    out[k] = list(r_obj.get("change_log") or [])
                 elif kl in ("uncertainty", "limitations", "gaps"):
                     out[k] = out.get("uncertainties") if "uncertainties" in out else {}
+                elif k in r_obj:
+                    out[k] = r_obj[k]
+                elif kl == "pipeline_steps":
+                    out[k] = list(r_obj.get("stage_checkpoints") or [])
+                elif kl == "sqlite_audit_queries":
+                    out[k] = list(r_obj.get("sql_audit") or [])
+                elif kl == "metrics_reconciled":
+                    sc = r_obj.get("quality_scorecard") or {}
+                    out[k] = bool(sc.get("unresolved_backfill_keys", 0) == 0)
                 else:
                     out[k] = [] if k.endswith("s") else {}
     return out
@@ -366,6 +379,10 @@ def validate_harness_contract(
                     _validate_schema_node(res_obj, contract, contract, "$", errors)
                 else:
                     expected_keys = [k for k in contract if k not in CONTRACT_METADATA_KEYS]
+                    req_fields = contract.get("required_fields") if isinstance(contract.get("required_fields"), list) else []
+                    for rf in req_fields:
+                        if isinstance(rf, str) and rf not in expected_keys:
+                            expected_keys.append(rf)
                     if harness_contract:
                         for k in expected_keys:
                             if k not in res_obj:
