@@ -3,11 +3,11 @@ name: research-data-visualizer
 description: Publication-grade research data visualization engine supporting CSV/TSV/JSON tables and read-only SQLite databases. Automates data profiling, exact N reconciliation, chart-type justification, Okabe-Ito colorblind-safe & grayscale-readable styling, zero-baseline bar enforcement, explicit error-bar definitions (SD/SE/95pct CI/IQR), overlap-free tick wrapping/rotation, editable SVG + vector PDF + 300-DPI PNG export, standalone captions, and reproducible plot_repro.py delivery.
 license: MIT
 metadata:
-  version: "3.2.0"
+  version: "3.3.0"
   compatibility: "Python 3.9+ stdlib core (incl. sqlite3) with Matplotlib (optional Pillow / SciPy)"
 ---
 
-# Research Data Visualizer（科研数据可视化引擎 v3.2）
+# Research Data Visualizer（科研数据可视化引擎 v3.3）
 
 > 预算护栏：**64 请求 / 900 秒 / 16,384 tokens**。坚持 **2 步闭环（`init` 画像 → 编写 `viz-spec.json` → `build` 出图与核验）**；详尽参数见 [references/domain-rules.md](./references/domain-rules.md)。
 
@@ -38,4 +38,4 @@ python3 /skills/weekly-skill/scripts/viz_engine.py build \
 python3 /app/output/verify_data_viz.py --output-dir /app/output --input-dir /input
 ```
 
-打开生成的 `/app/output/*.png` 目视复核坐标标签、图例、缺口断点、零基线与无文字重叠（引擎已按实际字形自动换行/旋转并核验画布边界）；查看 `validation.json` 修正问题后重跑至 `PASS`。默认非阻断收敛（退出码 `0`），最终回复简明汇报数据行数、选图理由、无障碍/基线核验与 `/app/output/` 交付清单。
+打开生成的 `/app/output/*.png` 与 `/app/output/figure_composite.png` 目视复核坐标标签、图例、缺口断点、零基线与无文字重叠；若 `build` 输出 `BUILD NEEDS_FIX`（默认非阻断退出码 `0`，全部有效图件已先行落盘），按打印的 `[FIX]` 条目修订 `viz-spec.json` 并重跑至 `BUILD PASS`（最多 2 轮）。最终回复简明汇报数据行数、选图理由、无障碍/基线核验与 `/app/output/` 交付清单。

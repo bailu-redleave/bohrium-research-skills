@@ -65,7 +65,7 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "3.2.0"
+ENGINE_VERSION = "3.3.0"
 
 _T_CRIT_95 = {
     1: 12.706205, 2: 4.302653, 3: 3.182446, 4: 2.776445, 5: 2.570582,
@@ -305,10 +305,27 @@ def _resolve_group_order(chart: dict[str, Any], observed: list[str]) -> list[str
         return _smart_sort_labels(observed)
     if not isinstance(go, list) or any(isinstance(k, (bool, dict, list)) or k is None for k in go):
         raise ValueError("group_order must be a list of group names")
-    go_s = [str(k) for k in go]
-    if len(go_s) != len(set(go_s)) or set(go_s) != set(observed):
+    go_s = [str(k).strip() for k in go]
+    obs_set = set(observed)
+    # Match exact strings first, then canonical numeric form (e.g. "1" <-> "1.0" from SQLite REAL)
+    num_map: dict[float, list[str]] = {}
+    for o in observed:
+        fv = _to_float(o)
+        if fv is not None:
+            num_map.setdefault(fv, []).append(o)
+    mapped: list[str] = []
+    for k in go_s:
+        if k in obs_set:
+            mapped.append(k)
+        else:
+            fv = _to_float(k)
+            if fv is not None and len(num_map.get(fv, [])) == 1:
+                mapped.append(num_map[fv][0])
+            else:
+                mapped.append(k)
+    if len(mapped) != len(set(mapped)) or set(mapped) != obs_set:
         raise ValueError("group_order must list each observed group exactly once: " + repr(_smart_sort_labels(observed)))
-    return go_s
+    return mapped
 
 
 def _sanitize_json_finite(obj: Any) -> Any:
@@ -1385,7 +1402,7 @@ def _render_chart(chart: dict[str, Any], rows: list[dict[str, Any]], output_dir:
         if ctype!="heatmap_corr":ax.grid(axis="y",linestyle="--",alpha=0.25)
         if ctype in ("bar_with_error","box","violin"):
             ticks=[t for t in ax.get_xticklabels() if t.get_text()]
-            fig.set_figwidth(max(6.8,min(16,len(ticks)*0.72)))
+            fig.set_figwidth(max(6.8,min(18.0,len(ticks)*0.78)))
             import textwrap
             positions=ax.get_xticks()
             original=[t.get_text() for t in ticks]
@@ -1394,9 +1411,9 @@ def _render_chart(chart: dict[str, Any], rows: list[dict[str, Any]], output_dir:
                 lines=textwrap.wrap(name,width=13,break_long_words=False,break_on_hyphens=False,
                                     replace_whitespace=False,drop_whitespace=True)
                 return "\n".join(lines)+sep+count if len(lines)<=3 else t
-            for angle,wrapped in ((0,False),(0,True),(30,False),(55,False),(90,False)):
+            for angle,wrapped,fs_tick in ((0,False,8.5),(0,True,8.5),(30,False,8.5),(55,False,8.2),(90,False,8.0),(90,True,7.2),(90,False,6.6)):
                 ax.set_xticks(positions)
-                ticks=ax.set_xticklabels([wrap(t) for t in original] if wrapped else original,fontsize=8.5)
+                ticks=ax.set_xticklabels([wrap(t) for t in original] if wrapped else original,fontsize=fs_tick)
                 for label in ticks:
                     label.set_rotation(angle)
                     label.set_ha("right" if angle and angle!=90 else "center")
@@ -1406,9 +1423,9 @@ def _render_chart(chart: dict[str, Any], rows: list[dict[str, Any]], output_dir:
                 fig.canvas.draw()
                 rects=[t.get_window_extent(fig.canvas.get_renderer()) for t in ticks]
                 if (all(fig.bbox.contains(*xy) for r in rects for xy in r.get_points())
-                    and all(r.y1<ax.bbox.y0 for r in rects) and ax.bbox.height>fig.bbox.height*.34
-                    and not any(r.expanded(1.03,1).overlaps(q) for j,r in enumerate(rects) for q in rects[:j])):
-                    meta["tick_layout"]={"angle":angle,"wrapped":wrapped,"checked":len(ticks),"overlap":False,"clearance_px":round(float(min(ax.bbox.y0-r.y1 for r in rects)),2)}
+                    and all(r.y1<ax.bbox.y0 for r in rects) and ax.bbox.height>fig.bbox.height*.32
+                    and not any(r.expanded(1.02,1).overlaps(q) for j,r in enumerate(rects) for q in rects[:j])):
+                    meta["tick_layout"]={"angle":angle,"wrapped":wrapped,"fontsize":fs_tick,"checked":len(ticks),"overlap":False,"clearance_px":round(float(min(ax.bbox.y0-r.y1 for r in rects)),2)}
                     break
             else:raise ValueError("Category labels overlap or extend outside canvas. Split the panel or use approved shorter labels.")
         else:fig.tight_layout()
@@ -1773,16 +1790,17 @@ def cmd_build(args: argparse.Namespace) -> int:
         "artifacts": artifacts,
     }
     write_json_lf(output_dir / "validation.json", val)
-    print(f"BUILD {'PASS' if not warnings else 'WARN'} | case_id={cid} | charts={len(charts)} | exported={len(exported_files)} | warnings={len(warnings)}")
+    print(f"BUILD {'PASS' if not warnings else 'NEEDS_FIX'} | case_id={cid} | charts={len(charts)} | exported={len(exported_files)} | warnings={len(warnings)}")
+    if warnings:
+        for w in warnings[:10]:
+            print(f"  [{'STRICT FAIL' if args.strict else 'FIX'}]: {w}")
     if args.strict and warnings:
-        for w in warnings:
-            print(f"  STRICT FAIL: {w}")
         return 1
     return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Publication-Grade Research Data Visualization & Provenance Audit Engine (v1.2.0)")
+    p = argparse.ArgumentParser(description=f"Publication-Grade Research Data Visualization & Provenance Audit Engine (v{ENGINE_VERSION})")
     sub = p.add_subparsers(dest="cmd", required=True)
     p_init = sub.add_parser("init", help="Profile CSV/TSV/JSON and SQLite databases; dump 32 KB digest and starter.")
     p_init.add_argument("--case", required=True)

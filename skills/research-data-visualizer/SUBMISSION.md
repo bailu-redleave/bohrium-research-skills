@@ -24,6 +24,6 @@
 
 在本目录运行 `python -B -m unittest discover -s tests -p test_integrity.py -v` 可复核上述关键行为。样例使用合成输入。
 
-## v3.2.0 微创精修说明
+## v3.3.0 精修说明
 
-- 在已验证基线之上保持极简 2 步闭环与全部严格防错护栏（保留 `n=1`、重复 `x` 显式声明与全部 `/app/output/*.png` 300 DPI 底线），精准升级 6 项确定性能力：13×13+ 热图 WCAG 逐格对比度反色与等高对齐色标、300 DPI 均衡拼版 `figure_composite.png` 与清晰面板标、`figure_data_summary.csv` 全图型覆盖（含热图配对与散点统计）、分类轴数值/自然排序与不交叉分层显著性括号、ISO 日期轴/缺测同步断带/可选对数坐标轴（`log_x`/`log_y`），以及 `output_contract`（`required_fields` / `additionalProperties: false`）完整契约对齐。
+- 延续已验证轻量 2 步闭环（`init` → `build` + `verify_data_viz.py`），新增 3 项防丢图与可诊断升级：① `group_order` 支持 SQLite 浮点/整数规范等价匹配（如 `"1"` ↔ `"1.0"`），消除跨库类型误拦截；② 密集分类轴增加 2 档紧凑清晰排版回退（7.2pt/6.6pt），防止多类别图因边缘像素被误杀；③ 非阻断构建检测到告警时在标准输出显式打印 `BUILD NEEDS_FIX` 与逐条 `[FIX]` 修复建议，便于 1 轮快速收口至 `BUILD PASS`。
