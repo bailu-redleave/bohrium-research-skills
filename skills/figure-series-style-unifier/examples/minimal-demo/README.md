@@ -1,3 +1,3 @@
-# Minimal Demo — `figure-series-style-unifier`
+# 系列图示例
 
-Synthetic two-SVG series demo.
+在技能根目录运行 python3 -B examples/run_demo.py ../demo。它创建独立目录，构造两枚图标和一份三节点计划，交付 SVG、PNG、联系图和素材映射。示例用代码排布已知对象，未调用生图模型。当前目录另附最简样式字段供查看。

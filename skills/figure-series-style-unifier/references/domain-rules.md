@@ -4,7 +4,7 @@
 1. **色值与样式归一**：`harmonize()` 自动将 3 位短色值（`#f00`）与 `rgb(255,0,0)` 归一为 6 位小写十六进制后匹配 `color_remapping`，仅修改属性和行内样式，保留原生可编辑 `<text>` 与路径结构。
 2. **素材绑定隔离**：`bind()` 仅替换明确声明的 `rect`/`image` 图标槽位（若旧图标为复合 `<g>` 占位组，须核对边界后显式传入 `allow_group_replace: true` 与 `slot_box: [x, y, w, h]`）；自动为被绑定图标添加唯一 ID 前缀并更新内部 `url(#...)`/`href="#..."` 引用，保留父级变换并记录原素材 SHA-256。
 3. **科学符号与数值不变量**：`panel_check()` 强制核查每条 `<text>` 节点中的数值、科学记数法、比较符（`<=`/`>=`/`≤`/`≥`/`±`）、反应箭头（`→`/`⇌`）、上下标及独立轴单位（区分 `mg` 与 `Mg`、`mW` 与 `MW`），并校验 `protected_by_file` 中的整词短语完整存在。
-4. **带箭头 `<marker>` SVG 渲染**：当 SVG 含 `<marker>`/`<pattern>`/`<mask>` 且容器安装了 `rsvg-convert` 时优先使用以防丢箭头，否则自动回退至 `cairosvg` / `pymupdf`。
+4. 带箭头、遮罩、样式表或渐变的 SVG 优先使用 resvg-py，其次尝试 rsvg-convert 或 CairoSVG。只剩 PyMuPDF 时逐图核对方向、色彩和裁剪。
 
 ## 2. 生图模型系列风格锁定提示词模板（轨道 B）
 调用 `environment/resources.yaml` 提供的平台生图模型处理系列图或增补/替换新图时，使用统一锚定模板：

@@ -1,51 +1,63 @@
 ---
 name: figure-series-style-unifier
-description: Unify scientific figure series with shared reusable icons/assets, typography, color palette, stroke weights and terminology (G01). Supports both direct SVG asset binding/harmonization (with CSS-scoped icon embedding and auto slot detection) and anchor-locked AI image-model series generation, plus quantitative cross-panel style/palette/background audits, contact-sheet review, and reusable config delivery.
+description: Unify scientific figure series with shared reusable icons/assets, typography, color palette, stroke weights, corner radii, and canonical terminology (G01). Supports both direct SVG asset binding/harmonization (with CSS-scoped SVG/PNG/JPEG embedding and automatic slot/drift profiling) and anchor-locked AI image-model series generation, plus cross-panel audits, swatch contact-sheet review, and reusable config delivery.
 license: MIT
 metadata:
-  version: "3.0.0"
-  compatibility: "Python 3.9+ with Pillow (optional cairosvg / pymupdf / rsvg-convert)"
+  version: "2.3.0"
+  compatibility: "Python 3.9+ and Pillow. Prefer resvg-py, rsvg-convert or CairoSVG for SVG previews. Bitmap generation uses the host image tool."
 ---
 
-# 科研绘图｜G01 系列图素材复用与风格统一（v3.0）
+# 科研绘图｜G01 系列图素材复用与风格统一（v2.3.0）
 
-> 预算护栏：**64 请求 / 900 秒 / 16,384 tokens**。按 **盘点画像 (`init`) → 双轨路由统一与增补 → 联图量化复核与交付 (`build`)** 3 步闭环，详尽规则与生图风格锚定模板见 [references/domain-rules.md](./references/domain-rules.md)。
+> 预算护栏：**64 请求 / 900 秒 / 16,384 tokens**。按 **盘点画像 (`init`) → 按材质双轨统一与素材绑定 → 非阻断量化审计与复核交付 (`build` + `verify`)** 三步闭环，详尽规则与生图锁模板见 [references/domain-rules.md](references/domain-rules.md)。
 
-## 硬红线
-1. **科学内容与拓扑零篡改**：完整保留各图对象数量、阶段顺序、箭头起点与方向、数值、单位大小写（`mW`≠`MW`、`mg`≠`Mg`）、比较符、上下标与限定语；不臆造科学内容。
-2. **指定素材与风格真复用**：同一对象跨图使用同一指定素材与同一套视觉规则（`style_tokens` + `color_remapping` + `term_replacements` + `assets_map`），新增或替换图稿严格沿用同一套配置与锚点图。
-3. **如实交付**：实际文件名与顶层字段以 `/input/case.json` 的 `output_contract` 为准；交付真实成图、可复用样式/素材配置与 `result.json`，不虚报模型调用。
+先确认原图承担的科学含义：逐图锁定对象数量、阶段顺序、箭头起止点与方向、数值、单位大小写（`mW`≠`MW`、`mg`≠`Mg`）、比较符、上下标与限定语，绝不臆造科学内容。只替换单图时，其余图用于参照核对，不重复重绘。
 
-## 第 1 步：盘点素材、SVG/位图画像与色板偏差（`init`）
+## 1. 盘点素材、风格偏差与可用槽位（`init`）
+
+从 `/input/case.json` 和 `/input/task.md` 读出交付清单、尺寸、语言与素材，保持 `/input` 只读，临时文件写 `/app/work`。
 
 ```bash
 S=/skills/weekly-skill/scripts/series_style_engine.py
-python3 "$S" init --case /input/case.json --input /input --work /app/work --output /app/output
+python3 -B "$S" init --case /input/case.json --input /input --work /app/work --output /app/output
 cp /app/work/series-spec.starter.json /app/work/series-spec.json
 ```
 
-只首次复制规格（勿覆盖修订）。阅读 `/app/work/corpus-digest.md`（已自动汇集 `environment/resources.yaml`、每张 SVG 的色值/字体/线宽/偏差色板 `off_palette`/图标槽位与标签、每张位图的尺寸/宽高比/边缘底色/主色板、`style.json`、`assets_map.json` 与 `terms.csv`），明确本次是**统一已有系列图**、**增补新图**还是**替换单图**。
+仅首次复制规格（勿覆盖修订）。阅读 `/app/work/corpus-digest.md`（自动汇总 `environment/resources.yaml`、`style.json`、`assets_map.json` 解析路径 `assets_resolved`、`terms.csv` 词表、每张 SVG 的色板/`off_palette`/字体/`font_sizes`/线宽/`border_radii`/可用图标槽位 `slots` 与每张位图的尺寸/宽高比/底色）与自动生成的 `/app/work/series-prompt-pack.md`，按推荐主轨路由：
 
-## 第 2 步：按输入材质双轨路由
+## 2. 按输入材质双轨路由
 
-### 轨道 A（SVG 矢量系列图 — 保持原生可编辑矢量结构）
-当输入为 `.svg` 且任务未要求位图重绘时，在 `/app/work/series-spec.json`（模板见 [assets/series-spec-template.json](./assets/series-spec-template.json)）精确填写：
-- `target_svgs`：列需统一的主图相对路径（排除纯图标素材）；`style_tokens` 必填 `font_family`（可选 `stroke_width`、`font_size_map` 字号梯级映射与 `border_radius` 圆角统一）；
-- `color_remapping`：逐一映射 `corpus-digest.md` 标出的 `off_palette` 颜色（自动支持 `#rgb`/`#rrggbb`/`rgb()`/CSS 颜色名）；`term_replacements`：核对自动导入的权威词表，严禁改动原单位；
-- `asset_bindings`：按主图路径绑定 `target_id`（支持 `rect`/`image`/`circle`/`ellipse` 及 `allow_group_replace: true` 自动测框的 `<g>` 图标槽位，自动隔离 ID 与图标内 `<style>` 类名）与指定 `asset` 路径；
-- `protected_by_file`：逐图列出须保留的关键标签片段；若任务要求**增补/替换全新 SVG**，严格复用同一 `style_tokens`、`assets_map` 与 `viewBox` 写入 `/app/output/` 并登记到 `delivered_figures`（引擎同样纳入跨图字体/色板/术语一致性审计并自动补渲染 PNG 预览）。
+### 轨道 A：可编辑 SVG 矢量系列图（输入含 `.svg` 且未要求位图重绘时优先）
 
-### 轨道 B（平台生图模型系列图 — 位图输入或任务要求调用生图模型）
-当输入为位图（`.png`/`.jpg`）或任务明确要求调用生图模型时，执行**锚点锁定生图流程**：
-1. 查阅 `corpus-digest.md` 中的 `environment/resources.yaml` 与自动生成的 **`/app/work/series-prompt-pack.md`**（含锁定的精确色板 hex、底色 hex、尺寸宽高比、术语表与锚点提示词骨架），先锁定风格规范并生成/确认**首张锚点图（Panel 1）**；
-2. 生成其余各图及**新增/替换图稿**时，每次均同时传入**同一份已确认锚点图 + 案例指定的全部对象素材图**，按 `references/domain-rules.md` 模板严格锁定色板 hex、字体风格、画法质感、对象精确数量、阶段顺序、箭头方向与文字标签；
-3. 将全部成图存至 `/app/output/`，在 `series-spec.json` 设 `"target_svgs": []`、填写 `delivered_figures`、`style_tokens`、`assets_map` 与可选 `raster_checks`。
+在 `/app/work/series-spec.json`（字段样例见 [assets/series-spec-template.json](assets/series-spec-template.json)）中精准填写：
+- `target_svgs`：列出需统一的主图相对路径（自动排除纯图标素材）；`style_tokens` 保留从 `style.json` 导入的 `font_family`、色板、`stroke_width`（兼容 `geometry.stroke_width_px`）、`border_radius`（兼容 `geometry.rect_border_radius_px`），有跨图字号差异时补 `font_size_map`（如 `{"11":"12"}`）；仅在明确要求统一全部无圆角根层矩形时设 `"apply_rect_radius": true`。
+- `color_remapping`：将 `corpus-digest.md` 标出的每项 `off_palette` 颜色逐一映射到目标色板（自动支持 `#rgb`/`#rrggbb`/`rgb()`/CSS 颜色名，保留透明、无填充与零宽线条）。
+- `term_replacements`：核对自动导入的 `terms.csv`（`canonical_term` / `deprecated_variants`），数量后的 `J`/`mW`/`MW` 与变量分开判定，严禁篡改物理单位。
+- `asset_bindings`：按主图路径绑定 `target_id` 与指定素材（支持 `rect`/`image`/`circle`/`ellipse` 及无文字的 `<g>` 槽位加 `"allow_group_replace": true`，可绑定 SVG/静态 PNG/JPEG，自动隔离 ID 与 `<style>` 类名并支持相对主图同目录路径），例：
+```json
+{"asset_bindings":{"inputs/series/series_a.svg":[{"target_id":"slotA","asset":"inputs/series/sample_tube.svg"}]},"protected_by_file":{"inputs/series/series_a.svg":["5 mW","37 °C"]}}
+```
+- `protected_by_file`：逐图列出须完整保留的关键数值/单位/标签片段；边缘文字有出界风险时可设 `"fit_text_edges": true` 并复查 `edge_label_review`。
+- **明确线性新面板（`panel_plan`）**：仅当输入明确给出全部有序 `nodes`（1–8 个含 `id`/`label`/`asset`）与相邻 `edges` 时，才将 `panel_plan` 指向该输入 JSON，并查 `/app/work/panel-readback.json` 复核。
 
-## 第 3 步：跨图量化审计、联图目视复核与交付（`build`）
+### 轨道 B：位图输入或工单明确要求调用生图模型
+
+查看 `corpus-digest.md` 中的 `environment/resources.yaml` 与 `/app/work/series-prompt-pack.md`，调用宿主图像生成/编辑工具，一次处理一张目标图：
+1. 在规格中设 `"target_svgs": []`、`reference_raster` 与 `image_requests`（含最终文件名、`reference`、`assets`、`brief` 与 `preserve`）；生成新图/替换图时每次均传入**同一份锚点图 + 指定素材图**，严格锁定色板 hex、底色、字体风格、对象数量与箭头方向。
+2. 将真实成图写入 `/app/output/` 并登记到 `delivered_figures`；先运行第 3 节 `build`（默认非阻断），查 `/app/work/image-requests.json` 与 `/app/work/series_contact_sheet.png`，目视确认后将成图 SHA-256 与观察结论回填至 `review.sha256` / `review.observations` 再重跑 `build`。
+3. 如需像素级复核，可加 `raster_checks`（`size`/`regions`/`arrows`）；无可用生图模型时如实保留 `partial` 与待补图清单，绝不拿原图或 SVG 预览充作新图。
+
+## 3. 非阻断量化审计、目视终检与交付（`build` + `verify`）
 
 ```bash
-python3 "$S" build --spec /app/work/series-spec.json --case /input/case.json --input /input --work /app/work --output /app/output
-python3 /app/output/verify_series_style.py /app/output
+python3 -B "$S" build --spec /app/work/series-spec.json --case /input/case.json --input /input --work /app/work --output /app/output
+python3 -B /app/output/verify_series_style.py /app/output --input-dir /input
 ```
 
-检查 `validation.json` 与 `unified-style-config.json` 中的 `consistency_audit`（自动告警跨图字体不一致 `off_font_panels`、残留非规范色 `off_palette_colors_by_panel`、残留旧术语 `remaining_source_terms`、文本出界风险 `text_clip_warnings`、位图宽高比漂移 `aspect_ratio_spread` 与底色漂移 `max_bg_rgb_delta`），并打开带每图主色块与底色标签的 `/app/work/series_contact_sheet.png` 并排完成 **4 维终检**：① 指定对象、素材与数量 100% 准确；② 全系列画法、图标、色板、底色与字体统一；③ 原有科学内容、数值、单位与箭头方向零篡改；④ 交付图稿、可复用配置（`unified-style-config.json`、`assets-mapping.json`、`series-style-guide.md`）与 `result.json` 全部对齐契约。若有单图漂移仅定点返修该图（最多 2 轮）后重跑至 `BUILD PASS`（默认非阻断退出码 `0`），最终回复简明汇总各图改动、复用配置与交付路径。
+默认 `build` 始终落盘全部成图、可复用配置（`unified-style-config.json`、`assets-mapping.json`、`series-style-guide.md`）、`panel-audit.csv`、`label-changes.csv`、`series-manifest.json`、`validation.json` 与 `result.json`（退出码 `0`，批处理需阻断时才另加 `--strict`）。同一输出目录重跑 `init` 会归档旧清单，重跑 `build` 后即可通过验收。
+
+检查 `validation.json`、`/app/work/delivery-gaps.json`、`unified-style-config.json` 的 `consistency_audit`（`off_font_panels`、`off_palette_colors_by_panel`、`remaining_source_terms`、`text_clip_warnings`、`raster_series_consistency`、`reference_check`）并打开带色块与底色标签的 `/app/work/series_contact_sheet.png` 完成四维终检：
+1. 指定对象、素材路径与数量 100% 准确，`assets-mapping.json` 摘要齐全；
+2. 全系列画法、图标、色板、底色、字体与字号一致；
+3. 科学内容、数值、单位大小写、上下标与箭头方向零篡改；
+4. 所有契约要求的图稿与配置文件均已落盘并通过 `verify_series_style.py`。若单图存在偏差，仅定点返修该图后重跑（最多 2 轮），最终回复简明列出各图改动、复用配置与交付路径。
