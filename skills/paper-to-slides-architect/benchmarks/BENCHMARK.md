@@ -1,16 +1,17 @@
-# Guardrail Ablation Benchmark — `paper-to-slides-architect`
+# 从研究论文制作学术演示稿本地检查
 
-`run_ablation.py` verifies 8 deterministic academic-presentation guardrails:
+从技能根目录执行。测试在临时目录创建合成材料。
 
-| Probe | Failure Mode | Expected Result |
-|---|---|---|
-| P1 | Slide count violates fixed `slide_count_target` | Blocked (`FAIL`) |
-| P2 | Wall-of-text density violation (`> 6` bullets / `> 140` words) | Blocked (`FAIL`) |
-| P3 | Unverified metric (`99.9%` not in `/input/` paper) | Blocked (`FAIL`) |
-| P4 | Placeholder figure (`placeholder_figure1.png`) referenced | Blocked (`FAIL`) |
-| P5 | Ungrounded verbatim quote in `source_anchors[]` | Blocked (`FAIL`) |
-| P6 | False claim that technical file checks certify scientific quality | Blocked (`FAIL`) |
-| P7 | Wrong unit on a quoted quantity | Blocked |
-| P8 | Metric present only in another section | Blocked |
+```bash
+python3 -B -m unittest discover -s tests -v
+python3 -B benchmarks/run_ablation.py
+```
 
-Run locally: `python3 benchmarks/run_ablation.py`.
+8 组检查覆盖页数、正文密度、读数、图片、引文、证据覆盖、量纲与结论范围。补充用例覆盖页内定位、误差错配、组别对调、表格回读、百分比及工作簿差异。
+
+`tests/test_v33_delivery.py` 还检查重跑、附件复用、空文件、输入或索引变化、重启初始化和产物改动。
+
+交换两组结果或只改内嵌工作簿的一个单元格，检查读回审计。用超过八行的表检查内容是否齐全，再核对每页计划时间和总预算。
+
+
+这些检查只说明已覆盖样例的表现。材料或运行环境变化后，按[复核指南](../REVIEWER_GUIDE.md)重新检查实际结果。

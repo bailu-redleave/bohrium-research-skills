@@ -1,15 +1,42 @@
 {
-  "_comment": "Synthetic pipeline spec template (NOT an official test case).",
-  "case_id": "DEMO-DA",
-  "primary_source": {"type": "file", "file": "samples.csv"},
+  "case_id": "SYNTH-DA-DEMO-01",
+  "primary_source": {
+    "type": "file",
+    "file": "sample-data.csv"
+  },
   "cleaning_steps": [
-    {"op": "drop_exact_duplicates", "note": "Remove verbatim duplicate rows"},
-    {"op": "flag_outliers_iqr", "columns": ["strength_mpa"], "k": 1.5, "note": "Flag outliers without deletion"}
+    {
+      "op": "flag_outliers_iqr",
+      "columns": [
+        "response"
+      ],
+      "k": 1.5,
+      "note": "Retain the high response for the primary analysis."
+    }
   ],
   "analyses": [
-    {"id": "DESC", "type": "describe", "columns": ["strength_mpa", "ratio"]},
-    {"id": "CMP", "type": "group_compare", "group_col": "batch", "value_col": "strength_mpa"},
-    {"id": "CORR", "type": "correlation", "x_col": "ratio", "y_col": "strength_mpa"},
-    {"id": "OLS", "type": "ols_regression", "y_col": "strength_mpa", "x_cols": ["ratio"]}
+    {
+      "id": "D",
+      "type": "describe",
+      "columns": [
+        "dose",
+        "response"
+      ]
+    },
+    {
+      "id": "C",
+      "type": "correlation",
+      "x_col": "dose",
+      "y_col": "response",
+      "primary_test": "spearman",
+      "family_id": "response"
+    },
+    {
+      "id": "G",
+      "type": "group_compare",
+      "group_col": "group",
+      "value_col": "response",
+      "family_id": "response"
+    }
   ]
 }

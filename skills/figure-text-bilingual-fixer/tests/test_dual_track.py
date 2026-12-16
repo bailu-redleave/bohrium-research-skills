@@ -224,18 +224,21 @@ class TestDualTrackV2(unittest.TestCase):
                 capture_output=True, text=True, encoding="utf-8",
             )
             self.assertEqual(r_ok.returncode, 0, r_ok.stdout + r_ok.stderr)
-            # Tight MAE threshold (1.0) -> records non-blocking diagnostic warning without false-positive status=partial
+            # Tight MAE threshold (1.0) -> strict fails cleanly, non-strict converges rc=0 with status=partial
             spec["max_protected_mae"] = 1.0
             sp.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
-            r_warn = subprocess.run(
+            r_strict = subprocess.run(
                 [sys.executable, "-B", str(ENGINE), "build", "--spec", str(sp), "--case", str(inp / "case.json"), "--input", str(inp), "--work", str(work), "--output", str(out), "--strict"],
                 capture_output=True, text=True, encoding="utf-8",
             )
-            self.assertEqual(r_warn.returncode, 0, r_warn.stdout + r_warn.stderr)
+            self.assertNotEqual(r_strict.returncode, 0)
+            r_soft = subprocess.run(
+                [sys.executable, "-B", str(ENGINE), "build", "--spec", str(sp), "--case", str(inp / "case.json"), "--input", str(inp), "--work", str(work), "--output", str(out)],
+                capture_output=True, text=True, encoding="utf-8",
+            )
+            self.assertEqual(r_soft.returncode, 0)
             res = json.loads((out / "result.json").read_text(encoding="utf-8"))
-            self.assertEqual(res["status"], "completed")
-            lc = json.loads((out / "labels_check.json").read_text(encoding="utf-8"))
-            self.assertTrue(any("protected_region_drift_review" in w for w in lc["warnings"]), lc["warnings"])
+            self.assertEqual(res["status"], "partial")
 
 
 if __name__ == "__main__":

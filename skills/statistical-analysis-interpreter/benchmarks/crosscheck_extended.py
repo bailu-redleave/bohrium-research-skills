@@ -41,11 +41,23 @@ with tempfile.TemporaryDirectory() as d:
         beta=np.linalg.lstsq(X,y,rcond=None)[0]
         residual=y-X@beta
         se=np.sqrt(np.diag(np.linalg.inv(X.T@X))*(residual@residual)/21)
+        pinv=np.linalg.pinv(X)
+        leverage=np.diag(X@pinv)
+        se_hc3=np.sqrt(np.diag(pinv@np.diag((residual/(1-leverage))**2)@pinv.T))
         for j,term in enumerate(r["coefficients"]):
+            compare("HC3 SE",term["se_hc3"],se_hc3[j])
+            compare("HC3 lower CI",term["ci95_hc3"][0],beta[j]-stats.t.ppf(.975,21)*se_hc3[j])
+            compare("HC3 p",term["p_hc3"],2*stats.t.sf(abs(beta[j]/se_hc3[j]),21))
             compare("OLS coefficient",term["estimate"],beta[j])
             compare("OLS standard error",term["se"],se[j])
             compare("OLS lower CI",term["ci95"][0],beta[j]-stats.t.ppf(.975,21)*se[j])
             compare("OLS upper CI",term["ci95"][1],beta[j]+stats.t.ppf(.975,21)*se[j])
+        groups=[np.arange(9,dtype=float)*f+j for j,f in enumerate([1.,1.25,1.5])]
+        groups[0]=np.append(groups[0],200+i)
+        trimmed=[groups[0][:-1],*groups[1:]]
+        for method,ref in (("one_way_anova",stats.f_oneway(*trimmed)),("welch_anova",stats.f_oneway(*trimmed,equal_var=False)),("kruskal_wallis",stats.kruskal(*trimmed))):
+            a=run("multi_group_comparison",[(j,x,0) for j,g in enumerate(groups) for x in g],group_col="x",primary_test=method)
+            compare("IQR sensitivity "+method,a["sensitivity_without_iqr_outliers"]["primary_p_trimmed"],ref.pvalue)
         x=rng.permutation(6) if i%2 else np.array([0,0,1,1,2,3])
         y=rng.permutation(6) if i%2 else rng.permutation([0,1,1,2,2,2])
         r=run("correlation",zip(x,y,np.zeros(6)),x_col="x",primary_test="spearman")
@@ -56,4 +68,3 @@ with tempfile.TemporaryDirectory() as d:
         compare("Spearman coefficient",r["spearman"]["rho"],stats.spearmanr(x,y).statistic)
 (dest/"crosscheck-extended.json").write_text(json.dumps(dict(seed=20261212,numpy=np.__version__,scipy=scipy.__version__,records=records),indent=2),encoding="utf8")
 print("Checked",len(records),"maximum absolute difference",max(r["absolute_error"] for r in records))
-

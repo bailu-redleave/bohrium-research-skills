@@ -1,28 +1,62 @@
-# 学术 PPT 工程领域规则与规格字段字典（v3.1.0）
+# 页面证据、版式和讲述
 
-## 1. 证据锚定与易混数据核对
-- **物理定位规则**：PDF 锚点填 `page` 与 `locator: "p. 3"`（二者必须一致）；Markdown 填精确唯一章节标题或 `L8-L12`；CSV/纯文本填行号 `L3`；源 PPTX 填 `slide` 与 `locator: "Slide 2"`。同一范围内重复短句须补上下文消除歧义。
-- **跨行断词与千分位**：引擎自动处理行尾连字符断词与出版商千位空格分组，但仍须人工对照原 PDF 复核化学名与表列。
-- **逐项防串数绑定**：
-  - 文本防串数：`claim_links: [{"text": "East: 3 mm", "anchor": 1}]`（`anchor` 为 1-based 索引，核查引文含对应数值、单位与不等号）；
-  - 图表单元格溯源：`chart.evidence: [{"label": "East", "series": "Reading", "unit": "mm", "anchor": 1}]`（加 `require_all_cells: true` 核查全部单元格）；
-  - 下溢保护：图表非零极小值若在 float 下溢为 0 会主动报错，须先按声明单位换算。
+## 先把内容定位到来源
 
-## 2. 视觉组件、媒体入口与对象级编辑 / 迁移约束
-- **`kpi_cards`**：顶部定量摘要卡片条（最多 4 张），格式 `[{"label": "C2+ FE", "value": "88.4 ± 0.8%", "delta": "+40.2 pp vs Bare Cu"}]`，引擎自动依据标题占位符底边计算卡片位置并将正文/媒体下移防遮挡；卡片数值同样纳入证据核查。
-- **`media_side`**：`"left"`（左图右结论）或 `"right"`（左要点右图表/表格，默认）；自动保留页眉与页底来源脚注安全带。
-- **`table`**：`{"headers": [...], "rows": [...]}` 或 `{"source_rel": "results.csv", "columns": [...], "max_rows": 8}`；采用比例归一化列宽（`sum(widths) == total_w`，杜绝第 0 列压扁），并自动继承母版主题强调色。
-- **`chart`**：`{"source_rel": "data.csv", "category": "Site", "series": ["Rainfall (mm)"], "kind": "column|bar|line", "axis_title": "...", "axis_format": "0.0%"}`。
-- **`pdf_crop`**：`{"source_rel": "paper.pdf", "page": 3, "rect_pt": [40, 100, 490, 370]}`（未旋转页左上角为原点的 PDF 点坐标，须配 `caption` 与同文件同页锚点）。
-- **`edit_existing` 局部编辑（`patches` + `chart`）**：
-  - `patches`: `[{"shape_id": 5, "old": "完整含单位原短语", "new": "新短语"}]`（严禁截断更长数字或单位的一半；严禁与整页 `title`/`bullets` 重写混用）；
-  - 改图默认锁分类顺序、系列名/单位与轴上下界，仅工单明确授权时开启 `allow_category_change` / `allow_series_rename` / `allow_axis_change`；未改页面由 XML/图表/图片 SHA-256 严格守护。
-- **`transfer` 跨模板对象迁移**：
-  - `{"slide": 2, "shape_id": 7, "preserve_crop": true, "direct_labels": false}`：支持原生简单图表（保留内嵌工作簿、图例位置与轴顺序）、无合并单元格表格与原图；裁剪图须确认后设 `preserve_crop: true`；旋转/翻转/蒙版图须人工复核。
+优先引用论文原文、图注和表头脚注。每个 `source_anchors` 条目给出 `source_rel`、`locator` 和一段足以唯一定位的 `quote`。Markdown 可用章节标题，纯文本可用 `L8-L10`，PDF 和演示稿按从 1 开始的物理页号、幻灯片号定位。相同短语在多处出现时，缩小到具体页或行。扫描页识别不清时，先回看原页再引用。
 
-## 3. 控时、结构化讲稿、非阻断构建与安全 `fixfit`
-- **非阻断交付**：默认模式（无 `--strict`）下，所有非致命格式/密度/锚点提示降级为 `validation.json["warnings"]`，只要 `slides[]` 非空即完整输出 `.pptx`、PDF/PNG 预览、`deck_contact_sheet.png`、`evidence-map.md/.csv`、`speaker-notes.md` 与 `delivery-hashes.json`。
-- **控时**：`time_budget_minutes >= 3` 时，`usable_seconds = time_budget_minutes * 60 - 60`，`page-audit.json` 同时核算计划秒数与口语语速估算时长（英文约 135 词/分、中文约 210 字/分）。
-- **结构化讲稿**：`speaker_notes` 可填纯字符串，也可填 `{"transition": "承上启下句", "emphasis": "读图与核心结论强调", "backup": "延伸细节与边界提醒"}`；讲稿内计时提示（如 `60 seconds`、`Slide 2`）不会误触发论文数值报错；若讲稿与要点 Jaccard > 0.72 会给出非阻断去复读预警。
-- **省略日志与敌对 Q&A**：顶层可写 `omitted_items: ["省略内容及原因"]` 与 `backup_qa: [{"question": "混杂因素/外推性提问", "answer": "有据回应"}]`，自动汇入 `speaker-notes.md` 与 `result.json`。
-- **标题/页脚零误伤 `fixfit`**：`from_template` 模式下 LibreOffice 导出真 PDF 后，PyMuPDF 排除页眉/页脚安全带仅检出正文区真实出界，最多执行 2 轮温和正文缩调（严禁触碰 `idx == 0` 标题、页脚/页码占位符与母版继承字号，正文保底 `>= 13 pt`），修复轨迹写入 `page-audit.json["fixfit_repairs"]`。
+```json
+{
+  "source_anchors":[
+    {"source_rel":"report.md","locator":"L5","quote":"East recorded 12 mm."},
+    {"source_rel":"report.md","locator":"L6","quote":"West recorded 18 mm."}
+  ],
+  "claim_links":[{"text":"East recorded 12 mm.","anchor":1}],
+  "chart":{
+    "source_rel":"rain.csv",
+    "category":"Site",
+    "series":["Rain (mm)"],
+    "kind":"column",
+    "axis_title":"Rain (mm)",
+    "require_all_cells":true,
+    "evidence":[
+      {"label":"East","series":"Rain (mm)","unit":"mm","anchor":1},
+      {"label":"West","series":"Rain (mm)","unit":"mm","anchor":2}
+    ]
+  }
+}
+```
+
+`anchor` 从 1 开始，对应本页引文顺序。数字还要核对组别和相邻限定词。均值、误差类型、误差大小、比较方向、阈值和单位共同决定含义。遇到引文与数据表冲突时，在本页写明保留的证据范围。
+
+## 选择可编辑对象
+
+- `table` 接受 `headers` 与 `rows`，也可指定 `source_rel` 和 `columns`。读取数据表时默认保留全部行。过长时分成多页，按 `start_row` 和 `max_rows` 选择，第一条数据编号为 1。每页重复列名和单位。
+- `chart` 用于需要编辑的柱形图、条形图和折线图。用 `category`、`series`、`kind` 和 `axis_title` 标识类别、系列、图型与量纲。若原值 0.72 表示 72%，可用 `value_scale` 的 `fraction` 与百分比格式。原值已为 72 时，在列名和轴标题写明单位，数字格式用 `General` 或普通数值。
+- `pdf_crop` 给出 `source_rel`、`page` 与 `rect_pt`，矩形按页面左上角起算的点坐标提供。配同页引文和 `caption`，检查坐标轴、色标与必要脚注均在裁切范围内。已准备的图件用 `image_rel`。
+- `kpi_cards` 可给出最多四个简短的 `label` 与 `value`，配有依据的 `delta`。`media_side` 控制左右图文顺序。讲解数据时优先给主图足够空间，避免标题和图注复述同一内容。
+
+## 模板与讲述
+
+指定模板时先阅读 `pptx-inventory.json`，确认页面比例、母版、可用版式及占位符。按模板设置 `master_index`、`layout_index`、`body_idx` 或 `media_idx`。无模板时使用内置宽屏版式。对已有演示稿做局部修改时，`edit_existing` 要明确 `starting_deck_rel` 及目标页，避免对同一对象同时做局部替换和整页改写。
+
+`speaker_notes` 可写成段落，或分为 `transition`、`emphasis` 和 `backup`。明确哪些内容口述，哪些留作问答。先填必须保留的 `seconds`，剩余可讲时间分配给未指定时长的页面。对照 `talk-timing.csv` 的计划秒数和估计口述时间排练。
+
+## 渲染与交付
+
+1. 逐页检查成稿中可编辑表格、图表缓存和内嵌工作簿。还要对照脚注与证据表，确保数据含义正确。
+2. 查看 PDF 和逐页 PNG。自动缩字只在试渲染后改善版面时保留，密集页面优先精简或拆页。缺少渲染器时记录未核实的视觉问题。
+3. 从其他讲稿计划复用页面时建议更新 `case_id`。若旧计划保留历史编号，以当前输入清单和工单为准，逐页重新核实证据，编号对应关系记录在 `validation.json` 的 `plan_binding`。
+4. `passed` 表示结构与当前检查的结果。还要看 `review_required` 和 `run-manifest.json` 的 `complete`。只有完成本轮要求的交付文件才进入本轮清单。
+
+[生成与独立核验命令](../SKILL.md)
+
+## 表格原文与预览核对
+
+
+原生 CSV 表格可用 display_headers 逐列标示显示名。单位不符或重名时保留原列名并标记复核。对照 table-cell-audit.csv 检查源记录序号、字段、页码和成稿单元格。render_checks 记录本次 PDF 页数及未计入的旧预览。
+
+## 文件与领域验收
+
+主流程先检查当前清单、必交件和输入输出摘要，再用 `--with-domain` 调用当前构建生成的领域脚本。验收明细保存在工作目录的 `delivery-review.json`。文件缺失或摘要变化时，检查失败并跳过领域脚本。
+
+带 `--allow-review` 时只允许结构可读且无交付错误的待核稿通过文件层检查，`review_required` 和 `partial` 仍须报告。发布复核去掉此选项。

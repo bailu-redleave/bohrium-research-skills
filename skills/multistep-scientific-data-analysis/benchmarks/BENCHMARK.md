@@ -1,19 +1,17 @@
-# Offline Same-Input Ablation Benchmark (`multistep-scientific-data-analysis` v3.1.1)
+# 多步骤科研数据分析本地检查
 
-> **声明**：全部输入为脚本实时生成的**合成 CSV 与临时 SQLite 表**，仅用于离线核验本 Skill 的确定性工程能力，**不冒充平台正式隐藏案例或正式得分**。
-
-## 运行命令
+从技能根目录执行。测试在临时目录创建合成材料。
 
 ```bash
+python3 -B -m unittest discover -s tests -v
 python3 -B benchmarks/run_ablation.py
 ```
 
-## 7 组同输入对照项
+7 组检查覆盖联表、清洗、异常值、组间比较、回归诊断、相关矩阵和报告回填。补充用例检查空子集、单位跟踪、迁移复跑和严格退出状态。
 
-1. **`A1_sqlite_readonly_and_parity`**：硬拦截 `DROP TABLE` 写 SQL，并精准检出 CSV 快照与 SQLite 表的行数/均值差异。
-2. **`A2_non_silent_ledger_and_derive`**：非静默清洗账本逐步记录去重/删缺测前后行数，AST 安全 `derive_column` 处理除零为缺失而不崩溃。
-3. **`A3_outlier_sensitivity_check`**：非破坏性 `flag_outliers_iqr` 标记异常值，自动输出剔除异常值敏感性 `sensitivity_without_outliers_p`。
-4. **`A4_anova_posthoc_and_holm`**：3 组 ANOVA/Kruskal-Wallis 自动输出全部两两事后检验（Holm 校正 `p_welch_holm` / `p_mwu_holm`）与全局 Holm-Bonferroni 校正。
-5. **`A5_ols_se_vif_and_5fold_cv`**：多元 OLS 精确计算 SE/$t$/$p$/95% CI、检出高共线性 `VIF >= 10` 并完成确定性 5 折交叉验证（`cv5_r2`）。
-6. **`A6_corr_matrix_heatmap_and_chi2`**：全变量相关矩阵 CSV + 可编辑 SVG 热图 + 共线性预警，以及分类列联表 $\chi^2$ 与 Cramér's $V$。
-7. **`A7_single_source_format_backfill`**：验证 `{{metric_key:.4f}}` 安全格式化回填并准确拦截未解析占位符 `{{does_not_exist}}`。
+`tests/test_v33_delivery.py` 还检查重跑、附件复用、空文件、输入或索引变化、重启初始化和产物改动。
+
+让右表同一个键出现两次，再核对左表行数和验证状态。检查强相关是否列为统计发现，以及无法估计的分析是否从已完成项中排除。
+
+
+这些检查只说明已覆盖样例的表现。材料或运行环境变化后，按[复核指南](../REVIEWER_GUIDE.md)重新检查实际结果。

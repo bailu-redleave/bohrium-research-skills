@@ -343,9 +343,21 @@ def layout(draw, font, text: str, width: float) -> str:
     # Preserve numbers, units, Latin words and explicit newlines as atomic strings.
     rows = []
     for para in text.split("\n"):
+        # Keep the estimate, uncertainty and exponent of a composite unit together.
+        para = re.sub(r"(?<=\d) +(?:±|\+/-) +(?=[−+\-]?\d)", lambda m:m[0].replace(" ","\u00a0"), para)
+        para = re.sub(r"(?<=[A-Za-zµμΩ]) +(?=(?:cm|mm|m|s|mol|kg)(?:[⁻⁺][⁰¹²³⁴⁵⁶⁷⁸⁹]+|[−-]\d+)(?![a-zA-Z]))",
+                      lambda m:m[0].replace(" ","\u00a0"),para)
+        # Keep an explicit power of ten or p-value on one line if the whole token fits.
+        def together(m):
+            return m[0].replace(" ", "\u00a0") if draw.textlength(m[0], font=font) <= width else m[0]
+        para = re.sub(
+            r"(?<![A-Za-z0-9_.])(?:[+\-−]?(?:\d+(?:\.\d+)?|\.\d+) *× *10(?:[⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|\^[+\-−]?\d+)"
+            r"(?: +[fpnuμµmkMG]?(?:W|V|A|Hz|Pa|J|Ω|mol|M|g|m|L|s)(?: +(?:L|s|m|cm|mol)[⁻⁺][⁰¹²³⁴⁵⁶⁷⁸⁹]+)?(?![A-Za-z]))?"
+            r"|[pP] *(?:[<>=≤≥]|<=|>=) *(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+\-−]?\d+)?)"
+            r"(?![A-Za-z0-9_]|\.\d)", together, para)
         # Use nonbreaking spaces during line fitting, restoring original spaces at output.
         para = re.sub(
-            r"(?<=\d) (?=(?:[fpnumkMμµ]?g|[fpnumkMμµ]?m|[mkμµ]?L|[pnuμµmkMG]?(?:W|V|A|Hz|Pa|J|Ω|mol|M)|°C|℃|%|s|min|h|ppm|ppb)(?:[/²³]|\b|$))",
+            r"(?<=\d) (?=(?:[fpnumkMμµ]?g|[fpnumkMμµ]?m|[mkμµ]?L|[pnuμµmkMG]?(?:W|V|A|Hz|Pa|J|Ω|mol|M)|°C|℃|%|s|min|h|ppm|ppb)(?:[/²³]|\b|(?=\s)|$))",
             "\u00a0",
             para,
         )
@@ -539,7 +551,7 @@ def draw_patch(patch, job: dict[str, Any], spec: dict[str, Any], fonts: dict[Any
             font_family=font.getname()[0],
             font_px=size,
             glyph_check=glyphs,
-            local_ink_box=[x + l, y + t, x + r, y + b],
+            local_ink_box=list(diff.getbbox()),
         )
     raise ValueError("text does not fit minimum size; adjust region or explicitly approved breaks")
 
@@ -605,7 +617,20 @@ def compose(src: Path, spec: dict[str, Any], dest: Path, clean: Path | None = No
             patch.paste(replacement, (el - x, et - y), mask)
         check_language(job, spec.get("requested_language_mode"))
         sized = job if job.get("action") == "delete" else fit_limits(job, spec, rules)
-        entry = draw_patch(patch, sized, spec, fonts)
+        angle=job.get("rotate_degrees",0)
+        if angle in (90,-90,270):
+            rotation = getattr(Image,"Transpose",Image)
+            turn,undo=(rotation.ROTATE_90,rotation.ROTATE_270) if angle==90 else (rotation.ROTATE_270,rotation.ROTATE_90)
+            horizontal = patch.transpose(undo)
+            entry=draw_patch(horizontal,sized,spec,fonts)
+            patch=horizontal.transpose(turn)
+            entry["rotate_degrees"]=angle
+            if entry.get("local_ink_box"):
+                l,t,r0,b0=entry["local_ink_box"]
+                entry["local_ink_box"] = ([t,patch.height-r0,b0,patch.height-l] if angle==90 else
+                                         [patch.width-b0,l,patch.width-t,r0])
+        else:
+            entry = draw_patch(patch, sized, spec, fonts)
         if "font_px" in entry:
             px = entry["font_px"]
             if px < rules.get("min_px", 0) or px > rules.get("max_px", 1e6):
@@ -866,29 +891,16 @@ def feather_composite(
     for x, y, r, t in use_boxes:
         patch = ed.crop((x, y, r, t))
         if tone_match:
-            # Sample 2px border ring inside box using robust histogram median (immune to dark strokes/borders)
+            # Sample 2px border ring inside box from original vs edited for subtle exposure alignment
             bw, bh = r - x, t - y
             if bw >= 8 and bh >= 8:
                 ring = Image.new("L", (bw, bh), 255)
                 ImageDraw.Draw(ring).rectangle([2, 2, bw - 3, bh - 3], fill=0)
-                orig_rgb = orig.crop((x, y, r, t)).convert("RGB")
-                edit_rgb = patch.convert("RGB")
-
-                def _med(hist: list[int]) -> int:
-                    tot = sum(hist)
-                    if not tot:
-                        return 0
-                    half = tot / 2.0
-                    acc = 0
-                    for idx_h, cnt in enumerate(hist):
-                        acc += cnt
-                        if acc >= half:
-                            return idx_h
-                    return 255
-
-                shifts = [max(-15, min(15, _med(co.histogram(ring)) - _med(ce.histogram(ring)))) for co, ce in zip(orig_rgb.split(), edit_rgb.split())] + [0]
-                if any(shifts):
-                    patch = patch.point([max(0, min(255, v + off)) for off in shifts for v in range(256)])
+                orig_patch = orig.crop((x, y, r, t))
+                m_orig = ImageStat.Stat(orig_patch.convert("RGB"), ring).mean
+                m_edit = ImageStat.Stat(patch.convert("RGB"), ring).mean
+                shifts = [max(-24, min(24, round(a - b))) for a, b in zip(m_orig, m_edit)] + [0]
+                patch = patch.point([max(0, min(255, v + off)) for off in shifts for v in range(256)])
         fmask = _interior_feather_mask(r - x, t - y, feather_px)
         canvas.paste(patch, (x, y), fmask)
 
@@ -969,10 +981,10 @@ def render_audit_sheet(
     header_h = 22
     sheet_w = panel_w * 3 + pad * 4
 
-    # Prepare zoomed crops (up to 20 boxes, 2 per row, up to 3.0x zoom and 240px height for crisp formulas/subscripts)
+    # Prepare zoomed crops (up to 12 boxes, 2 per row)
     crop_items = []
     label_list = labels or []
-    for idx, b in enumerate(boxes[:20]):
+    for idx, b in enumerate(boxes[:12]):
         x0, y0, x1, y1 = b
         m = 10
         cx0, cy0, cx1, cy1 = max(0, x0 - m), max(0, y0 - m), min(w, x1 + m), min(h, y1 + m)
@@ -980,7 +992,7 @@ def render_audit_sheet(
         c_new = final_cmp.crop((cx0, cy0, cx1, cy1))
         cw, ch = c_orig.size
         max_cw = (sheet_w - pad * 5) // 4
-        zoom = min(3.0, max_cw / float(max(1, cw)), 240.0 / float(max(1, ch)))
+        zoom = min(2.5, max_cw / float(max(1, cw)), 160.0 / float(max(1, ch)))
         zw, zh = max(40, int(round(cw * zoom))), max(24, int(round(ch * zoom)))
         tag = label_list[idx].get("label_id", f"BOX{idx + 1:02d}") if idx < len(label_list) else f"BOX{idx + 1:02d}"
         crop_items.append((tag, c_orig.resize((zw, zh), resample=resamp), c_new.resize((zw, zh), resample=resamp)))

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import sys
+
 sys.dont_write_bytecode = True
 
 import json
@@ -18,7 +19,7 @@ ENGINE = SKILL_DIR / "scripts" / "ppt_engine.py"
 DEMO_DIR = SKILL_DIR / "examples" / "minimal-demo"
 
 
-class TestAcademicSlideEditor(unittest.TestCase):
+class TestDeckWorkflow(unittest.TestCase):
     def test_e2e_pptx_build_and_roundtrip_inspect(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = pathlib.Path(td)
@@ -31,8 +32,21 @@ class TestAcademicSlideEditor(unittest.TestCase):
                     (inp / f.name).write_bytes(f.read_bytes())
 
             r_init = subprocess.run(
-                [sys.executable, str(ENGINE), "init", "--case", str(inp / "sample-case.json"), "--input", str(inp), "--work", str(work), "--output", str(out)],
-                capture_output=True, text=True,
+                [
+                    sys.executable,
+                    str(ENGINE),
+                    "init",
+                    "--case",
+                    str(inp / "sample-case.json"),
+                    "--input",
+                    str(inp),
+                    "--work",
+                    str(work),
+                    "--output",
+                    str(out),
+                ],
+                capture_output=True,
+                text=True,
             )
             self.assertEqual(r_init.returncode, 0, r_init.stdout + r_init.stderr)
 
@@ -59,7 +73,11 @@ class TestAcademicSlideEditor(unittest.TestCase):
                         "image_rel": "",
                         "speaker_notes": "Present the headline yield improvement cleanly.",
                         "source_anchors": [
-                            {"source_rel": "demo_paper.md", "locator": "Abstract", "quote": "achieving 91.4% monomer recovery (SD = 1.8%) compared with 72.0% for conventional pyrolysis."}
+                            {
+                                "source_rel": "demo_paper.md",
+                                "locator": "Abstract",
+                                "quote": "achieving 91.4% monomer recovery (SD = 1.8%) compared with 72.0% for conventional pyrolysis.",
+                            }
                         ],
                         "uncertainty_note": "Bench-scale 50 mL batch reactors.",
                     },
@@ -76,7 +94,11 @@ class TestAcademicSlideEditor(unittest.TestCase):
                         "image_rel": "",
                         "speaker_notes": "Close with energy gains and honest scale-up limits.",
                         "source_anchors": [
-                            {"source_rel": "demo_paper.md", "locator": "Results and Limitations", "quote": "Scale-up beyond 50 mL reactors was not tested in this study."}
+                            {
+                                "source_rel": "demo_paper.md",
+                                "locator": "Results and Limitations",
+                                "quote": "Scale-up beyond 50 mL reactors was not tested in this study.",
+                            }
                         ],
                         "uncertainty_note": "Pilot-scale kinetics remain unmeasured.",
                     },
@@ -89,17 +111,26 @@ class TestAcademicSlideEditor(unittest.TestCase):
 
             r_build = subprocess.run(
                 [
-                    sys.executable, str(ENGINE), "build",
-                    "--spec", str(sp),
-                    "--case", str(inp / "sample-case.json"),
-                    "--input", str(inp),
-                    "--index", str(work / "material-index.json"),
-                    "--work", str(work),
-                    "--output", str(out),
+                    sys.executable,
+                    str(ENGINE),
+                    "build",
+                    "--spec",
+                    str(sp),
+                    "--case",
+                    str(inp / "sample-case.json"),
+                    "--input",
+                    str(inp),
+                    "--index",
+                    str(work / "material-index.json"),
+                    "--work",
+                    str(work),
+                    "--output",
+                    str(out),
                     "--strict",
                     "--no-preview",
                 ],
-                capture_output=True, text=True,
+                capture_output=True,
+                text=True,
             )
             self.assertEqual(r_build.returncode, 0, r_build.stdout + r_build.stderr)
             res = json.loads((out / "result.json").read_text(encoding="utf-8"))
@@ -116,14 +147,31 @@ class TestAcademicSlideEditor(unittest.TestCase):
                 self.assertIn("91.4%", s1)
 
             # Verify standalone verifier passes
-            r_ver = subprocess.run([sys.executable, str(out / "verify_pptx_deck.py"), str(out), str(inp)], capture_output=True, text=True)
+            r_ver = subprocess.run(
+                [sys.executable, str(out / "verify_pptx_deck.py"), str(out), str(inp)],
+                capture_output=True,
+                text=True,
+            )
             self.assertEqual(r_ver.returncode, 0, r_ver.stdout + r_ver.stderr)
 
             # Round-trip test: feed generated PPTX back as a template into init!
             (inp / "starter_template.pptx").write_bytes(pptx_p.read_bytes())
             r_init2 = subprocess.run(
-                [sys.executable, str(ENGINE), "init", "--case", str(inp / "sample-case.json"), "--input", str(inp), "--work", str(root / "work2"), "--output", str(root / "out2")],
-                capture_output=True, text=True,
+                [
+                    sys.executable,
+                    str(ENGINE),
+                    "init",
+                    "--case",
+                    str(inp / "sample-case.json"),
+                    "--input",
+                    str(inp),
+                    "--work",
+                    str(root / "work2"),
+                    "--output",
+                    str(root / "out2"),
+                ],
+                capture_output=True,
+                text=True,
             )
             self.assertEqual(r_init2.returncode, 0, r_init2.stdout + r_init2.stderr)
             inv2 = json.loads((root / "work2" / "pptx-inventory.json").read_text(encoding="utf-8"))

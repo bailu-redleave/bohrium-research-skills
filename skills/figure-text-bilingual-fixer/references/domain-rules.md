@@ -34,11 +34,8 @@ Exact label changes (follow spelling, case, units, subscripts/superscripts verba
 2. [Region / Position]: "<original_text>" -> REMOVE cleanly and restore local background
 
 Hard rules:
-- Do NOT abbreviate, paraphrase, or drop qualifiers/units (e.g., preserve mW vs MW, MAPs vs MMPs, minus sign, subscripts/superscripts, Greek letters).
+- Do NOT abbreviate, paraphrase, or drop qualifiers/units (e.g., preserve mW vs MW, minus sign, Greek letters).
 - Do NOT translate terms not listed above or alter arrows/legends/axis ticks.
-- For long title replacements: wrap cleanly into 2 balanced lines inside the title area without dropping qualifiers, colliding with arrows/boxes, or shrinking text too small.
-- For deleted labels/thresholds: erase the text and any attached leader/pointer cleanly and seamlessly restore the local background with zero ghosting.
-- For full-figure Chinese translation: translate EVERY listed English term strictly per the glossary, keep listed technical abbreviations/symbols verbatim, and render every Chinese stroke sharply without garbling.
 - Output at the exact same aspect ratio and crisp high resolution as the input.
 ```
 
@@ -56,3 +53,52 @@ Hard rules:
 | `labels[].box` | 局部改图 | 目标修改像素框 `[左, 上, 右, 下]`（右下不含） |
 | `labels[].verified_in_figure` | 通用 | 必须在实际目视查看终图并核对逐字无误后才可设为 `true` |
 | `contract_fields` | 通用 | 案例 `output_contract` 要求的附加顶层字段（不覆盖系统校验状态） |
+
+## 改图路径与独立复核
+
+### 轨道 A（优先：复杂科研图、纹理背景、上下标公式、整图流程图翻译）
+1. 查 `corpus-digest.md` 中的 `environment/resources.yaml` 与可用生图/编辑工具，将 `/input/original.png` 传入平台生图模型，按 `references/domain-rules.md` 模板给出精确修改清单（原词 → 权威目标词、目标语言、禁改区域），保存生图结果至 `/app/work/model_edited.png`（不虚报未发生的模型调用）。
+2. 执行自动尺寸对齐 + **框内羽化零漂移回贴**（消除生图模型常见分辨率微变与框外扩散漂移，数学保证 `outside_changed_pixels == 0` 且生成 `Before | After | Diff(×6)` + 2× 局部放大审核板 `/app/work/audit_sheet.png`）：
+
+```bash
+python3 -B "$S/label_fix_guard.py" composite \
+  --source /input/original.png --edited /app/work/model_edited.png \
+  --spec /app/work/labels-spec.json --output /app/output/figure.png \
+  --work /app/work --feather 3 --tone-match
+```
+
+- 仅当未手填逐项 `box` 时可加 `--auto-boxes` 自动聚类高变化区；在 `labels-spec.json` 写 `"edit_mode": "model_composite"` 与 `"composite_report": "composite-report.json"`。
+- 若整图流程图所有节点框整体随译文伸缩导致无法局部回贴，可直存模型终图至 `/app/output/figure.png`，在规格设 `"edit_mode": "model_full_canvas"` 并填写关键 `protected_boxes` 核验漂移。
+
+### 轨道 B（确定性精排：纯色/已去字底图的精准横排、双语两行、阈值删除或无生图模型）
+将去字底图存至 `/app/work/clean.png`（纯色底可逐项写 `background` 省去 `--clean`），在 `labels-spec.json` 写 `"edit_mode": "typeset"`、`"typeset_report": "layout.json"` 与每个不重叠 `box`（或 `erase_box` + `dark_ink_threshold`）：
+
+```bash
+python3 -B "$S/typeset.py" /input/original.png /app/work/labels-spec.json /app/output/figure.png /app/work/layout.json \
+  --rules /input/font_rules.json --clean /app/work/clean.png
+```
+
+工具自动按 `font_rules.json` 的 `px`/`pt` 交集取最大字号、保持数字+单位不断行、校验字形 cmap 及每行核心像素亮度比 `contrast_p10 >= 3.0`。
+
+发布复核、变更输出文件或对完整性有疑问时，另行执行下列核验。检查图稿及别名文件摘要、标签逐项确认和构建状态。
+
+```bash
+python3 -B /app/output/verify_labels_fix.py /app/output
+```
+
+### 原图与术语核对
+输入有多张图时按 case.json 的 image 选择原图。若声明的原图不存在，先确认文件，不能用缩略图或参考图替代。
+单语纠错时，en、zh 词条中的 wrong_variants 只能精确指向指定语言的唯一规范词。显式 source/target 的方向保持不变。
+同一拼写存在多个候选或图内出现多次时逐处核对。保留科学符号、上下标和单位，不能用字符串近似匹配自动改写。
+
+若要求 seam_audit.json，逐框查看内侧两像素环带的原图和成图色差，按白底 sRGB、D65 计算 ΔE76。
+环带变化只是复查线索。色差为零也要放大看框内字形和接缝。完成后核对 protected_mae 与 outside_changed_pixels。
+
+直排坐标标题可在对应 labels 项指定 rotate_degrees 为 90 或 -90，正角度为逆时针。给出完整竖向框，避开邻近刻度。
+先确认所用字体覆盖上下标和希腊字符。框宽允许时，将 2.4 × 10⁻³ mW 和 p < 0.001 等表达式各放在同一行。窄框需另查换行位置，保留人工指定的分行。仅旋转框内贴片，复核 local_ink_box、最小字号和框外像素。
+
+逐框核对 pixel_check 的 per_box_visible_pixels 和 visible_change_boxes。它们按白底合成后的实际可见变化计算，不能证明文字正确。另查 protected_changed_pixels 和未合成的框外差异。按任务另存的 fixed_figure.png 与接缝报告也需通过最后的文件核对。
+
+## 标签的人工确认
+
+先用待核对的规格运行下方 build 生成核对表。打开 `/app/work/audit_sheet.png` 与 `/app/output/figure.png` 原尺寸复核每一处修改：拼写、正负号、上下标、单位、双语两行（共用缩写填 `shared_label_reason`，纠错双语填 `approved_secondary`）、删除项（`action: "delete"`, `expected_text: ""`）及非目标图形无残影无偏移；若发现错字、截断或漂移，针对性返修（最多 1 轮）。全部目视确认后再将每项 `verified_in_figure`、`font_rules_followed`、`non_target_graphics_preserved` 置为 `true`（词表中确实未出现在原图的条目列入 `not_in_figure_terms`）：

@@ -1,31 +1,9 @@
-# Minimal Runnable Demo（合成示例，非正式评测案例）
+# 多步骤科研数据分析合成示例
 
-> `sample-case.json` 与 `sample-data.csv` 均为**最小合成演示数据**，用于验证 `init -> run -> reproduce_pipeline.py` 接口闭环，不冒充平台正式案例。
+合成剂量表共 15 行。两条对照组记录的数值相同，缺少试件编号，示例保留两行。响应值 45 被标记，主分析仍使用全部观察，另列敏感性结果。
 
-## 运行命令
+从技能根目录运行 `python3 -B examples/run_demo.py ../demo-04`。示例使用[这份规格](../../assets/pipeline-template.json)。
 
-```bash
-python3 -B scripts/pipeline_engine.py init \
-  --case examples/minimal-demo/sample-case.json \
-  --input examples/minimal-demo \
-  --work /tmp/da_demo_work \
-  --output /tmp/da_demo_out
+在 `output/analysis-report.md` 核对平均响应 17.11，再从 `output/report-bindings.csv` 找到全精度来源。查看等级相关和组间比较各自的分析分母。
 
-python3 -B scripts/pipeline_engine.py run \
-  --spec /tmp/da_demo_work/pipeline-spec.starter.json \
-  --case examples/minimal-demo/sample-case.json \
-  --input examples/minimal-demo \
-  --work /tmp/da_demo_work \
-  --output /tmp/da_demo_out
-
-python3 -B /tmp/da_demo_out/reproduce_pipeline.py \
-  --engine scripts/pipeline_engine.py \
-  --input examples/minimal-demo \
-  --case examples/minimal-demo/sample-case.json \
-  --work /tmp/da_repro_w --output /tmp/da_repro_o
-```
-
-## 示意输出摘要（示例）
-
-- `init` 输出 `data-inventory.json`、`data-dictionary.starter.csv`、`case-brief.md`（显示 15 行 × 4 列，含 1 行精确重复与 1 个异常高值）及早期 `partial` 检查点。
-- `run` 输出 `cleaned_data.csv`、`data-dictionary.csv`、`cleaning-ledger.csv`、`stats-summary.csv`、`metrics-registry.json`、`analysis-report.md`、`pipeline-spec.snapshot.json`、`reproduce_pipeline.py`、`validation.json` 与 `result.json`。
+换用实际数据时，根据工单重新核对字段、数值和交付文件。详见[使用说明](../../SKILL.md)。

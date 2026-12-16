@@ -1,48 +1,67 @@
 ---
 name: multistep-scientific-data-analysis
-description: Reproducible 5-stage scientific data analysis orchestrator for CSV/TSV/JSON tables and read-only SQLite databases. Performs immutable input snapshotting, full-column profiling, CSV-vs-SQLite parity auditing, non-blocking cleaning & join ledgers with fuzzy column recovery, assumption-checked parametric/non-parametric statistics (Welch t, exact DP Mann-Whitney U, Welch/one-way ANOVA, Kruskal-Wallis + Holm post-hoc, exact 2x2 Fisher, OLS with SE/CI/VIF/Breusch-Pagan/Shapiro/5-fold CV, correlation heatmaps), editable SVG/300-DPI PNG charts, single-source {{metric_key}} report backfill, and reproduce_pipeline.py delivery.
+description: >-
+  把科研表格的清洗、联表、派生变量、统计、图表和报告串成可复查的流程。逐行跟踪数据去向，逐项记录分析分母，按指标名称把结果填入报告。
 license: MIT
 metadata:
-  version: "3.1.1"
-  compatibility: "Python 3.9+ stdlib core (incl. sqlite3); optional NumPy/SciPy/Matplotlib/Pillow"
+  version: "3.4.2"
+  compatibility: "Python 3.9+ standard library with sqlite3. Optional SciPy, NumPy and Matplotlib"
 ---
 
-# 多步骤科研数据分析编排引擎（Multistep Scientific Data Analysis v3.1.1）
+# 多步骤科研数据分析
 
-> 预算护栏：**64 请求 / 900 秒 / 16,384 tokens**。坚持 **2 命令闭环（`init` 全列画像并预填 4 步开箱骨架 → 按需微调 `pipeline-spec.json` 与 `report-template.md` → `run` 非阻断执行、出图、同源回填与终验）**；详尽联表基数、精确秩检验、事后校正与占位符速查见 [references/stats-and-cleaning-rules.md](./references/stats-and-cleaning-rules.md)。
+先读数据字典和交付清单，明确主表的一行代表什么、哪些表需要连接、哪些问题独立作答。按清洗、分析、回填的顺序安排依赖，保留每一步的依据。
 
-```bash
-export SKILL_ROOT="${SKILL_ROOT:-/skills/weekly-skill}"
-```
+## 一、核对工单与材料
 
-## 第 1 步：只读快照、全列画像与 4 步开箱骨架预填（`init`）
+在同一个终端会话执行下列命令。若任务文件、输入或技能目录另有指定，请先调整变量。输入和程序目录保持只读，每项任务使用独立的工作目录和输出目录。
 
 ```bash
-python3 "$SKILL_ROOT/scripts/pipeline_engine.py" init \
-  --case /input/case.json --input /input --work /app/work --output /app/output
+SKILL_DIR="${SKILL_DIR:-/skills/weekly-skill}"
+INPUT="${INPUT:-/input}"
+CASE="${CASE:-$INPUT/case.json}"
+WORK="${WORK:-/app/work}"
+OUT="${OUT:-/app/output}"
+ENGINE="$SKILL_DIR/scripts/pipeline_engine.py"
+SPEC="$WORK/pipeline-spec.starter.json"
+python3 -B "$ENGINE" init --case "$CASE" --input "$INPUT" --work "$WORK" --output "$OUT"
 ```
 
-自动完成：登记 `/input/` SHA-256、只读 URI 核验 SQLite 实际可读表并计算 `source_parity`（含 `row_multiset_match` 逐行哈希对账）、全列不截断输出 `/app/work/case-brief.md` 与 `data-inventory.json`、生成**开箱即用的 4 步 `pipeline-spec.starter.json`**（仅对已核验存在的 SQLite 表附只读 `SQL1..3`、自动选定目标列 `flag_outliers_iqr`、预填 `A1` 描述统计 / `A2` 组间对比或相关 / `A3` 相关性热图 / `A4` OLS 多元回归，多表输入自动附带次表 `source_file` 分析）、精确占位符模板 `report-template.starter.md` 及早期 `partial` 检查点（含 `.checkpoint_sha`）。
+先读任务文件，列出 `case_id`、交付文件、必填字段与允许的状态。再读 `case-brief.md`、`data-inventory.json` 和 `data-dictionary.starter.csv`。确认主表、辅助表、同源副本、联表键和缺失码。
+检查点保存当前进度。打开 `$SPEC`，把自动建议改成与工单和原文一致的方案。
 
-## 第 2 步：按需定制声明式流水线与同源回填模板
-可直接复用或微调 `pipeline-spec.starter.json` → `/app/work/pipeline-spec.json` 与 `report-template.starter.md` → `/app/work/report-template.md`（用 `{{metric_key}}` / `{{A4.r2:.4f}}` 同源回填），严格遵守 6 条红线：
-1. **非阻断容错 + 安全硬拦截**：写操作 SQL（`DROP`/`DELETE`/`UPDATE`/`INSERT`/`ALTER`）与目录越界路径硬报错拦截；其余列名微差、空分组、可选键缺失、重复标记列或未知步骤自动执行模糊列名匹配或单步 `status: "partial_warning"` 软跳过并记录告警，绝不让单步边缘异常中断整条流水线。
-2. **非静默清洗与异常值先标后敏**：`cleaning_steps` 逐条写入 `cleaning-ledger.csv`（含每步 `status` 与行数前后对比）；默认 `flag_outliers_iqr` 非破坏标列并由 `group_compare` 自动计算全样本 vs 去异常值敏感性并输出 `sensitivity-summary.csv`。
-3. **只读 SQL 核验与多表编排**：`sql_queries` 执行只读核验并自动写入 `sql-audit.json` 与 `metrics-registry.json`（如 `{{SQL1.total_rows}}`）；单次 `run` 支持在 `analyses[]` 项上指定可选 `"source_file"` 跨多表联合分析（如 Concrete / Iris / Wine）。
-4. **参数/非参数双报 + 残差诊断 + Holm 多重校正**：
-   - `group_compare`：2 组报 Welch $t$（Cohen's $d$）+ 精确动态规划 Mann-Whitney $U$（$n\le 64$ 含并列精确计数）+ rank-biserial $r$；$\ge 3$ 组报 Welch/One-way ANOVA + Kruskal-Wallis + Holm 校正两两事后检验；
-   - `correlation` / `corr_matrix`：Pearson $r$ & Spearman $\rho$（$n\le 8$ 精确排列）+ 共线性预警与最多 16 列全标注热图；
-   - `ols_regression`：SE/$t$/$p$/95% CI/标准化 $\beta$/VIF/Durbin-Watson/**Breusch-Pagan 异方差检验**/残差 Shapiro 正态性/5 折 CV；
-   - `chi_square`：2×2 低期望自动切换双侧 Fisher 并附 Cramér's $V$；全部主检验统一 Holm-Bonferroni 校正。
-5. **出版级矢量/300-DPI 联图与单源回填**：默认输出可编辑 SVG。安装 Matplotlib 和 Pillow 后另存 300-DPI PNG/PDF，并自动拼合 `/app/output/summary_figure.png` 与 `/app/work/pipeline_charts_overview.png`；正文数字 100% 从 `metrics-registry.json` 回填。
-6. **5 阶段检查点与契约自适配**：落盘 `stage-checkpoints.json` 与 `result.json`（自动适配 `output_contract.required_fields`、`pipeline_steps`、`sqlite_audit_queries`、`metrics_reconciled` 与 `uncertainty`），缺依赖或局部降级如实披露，绝不伪造指标。
+## 二、填写本次规格
 
-## 第 3 步：一键执行、回填与终验（`run`）
+1. 在 `primary_source` 写相对文件名。SQLite 另给表名或只读查询。把独立的辅助表分析放在对应条目的 `source_file`，同一数据的不同导出副本先核对行数与共享字段。工单要求完整对账时，在返回明细的只读查询中加 `"compare_rows":{"text":["id","grp"],"numeric":["y"]}`，列名改为实际同名字段。对照清洗前的完整主表，保留前导零和重复次数。汇总查询仍用 `compare_metrics`。
+2. 逐项填写 `cleaning_steps`。先对照字典标记缺失、改名、统一单位，再做去重、联表和派生。每步说明依据，区分独立重复测量与重复录入。IQR 规则优先做标记。
+3. 对 `left_join` 明确 `on`、`columns` 和 `validate`。逐列确认键、基数及允许的失配。右表同键多行时先解决粒度，再做多对一联表。
+4. 每项 `analyses` 指定 `id`、`type`、字段和检验方向。按假设族设置 `family_id`。指定 `exclude_flagged_outliers` 时检查 `flag_col`，若筛选后没有样本，保留该分析不可估计的原因。
+5. 在 `report-template.starter.md` 编排结论，指标用 `{{分析编号.字段.指标}}`。示例 `{{D.response.mean:.2f}}` 需要名为 D 的描述统计和 response 字段。按实际任务替换自动建议，检查每个占位符。
+
+可参照[可执行示例](assets/pipeline-template.json)的字段组合。[参数和判读规则](references/stats-and-cleaning-rules.md)说明如何处理特殊输入。另见[查询核对与按需复现](references/domain-rules.md)。
+示例中的文件名、读数和结论只对应随包合成材料。
+
+## 三、生成并复核
 
 ```bash
-python3 "$SKILL_ROOT/scripts/pipeline_engine.py" run \
-  --spec /app/work/pipeline-spec.json --report-template /app/work/report-template.md \
-  --case /input/case.json --input /input --work /app/work --output /app/output
+python3 -B "$ENGINE" run --case "$CASE" --input "$INPUT" --work "$WORK" --output "$OUT" \
+  --spec "$SPEC" --report-template "$WORK/report-template.starter.md"
 ```
 
-检查 `validation.json`（确认 `valid == true`、`scorecard.unresolved_backfill_keys == 0` 且无 `[required_files]` 缺失告警）。逐项核对 `output_contract.required_files`，若合同要求额外自定义文件直接补齐至 `/app/output/` 即可（默认非阻断收敛不死锁）。按任务和可用依赖核对 `/app/output/` 产物（`result.json`、`cleaned_data.csv`、`cleaning-ledger.csv`、`stats-summary.csv`、`sensitivity-summary.csv`、`metrics-registry.json`、`analysis-report.md`、`summary_figure.png`、`chart_*.svg/.png`、`reproduce_pipeline.py`）；最终回复简明总结样本量变化、CSV-vs-SQLite 对账、核心效应量/原始与校正 $p$ 值、敏感性与异方差诊断及边界限制。
+核对 `validation.json` 的 `valid`。缺筛选列、重复联表键或错列时，暂停受影响的分析并说明原因。
+
+- 先看 `stage-checkpoints.json`，用 `row-lineage.csv`、`cleaning-ledger.csv` 和 `join-audit.json` 核对删行、重键、未匹配和未使用的右表记录。
+- 逐项比较 `analysis-samples.csv`、`descriptive-summary.csv`、`stats-summary.csv` 和 `sensitivity-summary.csv`。查看 `data-dictionary.csv` 中派生字段及联表字段的单位。
+- 从 `analysis-report.md` 抽取一个数，在 `report-bindings.csv` 找到键、精度和来源值，再查 `metrics-registry.json`。复跑脚本会逐份比较分析产物。
+
+先看 `validation.json` 和 `run-manifest.json`。核对实际文件、当前输入和本次构建记录。工单要求复现或关键结果有疑点时，按[复核说明](references/domain-rules.md)单独重算。
+
+```bash
+python3 -B "$OUT/verify_delivery.py" --input-dir "$INPUT" --report "$WORK/delivery-review.json"
+```
+
+## 四、交付与修正
+
+- 对照 `result.json` 和 `delivery-review.json`。只有必交件齐全且 `complete` 为真时才报告完成。
+- 联表或过滤失败时，明确哪些分析无法回答。只引用能追溯到有效样本与指标的数字。
+- 只对能定位的问题修正一轮，输入改变后重新 `init`。仍有缺口时交付已核实部分，列明限制和文件位置。

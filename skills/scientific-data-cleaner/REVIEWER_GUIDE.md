@@ -1,20 +1,29 @@
-# Reviewer Guide — `scientific-data-cleaner` v1.1.0
+# 科研转录表清洗与质控复核指南
 
-## Architecture Overview
+在技能根目录执行下列命令。它会新建示例目录、生成交付物并运行校验。
 
-| Component | Purpose |
-|---|---|
-| `SKILL.md` | Agent 2-command execution protocol (`init` -> declarative rule design -> `build`) |
-| `scripts/clean_engine.py` | Pure stdlib minimal-core engine: byte/encoding/zero-width/mojibake/cell profiling, deterministic inline & paired `unit_column` conversion (synchronized with `target_unit`), non-guessing ISO-8601 `role: "date"` normalization, `BDL`/`BQL`/`<LOD`/`ND` tagging, cleaned CSV writer (+ optional `cleaned_table.csv` mirror), zero-drift post-clean re-read statistics, `cleaning-audit-log.csv/.json`, `reproduce_clean.py` generator, and 9 deterministic guardrails |
-| `scripts/core_guardrails.py` | Shared strict JSON I/O, SHA-256 helpers, non-overwriting early partial checkpoint, strict `output_contract` (`properties` & `required_fields`) adapter & validator |
-| `references/domain-rules.md` | Missing-value taxonomy (`true_zero` vs `missing_entry`/`invalid_sentinel`/`not_detected`/`below_LOD`), encoding/date/unit conversion, deduplication, and physical QC policies |
-| `assets/clean-spec-template.json` | Reusable declarative `clean-spec.json` template |
-| `examples/minimal-demo/` | Synthetic dirty published aggregate table with UTF-8 BOM, mojibake `Âµg/mL`, full-width digits, `-999` sentinel, `<LOD`, true `0`, mixed `mg/L` vs `ug/L` units, physical outlier, and case/space near-duplicate primary key + data dictionary |
-| `tests/` | Strict E2E verification (`test_workflow.py` + `test_v11_minimal_core.py`) covering zero imputation, true-zero + unmapped unit, paired unit sync, `BDL`, UTF-16, ISO/ambiguous dates, input immutability, and live `reproduce_clean.py` CLI |
-| `benchmarks/run_ablation.py` | 6 adversarial probes confirming guardrail detection |
+```bash
+python3 -B examples/run_demo.py ../review-01
+```
 
-## Independent Verification Checklist
+## 从成品回到输入
 
-1. Run `python3 -B -m unittest discover -s tests -v` — verifies strict `init -> build -> reproduce_clean.py` pass with zero `.pyc` leakage.
-2. Run `python3 -B benchmarks/run_ablation.py` — confirms 6/6 adversarial probes trigger exact expected warnings.
-3. Inspect `/app/output/cleaning-audit-log.csv`, `cleaning-audit-log.json`, and `/app/output/cleaned/*_cleaned.csv` — verifies cell-level provenance and exact numeric identity with `data-quality-report.md`.
+合成水质表有 7 条转录记录。字典允许把 S-001 和 s 001 视为同一标识，按完整度合并后得到 6 行。500 ug/L 换算为 0.5 mg/L，实测 0 保留，pH 16.8 带越界标记。
+
+在 `output/cleaned/published_aggregate_cleaned.csv` 查看 S-003 至 S-006，再用 `output/record-map.csv` 找到前两行的去向。`replay/` 中的清洗表和审计记录应与初次输出一致。
+
+- 从 `cleaned/` 抽查保留的零、无效码、检出限、换算值和越界值。用 `record-map.csv` 对照原记录、代表记录与结果行号。
+- 按表核对原始行数减去合并条数等于结果行数。再对照 `quality-summary.json`、`data-quality-report.md` 和 `cleaning-audit-log.csv`，区分已修复、保留待查和无法读取。
+- 审查 `cleaning-rules.json` 中的单位与去重规则。重建脚本从原表再算一次清洗结果，输出应与交付副本一致。
+
+## 换一组条件再检查
+
+把列名互换后只为其中一列指定单位，检查另一列的文本是否原样保留。再把两次测量设成相同编号，分别写 ND 和 <LOD，核对冲突行和审计依据。
+
+在工作副本中改动输入后重新初始化。改动规格后重新构建。最后检查 `validation.json` 与 `run-manifest.json`，再用 [SKILL.md](SKILL.md) 的独立命令复核。
+
+文件校验能确认本次记录的输入和产物是否变化。研究设计、来源选择及结论范围还需结合原文和任务判断。
+
+## 边界复核
+
+将同一编号的 5、6 两个读数设为保留首行。清洗表留下 5，审计表能按来源行追到被舍弃的 6。去掉指定保留策略，确认冲突行都保留。

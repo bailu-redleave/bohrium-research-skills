@@ -1,84 +1,97 @@
 {
-  "case_id": "SYNTH-8",
-  "deck_title": "Rainfall across field sites",
-  "audience": "Research group",
-  "slide_count_target": 3,
+  "case_id": "DEMO_PPT_01",
+  "mode": "from_template",
+  "deck_title": "Monomer recovery at bench scale",
+  "output_pptx_name": "recovery.pptx",
+  "audience": "Materials research group",
   "time_budget_minutes": 3,
+  "slide_count_target": 3,
   "slides": [
     {
       "slide_number": 1,
-      "title": "How did rainfall vary across sites?",
-      "narrative_role": "question",
+      "narrative_role": "Study design",
+      "title": "Can more monomer be recovered?",
       "bullets": [
-        "Three gauges recorded the same storm.",
-        "All sites used the same instrument and reading time."
+        "Solvent-assisted depolymerization in a bench-scale reactor.",
+        "A synthetic example for the materials research group."
       ],
-      "speaker_notes": "The shared setup lets us compare the event across locations. First look at the central gauge.",
-      "seconds": 60,
+      "speaker_notes": "We compare monomer recovery under two processes. The reported conditions give us the basis for interpreting this comparison.",
+      "seconds": 25,
       "source_anchors": [
         {
-          "source_rel": "brief.md",
-          "locator": "Design",
-          "quote": "Three gauges tracked a single storm."
+          "source_rel": "demo_paper.md",
+          "locator": "Abstract",
+          "quote": "We demonstrate solvent-assisted thermal depolymerization across 64 polymer batches at 180 C for 45 min, achieving 91.4% monomer recovery (SD = 1.8%) compared with 72.0% for conventional pyrolysis."
+        },
+        {
+          "source_rel": "demo_paper.md",
+          "locator": "Methods",
+          "quote": "Batch reactions were carried out in 50 mL stainless-steel reactors with GC-MS quantification (n = 64)."
         }
-      ],
-      "layout_index": 1,
-      "master_index": 0
+      ]
     },
     {
       "slide_number": 2,
-      "title": "Central recorded the most rain",
-      "narrative_role": "finding",
+      "narrative_role": "Recovery",
+      "title": "Solvent assistance yielded higher recovery",
       "bullets": [
-        "Central received 19 mm.",
-        "South recorded 11 mm."
+        "The study reports **64 polymer batches** at 180 C for 45 min.",
+        "Recovery was measured by GC-MS."
       ],
-      "speaker_notes": "Start with the central column, then compare the stations on either side. These readings describe one storm.",
+      "speaker_notes": "Read the percentages down the right column. The source reports a standard deviation for the solvent-assisted process only, so the comparison does not establish the precision of the difference.",
       "seconds": 60,
       "source_anchors": [
         {
-          "source_rel": "brief.md",
-          "locator": "Results",
-          "quote": "The central site had the most rain."
+          "source_rel": "demo_paper.md",
+          "locator": "Abstract",
+          "quote": "We demonstrate solvent-assisted thermal depolymerization across 64 polymer batches at 180 C for 45 min, achieving 91.4% monomer recovery (SD = 1.8%) compared with 72.0% for conventional pyrolysis."
+        },
+        {
+          "source_rel": "demo_paper.md",
+          "locator": "Methods",
+          "quote": "Batch reactions were carried out in 50 mL stainless-steel reactors with GC-MS quantification (n = 64)."
         }
       ],
-      "layout_index": 3,
-      "master_index": 0,
-      "body_idx": 1,
-      "media_idx": 2,
-      "caption": "Figure A. Rainfall by site (mm)",
-      "chart": {
-        "source_rel": "rain.csv",
-        "category": "Site",
-        "series": [
-          "Rainfall (mm)"
+      "table": {
+        "headers": [
+          "Method",
+          "Recovery"
         ],
-        "kind": "column",
-        "axis_title": "Rainfall (mm)"
-      }
+        "rows": [
+          [
+            "Solvent-assisted",
+            "91.4%"
+          ],
+          [
+            "Conventional pyrolysis",
+            "72.0%"
+          ]
+        ]
+      },
+      "caption": "Monomer recovery under the reported conditions."
     },
     {
       "slide_number": 3,
-      "title": "One storm cannot establish a trend",
-      "narrative_role": "limitations",
+      "narrative_role": "Scope",
+      "title": "Industrial-scale performance remains open",
       "bullets": [
-        "The site comparison applies to this event.",
-        "Repeat measurements across seasons before drawing longer-term conclusions."
+        "Energy input declined by 34.5% in the reported comparison.",
+        "The study did not test reactors larger than 50 mL."
       ],
-      "speaker_notes": "A single event cannot tell us which site usually gets the most rain. The next study should repeat this comparison.",
-      "seconds": 60,
+      "speaker_notes": "The recovery measurements apply to the bench setup. A follow-up study should compare recovery and energy use with matched measurements at larger scale.",
+      "seconds": 35,
       "source_anchors": [
         {
-          "source_rel": "brief.md",
-          "locator": "Scope",
-          "quote": "One storm cannot establish a seasonal pattern."
+          "source_rel": "demo_paper.md",
+          "locator": "Methods",
+          "quote": "Batch reactions were carried out in 50 mL stainless-steel reactors with GC-MS quantification (n = 64)."
+        },
+        {
+          "source_rel": "demo_paper.md",
+          "locator": "Results and Limitations",
+          "quote": "Monomer yield reached 91.4% at 180 C while energy input declined by 34.5%. Scale-up beyond 50 mL reactors was not tested in this study."
         }
-      ],
-      "layout_index": 1,
-      "master_index": 0
+      ]
     }
-  ],
-  "mode": "from_template",
-  "template_rel": "target-template.pptx",
-  "starting_deck_rel": ""
+  ]
 }

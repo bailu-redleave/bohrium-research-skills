@@ -1,43 +1,67 @@
 ---
 name: statistical-analysis-interpreter
-description: Reproducible, assumption-checked statistical analysis engine for CSV, TSV, JSON and read-only SQLite scientific datasets. Supports CSV-vs-SQLite shared-column multiset parity, per-column missing-value codes, descriptive stats, Welch t / exact DP Mann-Whitney U (n<=64 with ties) + bootstrap median-diff CI, paired_t, Welch & one-way ANOVA, Kruskal-Wallis + Holm post-hoc, exact small-sample Spearman + bootstrap CI & 2x2 Fisher, OLS with SE/CI/std_beta/VIF/Durbin-Watson/Shapiro-Wilk/Breusch-Pagan heteroscedasticity diagnostics, IQR outlier sensitivity, statistical vs practical significance contrast, lightweight SVG diagnostic plots, and independent reproduce_stats.py delivery.
+description: >-
+  对 CSV、TSV、JSON 和 SQLite 进行描述统计、组间或配对比较、相关、列联分析与回归。按独立样本核对分母，报告效应量、区间、多重比较和敏感性结果。
 license: MIT
 metadata:
-  version: "3.1.0"
-  compatibility: "Python 3.9+ stdlib core (incl. sqlite3); optional NumPy/SciPy"
+  version: "3.4.2"
+  compatibility: "Python 3.9+ standard library with sqlite3. Optional NumPy and SciPy"
 ---
 
-# Statistical Analysis Interpreter（科研统计分析与结果解读引擎 v3.1）
+# 科研统计分析与结果解读
 
-> 预算护栏：**64 请求 / 900 秒 / 16,384 tokens**。坚持 **2 步闭环（`init` 画像并预填多表 starter → 先定统计口径并微调 `stats-spec.json` → `build` 执行、诊断出图与解读）**；详尽按列缺失码、配对检验、精确动态规划秩检验与复跑规范见 [references/domain-rules.md](./references/domain-rules.md)。
+先把工单写成可回答的统计问题。明确观测单位、主要结局、对照方向、研究设计和可解释范围，随后把每个判断连回分析编号和原始数据。
 
-## 硬红线
-1. **先定口径与主检验，绝不看 $p$ 值选检验**：先明确研究设计（`observational_dataset` 等）、独立观测单位、配对依据、比较方向（`group_a - group_b`）、主检验与多重检验族；多表 SQLite 必写 `table_name`，CSV 重名列/错宽行会自动停机核查。
-2. **精确 `N` 对账与按列缺失码**：所有统计量直接从 `/input/` 计算，`reported_n` 严格等于源表行数；当不同列复用同一编码（如 `NA` 为有效组名、`-999` 为数值缺失）时，必用 `missing_tokens_by_column` 按列配置。
-3. **假设核查、残差异方差、敏感性、诊断图与「统计显著 vs 科学实际意义」对照**：
-   - 同时输出参数与非参数结果（两组附确定性 Bootstrap 中位数差 95% CI、相关性附 Bootstrap Spearman $\rho$ 95% CI、多组自动附 Holm 校正两两 Welch $t$/MWU 事后检验）；
-   - OLS 自动输出标准化 $\beta$、VIF 共线性、Durbin-Watson、**残差正态性（Shapiro-Wilk / Jarque-Bera）与 Koenker Breusch-Pagan 异方差检验**；
-   - 自动完成 CSV-vs-SQLite 共享列逐行哈希对账、IQR 异常值敏感性对照（`statistical-assumptions-and-sensitivity.csv`）、轻量矢量诊断图（`diag_*.svg`）及**统计显著（Holm $p$）与效应量实际意义分级对照表**；观测数据绝不作因果定论，单观测组（$n\le 1$）、零方差或奇异回归不强报推断 $p$ 值。
+## 一、核对工单与材料
 
-## 第 1 步：只读数据画像、跨库对账与多表 Starter（`init`）
+在同一个终端会话执行下列命令。若任务文件、输入或技能目录另有指定，请先调整变量。输入和程序目录保持只读，每项任务使用独立的工作目录和输出目录。
 
 ```bash
-python3 /skills/weekly-skill/scripts/stats_engine.py init \
-  --case /input/case.json --input /input --work /app/work --output /app/output
-cp /app/work/stats-spec.starter.json /app/work/stats-spec.json
+SKILL_DIR="${SKILL_DIR:-/skills/weekly-skill}"
+INPUT="${INPUT:-/input}"
+CASE="${CASE:-$INPUT/case.json}"
+WORK="${WORK:-/app/work}"
+OUT="${OUT:-/app/output}"
+ENGINE="$SKILL_DIR/scripts/stats_engine.py"
+SPEC="$WORK/stats-spec.starter.json"
+python3 -B "$ENGINE" init --case "$CASE" --input "$INPUT" --work "$WORK" --output "$OUT"
 ```
 
-阅读 `/app/work/corpus-digest.md`（32 KB）与 `/app/work/data-profile.json`，核对精确行数、CSV-vs-SQLite 逐行对账、SQLite 表清单、重复行、缺测率、偏度/峰度、IQR 异常值及 `/input/case.json` `output_contract`。
+先读任务文件，列出 `case_id`、交付文件、必填字段与允许的状态。再读 `corpus-digest.md` 和 `data-profile.json`。用 `inputs-inventory.csv` 核对 CSV 与 SQLite 的来源、表名和行数，检查重复、缺失、常量列及其单位。
+检查点保存当前进度。打开 `$SPEC`，把自动建议改成与工单和原文一致的方案。
 
-## 第 2 步：编写分析规格并执行确定性统计（`build`）
-在 `/app/work/stats-spec.json` 填写 `study_design`、`cleaning_rules[]`、唯一 `analysis_id` 的 `analyses[]`（支持 `descriptive`、`two_group_comparison`、`paired_t`、`multi_group_comparison`、`correlation`、`ols_regression`、`categorical_chi2`、`sql_query`）、绑定 `analysis_id` 的 `interpretations[]` 与 `contract_fields`，可选写 `/app/work/answer.md`，运行：
+## 二、填写本次规格
+
+1. 在 `study_design` 说明研究设计，在 `cleaning_rules` 交代缺失、重复和异常值处理。按字段配置 `missing_tokens_by_column`。同一份数据的 CSV 与数据库副本先核对，再选一个来源分析。初筛按列名对齐，保留前导零和重复行，区分空串与数据库空值。遇到列名歧义或类型差异，先按字典确认再作判断。
+2. 每项 `analyses` 给出唯一 `analysis_id`、`source_rel`、`analysis_type` 和变量名。SQLite 补 `table_name`。`reported_n` 对应源表行数，实际分析分母由程序重算。`units` 记录现有单位。
+3. 独立试件可填 `unit_id` 检查重复。宽表前后测用 `paired_t` 的 `x_col` 和 `y_col`，长表补 `pair_id`、`condition_col`、`before_level`、`after_level`。先核对一名对象在每个阶段有几条记录。
+4. 按问题事先选 `primary_test` 和 `family_id`。比较均值、秩次或线性关系时，用相应效应和区间表达结果。有可解释的实际差异门槛时填写 `practical_threshold` 并注明依据。
+5. 每条 `interpretations` 绑定 `analysis_id`，填 `claim_id`，可用 `conclusion` 的 `{computed_summary}` 引用计算结果。补上可比性、潜在混杂和外推范围，避免把观察性关联写成干预效果。
+
+可参照[可执行示例](assets/stats-spec-template.json)的字段组合。[参数和判读规则](references/domain-rules.md)说明如何处理特殊输入。
+示例中的文件名、读数和结论只对应随包合成材料。
+
+## 三、生成并复核
 
 ```bash
-python3 /skills/weekly-skill/scripts/stats_engine.py build \
-  --spec /app/work/stats-spec.json --answer-file /app/work/answer.md \
-  --case /input/case.json --input /input --index /app/work/material-index.json \
-  --work /app/work --output /app/output
-python3 /app/output/verify_stats_analysis.py --output-dir /app/output --input-dir /input
+python3 -B "$ENGINE" build --case "$CASE" --input "$INPUT" --work "$WORK" --output "$OUT" \
+  --spec "$SPEC" --index "$WORK/material-index.json"
 ```
 
-核查 `/app/output/validation.json`（确认 `passed == true` 且无缺失的 `output_contract.required_files`）、`statistics.snapshot.json` 与 `statistical-report.md`，修正告警后重跑至 `PASS`。默认非阻断收敛（退出码 `0`），最终回复简明汇报数据行数、CSV-vs-SQLite 对账、假设与 Breusch-Pagan/残差正态性诊断、效应量/95% CI/原始与 Holm 校正 $p$ 值、统计显著 vs 科学实际意义判读、非因果边界与 `/app/output/` 清单。
+估计无法计算时先查分母和研究设计。若存在常量、样本不足或配对歧义，保留可报告的描述量与原因，再判断能回答哪一部分。
+
+- 对照 `sample-accounting.csv` 逐项核对源行数、剔除行、缺失字段、无效数字和独立分析单元。配对结果还要核对完整配对数与差值方向。
+- 阅读 `statistical-report.md` 和 `statistical-results.csv`。先看效应及区间，再看原始与校正后概率。用 `statistical-assumptions-and-sensitivity.csv` 复核去除异常值前后方法、样本量和方向。
+- 从 `data-provenance-audit.json` 找到来源。独立脚本检查交付文件，重算脚本按保存的计划重新计算各项分析。
+
+先看 `validation.json` 和 `run-manifest.json`。核对实际文件、当前输入和本次构建记录。工单要求复现或关键结果有疑点时，按[复核说明](references/domain-rules.md)单独重算。
+
+```bash
+python3 -B "$OUT/verify_delivery.py" --input-dir "$INPUT" --with-domain --report "$WORK/delivery-review.json"
+```
+
+## 四、交付与修正
+
+- 对照 `result.json` 和 `delivery-review.json`。只有必交件齐全且 `complete` 为真时才报告完成。
+- 声明 `compare_snapshot` 时逐值核对重复次数。样本不一致时把相关结论标为待核。
+- 只对能定位的问题修正一轮，输入改变后重新 `init`。仍有缺口时交付已核实部分，列明限制和文件位置。

@@ -29,6 +29,7 @@ import re
 from typing import Any
 
 CONTRACT_METADATA_KEYS = {
+    "required_fields", "required_files",
     "format", "output_file", "notes", "instructions", "description", "comment",
     "examples", "title", "$schema", "$id", "schema_version", "version",
 }
@@ -334,6 +335,7 @@ def validate_harness_contract(
     case_path: pathlib.Path | None = None,
     work_dir: pathlib.Path | None = None,
     harness_contract: bool = True,
+    pending_files: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     """Validate result.json strictly against Bohrium harness contract & checkpoint anti-bypass."""
     errors: list[str] = []
@@ -362,6 +364,26 @@ def validate_harness_contract(
                     errors.append(f"case_id mismatch: expected {case_obj['case_id']!r}, got {res_obj.get('case_id')!r}")
             contract = extract_contract_schema(case_obj)
             if contract:
+                keys = contract.get("required_fields")
+                if isinstance(keys, list):
+                    for key in keys:
+                        if isinstance(key, str) and key not in res_obj:
+                            errors.append(f"Missing required result field {key!r}")
+                files = contract.get("required_files")
+                if isinstance(files, list):
+                    root = result_path.parent.resolve()
+                    for entry in files:
+                        if isinstance(entry, dict) and entry.get("required") is False:
+                            continue
+                        rel = entry.get("path") if isinstance(entry, dict) else entry
+                        if not isinstance(rel, str) or rel in pending_files:
+                            continue
+                        target = (root / rel).resolve()
+                        if (not rel.strip() or target == root or pathlib.Path(rel).is_absolute()
+                                or not target.is_relative_to(root)
+                                or not ((target.is_file() and target.stat().st_size > 0)
+                                        or (target.is_dir() and any(p.is_file() and p.stat().st_size > 0 for p in target.rglob("*"))))):
+                            errors.append(f"Missing, empty or invalid requested output {rel!r}")
                 if "properties" in contract and isinstance(contract["properties"], dict):
                     if harness_contract:
                         for prop_name in contract["properties"]:

@@ -1,25 +1,21 @@
-# 科研绘图·系列图的素材与风格统一（v2.1）
+# 系列图素材与风格统一 · v2.2.4
+
+技能 `figure-series-style-unifier`
 
 ## 好任务
 
-论文与科研汇报中的系列插图常出现同类对象画法各异、色板与字体割裂、术语写法不一，以及新增或替换单张图时难以沿用既有规范的问题。本 Skill 面向“同一系列科研图稿的素材复用、风格统一与增量沿用”，覆盖可编辑 SVG 矢量图与平台生图模型位图两类场景，在完整保留科学内容、对象数量、箭头方向与数值单位的前提下，交付风格一致的系列成图与可继续复用的样式/素材配置文件。不自行捏造科学内容，也不将单一审美当作唯一标准。
+从参考样式提取色板、字体和图标映射，整理现有 SVG，或指导图像工具按同一套要求绘制新面板。 先确认修改范围、图稿尺寸、指定素材、语言和交付清单。遇到信息不足的区域，保留原图并指出需要补充的依据。
 
 ## 好作品
 
-采用 `init → 选轨统一 → build + 联图目视复核` 闭环架构（入口 [SKILL.md](SKILL.md)，详尽规则见 [references/domain-rules.md](references/domain-rules.md)）：
-1. **自动画像与偏差诊断（`init`）**：扫描全部输入 SVG、位图、`style.json`、`assets_map.json`、`terms.csv` 与 `environment/resources.yaml`，自动提取每张 SVG 的 `viewBox`、色板、偏差色值 `off_palette`、字体、线宽与图标槽位（含自动测框的 `<g>`/`circle`），提取每张输入位图的尺寸、宽高比、边缘底色与主色板，并自动预填 `terms.csv`。
-2. **双轨统一引擎（`scripts/series_style_engine.py`）**：
-   - **SVG 轨**：支持 `#rgb`/`#rrggbb`/`rgb()`/CSS 颜色名统一、整词术语替换、带 ID 与 `<style>` 类名隔离的素材槽位绑定（支持 `rect`/`image`/`circle`/`ellipse` 与自动测框 `<g>` 占位组）、`<marker>` 感知的多后端 PNG 渲染（含增补/替换 SVG 自动补渲染），以及逐标签数值/单位大小写/比较符/上下标/变换矩阵硬核验。
-   - **生图模型轨**：明确锚点首图锁定 + 全素材共同传入协议，提供跨图量化一致性审计（`aspect_ratio_spread`、`max_bg_rgb_delta`、量化调色板余弦相似度）、位图非空/区域墨迹/直箭头检查，并与 SVG 轨共享跨图联审拼版图 `series_contact_sheet.png`。
-3. **非阻断交付、契约路径对齐与独立验真（`build` + `verify_series_style.py`）**：输出统一成图、含 `reuse_recipe` 与 `consistency_audit` 的 `unified-style-config.json`、`assets-mapping.json`（并自动对齐 `output_contract` 指定的 JSON 路径）、`validation.json`、`result.json` 与独立复核脚本。
+复用同一图标时分别检查两个槽位、箭头和颜色。显式登记的新增位图必须经过当前文件的目视复核。文件或解码像素与已登记参考图、自动预览相同时，不能作为新图验收。
 
 ## 好效果
 
-全部验证基于本地合成 SVG 与合成位图离线完成（未接触平台隐藏素材，不编造线上分数）：
-- **全量单测**：通过 `tests/` 全部 17 项测试（涵盖 XML/CSS 归一、`#rgb`/`rgb()`/CSS 颜色名映射、含内部 `<style>` 隔离与自动测框的 `<g>`/`rect`/`image` 素材绑定与落位渲染、嵌套变换/数值/单位大小写/上下标/比较符防漂移、位图箭头与跨图一致性审计、`output_contract` 路径自动对齐及 `series_contact_sheet.png` 生成），0 失败、0 跳过。
-- **消融对抗**：通过 `benchmarks/run_ablation.py` 全部 6 项反作弊探针（缺风格令牌、缺目标 SVG、缺声明交付图、科学项丢失、空交付拦截、恶意/非法 SVG XML 拦截）。
-- **限制说明**：复杂 SVG 滤镜或字体缺失场景仍须目视核对联审图；位图区域墨迹与直箭头检查不替代对曲线箭头与复杂对象身份的人工/视觉模型核查。
+重复构建时，按 `series-manifest.json` 中的 `generated_figures` 和 `declared_figures` 核对新图与明确沿用的图。漏建的必交图或交付目录里未登记的文件会列在 `work/delivery-gaps.json`，原文件保留。`required_files` 支持路径字符串和带 `path` 的对象。
 
-## v3.0.0 增量升级说明
+流程图可保留静态 PNG 和 JPEG 原文件字节及宽高比。文字和箭头仍可编辑。遇到动图、全透明图或待确认的旋转方向时，保留复核提示。
 
-- v3.0.0 迭代：新增 `font_size_map` 与矩形 `border_radius` 统一样式、SVG 文本出界风险巡检、自动生成生图锚点提示词包 `/app/work/series-prompt-pack.md`、带主色块与底色标签的联图审核板及可复用 `series-style-guide.md`（18/18 单元测试通过）。
+用两枚可复用图标组织三个节点，输出可编辑 SVG、PNG 预览和联系图。按工作目录的 panel-readback.json 核对每条边和源素材。这个例子不需要图像服务。 在示例中检查左、右两个圆是否来自同一份素材。任意改变已验收 PNG 的一个像素后，独立验收应报告文件变化。
+
+查看[操作步骤](SKILL.md)和[可运行示例](README.md)。离线检查覆盖文件一致性和指定的图形属性，成图内容仍需目视复核。

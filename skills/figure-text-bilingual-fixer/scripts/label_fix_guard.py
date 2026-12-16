@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scientific Figure Text Correction & Bilingual Label Audit Engine (v2.0.0) for G04 (challenge-f2630d48).
+"""Scientific Figure Text Correction & Bilingual Label Audit Engine (v2.1.1) for G04 (challenge-f2630d48).
 
 Dual-track workflow:
   - Track A (Image-Model + Zero-Drift Composite): inspect environment/resources.yaml -> edit via
@@ -42,49 +42,9 @@ from core_guardrails import (
     write_text_lf,
 )
 
-ENGINE_VERSION = "2.0.2"
+ENGINE_VERSION = "2.1.1"
 VALID_LANG_MODES = {"zh", "en", "bilingual"}
 VALID_EDIT_MODES = {"typeset", "model_composite", "model_full_canvas", "external"}
-_TERM_META_KEYS = {
-    "case_id", "topic_id", "version", "title", "description", "notes", "note", "instructions",
-    "language", "target_language", "source_language", "requested_language_mode", "policy",
-    "rules", "font_rules", "schema", "schema_version", "source_file", "created_at", "updated_at",
-    "comment", "comments", "direction", "domain", "scope",
-}
-_KEEP_TERM_KEYS = (
-    "keep_english", "keep_terms", "preserve_terms", "do_not_translate",
-    "unchanged_terms", "keep_as_is", "preserved_abbreviations", "shared_symbols", "keep",
-)
-
-
-def _norm_term_text(s: str) -> str:
-    if not s:
-        return ""
-    for k, v in (("\u3000", " "), ("\u00a0", " "), ("（", "("), ("）", ")"), ("，", ","), ("：", ":"), ("；", ";"), ("\u2013", "-"), ("\u2014", "-"), ("\u2212", "-")):
-        s = s.replace(k, v)
-    s = re.sub(r"(?<=[\u3400-\u9fff])\s+(?=[\u3400-\u9fff])", "", s)
-    s = re.sub(r"(?<=[\u3400-\u9fff])[ \t]*\n+[ \t]*(?=[0-9A-Za-z])", "", s)
-    s = re.sub(r"(?<=[0-9A-Za-z])[ \t]*\n+[ \t]*(?=[\u3400-\u9fff])", "", s)
-    return re.sub(r"\s+", " ", s).strip()
-
-
-def _extract_keep_terms(terms_obj: Any) -> list[str]:
-    out: list[str] = []
-    seen: set[str] = set()
-    if not isinstance(terms_obj, dict):
-        return out
-    for k in _KEEP_TERM_KEYS:
-        val = terms_obj.get(k)
-        if isinstance(val, list):
-            for it in val:
-                s = it.strip() if isinstance(it, str) else (
-                    str(it.get("term") or it.get("text") or it.get("symbol") or it.get("en") or it.get("source") or "").strip()
-                    if isinstance(it, dict) else ""
-                )
-                if s and s not in seen:
-                    seen.add(s)
-                    out.append(s)
-    return out
 
 
 def _extract_terms(terms_obj: Any) -> list[dict[str, Any]]:
@@ -131,6 +91,9 @@ def _extract_terms(terms_obj: Any) -> list[dict[str, Any]]:
                 "zh": str(it.get("zh") or it.get("chinese") or it.get("zh_text") or "").strip(),
                 "explicit_dir": bool(has_explicit),
             }
+            variants = it.get("wrong_variants") or []
+            if isinstance(variants, list) and not has_explicit:
+                rec["wrong_variants"] = [v.strip() for v in variants if isinstance(v, str) and v.strip()]
             out.append(rec)
 
     if isinstance(terms_obj, dict):
@@ -142,16 +105,6 @@ def _extract_terms(terms_obj: Any) -> list[dict[str, Any]]:
             or terms_obj.get("entries")
             or terms_obj.get("pairs")
             or terms_obj.get("labels")
-            or terms_obj.get("replacements")
-            or terms_obj.get("translations")
-            or terms_obj.get("terminology")
-            or terms_obj.get("confirmed_terms")
-            or terms_obj.get("confirmed_glossary")
-            or terms_obj.get("term_map")
-            or terms_obj.get("dictionary")
-            or terms_obj.get("en_to_zh")
-            or terms_obj.get("zh_to_en")
-            or terms_obj.get("glossary_terms")
         )
         if isinstance(items, list):
             for it in items:
@@ -159,11 +112,10 @@ def _extract_terms(terms_obj: Any) -> list[dict[str, Any]]:
                     _from_row(it)
         elif isinstance(items, dict):
             for k, v in items.items():
-                if isinstance(v, str) and str(k).strip().lower() not in _TERM_META_KEYS:
-                    out.append({"source": str(k).strip(), "target": v.strip(), "en": "", "zh": "", "explicit_dir": True})
+                out.append({"source": str(k).strip(), "target": str(v).strip(), "en": "", "zh": "", "explicit_dir": True})
         else:
             for k, v in terms_obj.items():
-                if isinstance(v, str) and str(k).strip().lower() not in _TERM_META_KEYS:
+                if isinstance(v, str):
                     out.append({"source": str(k).strip(), "target": v.strip(), "en": "", "zh": "", "explicit_dir": True})
     elif isinstance(terms_obj, list):
         for it in terms_obj:
@@ -173,6 +125,12 @@ def _extract_terms(terms_obj: Any) -> list[dict[str, Any]]:
 
 
 def _find_source_image(input_dir: pathlib.Path, case_obj: dict[str, Any]) -> pathlib.Path | None:
+    declared = case_obj.get("image")
+    if isinstance(declared, str):
+        src = (input_dir / declared).resolve()
+        if src.is_relative_to(input_dir.resolve()) and src.is_file() and src.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
+            return src
+        return None
     direct = input_dir / "original.png"
     if direct.is_file():
         return direct
@@ -246,7 +204,6 @@ def cmd_init(args: argparse.Namespace) -> int:
     font_rules = read_json_strict(input_dir / "font_rules.json") if (input_dir / "font_rules.json").is_file() else {}
     terms_raw = read_json_strict(input_dir / "terms.json") if (input_dir / "terms.json").is_file() else None
     terms_list = _extract_terms(terms_raw) if terms_raw is not None else []
-    keep_terms = _extract_keep_terms(terms_raw) if terms_raw is not None else []
     task_md = (input_dir / "task.md").read_text(encoding="utf-8", errors="replace") if (input_dir / "task.md").exists() else ""
     scope_txt = (input_dir / "capability_scope.json").read_text(encoding="utf-8", errors="replace") if (input_dir / "capability_scope.json").is_file() else ""
 
@@ -316,15 +273,9 @@ def cmd_init(args: argparse.Namespace) -> int:
         "```",
         "",
         "## 3. 权威术语对照 (`terms.json`)",
-        *[f"- `{t['source']}` => `{t['target']}`" for t in terms_list],
+        *[f"- `{t['source']}` => `{t['target']}`" for t in terms_list[:50]],
         "",
     ]
-    if keep_terms:
-        digest += [
-            "## 3b. 原样保留不译术语 (`keep_terms`)",
-            "- " + ", ".join(f"`{k}`" for k in keep_terms),
-            "",
-        ]
     if ocr_info.get("boxes"):
         digest += [
             "## 4. OCR 检测候选文本框（供定位参考，仍须目视核对原图）",
@@ -442,6 +393,10 @@ def main() -> int:
         lc = json.loads((out / "labels_check.json").read_text(encoding="utf-8"))
         if (out / "figure.png").is_file() and hashlib.sha256((out / "figure.png").read_bytes()).hexdigest() != lc.get("figure_sha256"):
             errs.append("figure changed")
+        for alias, sha in lc.get("output_checksums", dict()).items():
+            artifact = out / alias
+            if not artifact.is_file() or hashlib.sha256(artifact.read_bytes()).hexdigest() != sha:
+                errs.append("changed or missing:" + alias)
         if any(item.get("verified_in_figure") is not True for item in lc.get("labels", [])):
             errs.append("unverified")
         if (out / "validation.json").is_file() and not json.loads((out / "validation.json").read_text(encoding="utf-8")).get("passed"):
@@ -459,6 +414,41 @@ def main() -> int:
 if __name__ == "__main__":
     sys.exit(main())
 """
+
+
+def _edge_color_change(old, new, boxes):
+    """CIE76 change *within* the inner two pixels, not a visual seam verdict."""
+    import math
+    from functools import lru_cache
+    @lru_cache(maxsize=2048)
+    def lab(pixel):
+        a = pixel[3]/255
+        rgb = [a*u/255 + 1-a for u in pixel[:3]]
+        r, g, b = [u/12.92 if u <= .04045 else ((u+.055)/1.055)**2.4 for u in rgb]
+        def f(x):
+            return x**(1/3) if x > (6/29)**3 else x/(3*(6/29)**2) + 4/29
+        x = f((.4124564*r + .3575761*g + .1804375*b)/.95047)
+        y = f(.2126729*r + .7151522*g + .072175*b)
+        z = f((.0193339*r + .119192*g + .9503041*b)/1.08883)
+        return (116*y-16, 500*(x-y), 200*(y-z))
+    data = []
+    before, after = old.load(), new.load()
+    for box in boxes:
+        l, t, r, b = box
+        count = changed = 0
+        total = peak = 0.0
+        for y in range(t,b):
+            xs = range(l,r) if y-t < 2 or b-y <= 2 or r-l <= 4 else (l,l+1,r-2,r-1)
+            for x in xs:
+                count += 1
+                if before[x,y] != after[x,y]:
+                    changed += 1
+                    delta = math.dist(lab(before[x,y]),lab(after[x,y]))
+                    total += delta
+                    peak = max(peak,delta)
+        data.append(dict(box=box, samples=count, changed_pixels=changed,
+                         mean_delta_e76=round(total/max(1,count),5), max_delta_e76=round(peak,5)))
+    return data
 
 
 def inspect_png(
@@ -515,7 +505,21 @@ def inspect_png(
             raise ValueError("unchanged edit region")
         ImageDraw.Draw(outside).rectangle([x, y, r - 1, t - 1], fill=0)
     report["outside_changed_pixels"] = _nonzero(outside) if boxes else None
+    report["edge_band"] = _edge_color_change(old, cmp_new, boxes)
     report["per_box_pixels"] = [_nonzero(mask.crop(b)) for b in boxes]
+    # Hidden RGB below zero alpha can change bytes without changing a visible glyph.
+    def visible(image):
+        return Image.alpha_composite(Image.new("RGBA", image.size, "white"), image).convert("RGB")
+    visible_diff = ImageChops.difference(visible(old), visible(cmp_new))
+    rc, gc, bc = visible_diff.split()
+    seen = ImageChops.lighter(ImageChops.lighter(rc, gc), bc)
+    report["visible_changed_pixels"] = _nonzero(seen)
+    report["per_box_visible_pixels"] = [_nonzero(seen.crop(box)) for box in boxes]
+    report["visible_change_boxes"] = []
+    for box in boxes:
+        area = seen.crop(box).getbbox()
+        report["visible_change_boxes"].append(
+            [coord + box[i%2] for i, coord in enumerate(area)] if area else None)
     if protected_boxes:
         prot_roi = Image.new("L", old.size, 0)
         pdraw = ImageDraw.Draw(prot_roi)
@@ -523,6 +527,8 @@ def inspect_png(
             pdraw.rectangle([pb[0], pb[1], pb[2] - 1, pb[3] - 1], fill=255)
         hist = mask.histogram(prot_roi)
         tot = sum(hist)
+        report["protected_pixels"] = tot
+        report["protected_changed_pixels"] = sum(hist[1:])
         report["protected_mae"] = round((sum(i * c for i, c in enumerate(hist)) / float(tot)) if tot else 0.0, 4)
     report["source_sha256"] = sha256_file(src)
     return report
@@ -591,9 +597,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         for l in labels
         if isinstance(l, dict)
     }
-    checked_norm_pairs = {(_norm_term_text(a), _norm_term_text(b)) for a, b in checked_pairs}
     excluded = _glossary_exclusions(spec)
-    excluded_norm = {(_norm_term_text(a), _norm_term_text(b)) for a, b in excluded}
     if lang == "en":
         raw = input_dir / "terms.json"
         obj = read_json_strict(raw) if raw.is_file() else {}
@@ -607,16 +611,27 @@ def cmd_build(args: argparse.Namespace) -> int:
             {**t, "source": t["target"], "target": t["source"]} if (t.get("source"), t.get("target")) in reversible else t
             for t in req_terms
         ]
+    variant_targets = {}
+    if lang in {"en", "zh"}:
+        for term in req_terms:
+            for word in term.get("wrong_variants", []):
+                if term.get(lang):
+                    variant_targets.setdefault(word, set()).add(term[lang])
+        for word, correction in sorted(checked_pairs):
+            if word in variant_targets and variant_targets[word] != {correction}:
+                errors.append("ambiguous_or_unauthorized_variant: " + word)
     for t in req_terms:
         src_t, tgt_t = str(t.get("source", "")).strip(), str(t.get("target", "")).strip()
         if not (src_t and tgt_t):
             continue
-        ns, nt = _norm_term_text(src_t), _norm_term_text(tgt_t)
-        if (src_t, tgt_t) in excluded or (src_t, "") in excluded or (ns, nt) in excluded_norm or (ns, "") in excluded_norm:
+        if (src_t, tgt_t) in excluded or (src_t, "") in excluded:
             continue
-        if (src_t, tgt_t) not in checked_pairs and (ns, nt) not in checked_norm_pairs:
+        if lang in {"en", "zh"} and any((word, t.get(lang)) in checked_pairs and
+                variant_targets.get(word) == {t.get(lang)} for word in t.get("wrong_variants", [])):
+            continue
+        if (src_t, tgt_t) not in checked_pairs:
             # In bilingual mode with non-explicit en/zh rows, also allow reversed orientation if user noted zh->en
-            if lang == "bilingual" and not t.get("explicit_dir", True) and ((tgt_t, src_t) in checked_pairs or (nt, ns) in checked_norm_pairs):
+            if lang == "bilingual" and not t.get("explicit_dir", True) and (tgt_t, src_t) in checked_pairs:
                 continue
             errors.append(f"terms_glossary_mismatch: required mapping `{src_t} => {tgt_t}` missing or altered in labels[]")
 
@@ -652,19 +667,20 @@ def cmd_build(args: argparse.Namespace) -> int:
     evidence: Any = None
     composite_ev: Any = None
     audit_meta: Any = None
-    src = _find_source_image(input_dir, case_obj) or (input_dir / "original.png")
+    src = _find_source_image(input_dir, case_obj)
+    if src is None and case_obj.get("image"):
+        errors.append("declared_source_unavailable")
+        src = input_dir / ".unavailable-source"
+    src = src or (input_dir / "original.png")
     protected_boxes = spec.get("protected_boxes") if isinstance(spec.get("protected_boxes"), list) else []
 
     try:
         explicit = [x["box"] for x in labels if isinstance(x, dict) and x.get("box")]
         boxes = spec.get("edit_boxes") or explicit
 
-        # Load composite report first if Track A (model_composite); auto-discover if omitted in spec
-        comp_rel = spec.get("composite_report")
-        if not comp_rel and edit_mode == "model_composite" and (work_dir / "composite-report.json").is_file():
-            comp_rel = "composite-report.json"
-        if comp_rel:
-            cp = (work_dir / comp_rel).resolve()
+        # Load composite report first if Track A (model_composite)
+        if spec.get("composite_report"):
+            cp = (work_dir / spec["composite_report"]).resolve()
             if not cp.is_relative_to(work_dir.resolve()):
                 raise ValueError("composite_report outside work")
             composite_ev = read_json_strict(cp)
@@ -681,9 +697,7 @@ def cmd_build(args: argparse.Namespace) -> int:
             if explicit and (len(explicit) != len(labels) or (spec.get("edit_boxes") and boxes != explicit)):
                 errors.append("incomplete or inconsistent label boxes")
             for i, box in enumerate(boxes):
-                # In model_composite, allow widened adjacent edit boxes to touch each other while still strictly protecting protected_boxes
-                against = protected_boxes if edit_mode == "model_composite" else (boxes[:i] + protected_boxes)
-                if any(_ts.overlap(box, v) for v in against):
+                if any(_ts.overlap(box, v) for v in boxes[:i] + protected_boxes):
                     errors.append("overlap with protected or other region")
             # Enforce 1-to-1 box count for typeset/external modes (auto-grouped composite boxes are allowed)
             if not (composite_ev and composite_ev.get("auto_detected_boxes")) and len(boxes) != len(labels):
@@ -697,6 +711,8 @@ def cmd_build(args: argparse.Namespace) -> int:
             for job, r in zip(labels, evidence["regions"]):
                 if job.get("action") == "delete":
                     continue
+                if job.get("rotate_degrees",0) != r.get("rotate_degrees",0):
+                    errors.append("inspect unsupported or mismatched text rotation")
                 visible = r.get("visible_pixels_by_line", [])
                 lines = r.get("text", "").split("\n")
                 if not visible or len(visible) != len(lines) or not all(isinstance(c, int) and c > 0 for c in visible):
@@ -724,9 +740,9 @@ def cmd_build(args: argparse.Namespace) -> int:
         if (output_dir / "figure.png").is_file():
             if edit_mode == "model_full_canvas":
                 pixel = inspect_png(src, output_dir / "figure.png", [], allow_resize=True, protected_boxes=protected_boxes)
-                max_mae = float(spec.get("max_protected_mae", 24.0))
+                max_mae = float(spec.get("max_protected_mae", 12.0))
                 if pixel.get("protected_mae") is not None and pixel["protected_mae"] > max_mae:
-                    warnings.append(f"protected_region_drift_review: mae={pixel['protected_mae']} > {max_mae}")
+                    errors.append(f"protected_region_drift_too_high: mae={pixel['protected_mae']} > {max_mae}")
                 if pixel.get("registered_comparison"):
                     warnings.append(f"figure size {pixel['size']} differed from source {pixel.get('source_size')}; consider composite registration")
             else:
@@ -735,6 +751,11 @@ def cmd_build(args: argparse.Namespace) -> int:
                     errors.append("outside_target_region_changed")
                 if src.is_file() and not boxes:
                     errors.append("provide edit_boxes for original.png")
+            for i, value in enumerate(pixel.get("per_box_visible_pixels", [])):
+                if not value:
+                    warnings.append(f"Box {i+1} changed only in color channels hidden on white. Review on the intended background.")
+            if protected_boxes and not pixel.get("protected_pixels", 0):
+                errors.append("protected_boxes_outside_source")
             # Emit visual audit sheet in /app/work whenever original & output exist
             if src.is_file():
                 try:
@@ -772,17 +793,34 @@ def cmd_build(args: argparse.Namespace) -> int:
                 base_result[k] = v
 
     contract = case_obj.get("output_contract", {})
-    allowed_pngs = {"figure.png"}
     if isinstance(contract, dict):
-        for _, cv in contract.items():
-            if isinstance(cv, dict) and cv.get("type") == "path":
-                rv = str(cv.get("value") or "").strip()
-                if rv.lower().endswith(".png"):
-                    allowed_pngs.add(pathlib.Path(rv).name)
-    extra_pngs = sorted(p.name for p in output_dir.glob("*.png") if p.name not in allowed_pngs)
-    if extra_pngs:
-        errors.append(f"unrequested_extra_png_in_output: {extra_pngs} (deliver ONLY figure.png in the requested language)")
-    if isinstance(contract, dict):
+        files = contract.get("required_files") or []
+        requested = set(contract.get("required_fields") or []) | set(contract.get("properties") or {})
+        rings = pixel.get("edge_band") or []
+        review = ["Review inner edge of region " + str(i+1) for i, r in enumerate(rings) if r["changed_pixels"]]
+        if not rings:
+            review.append("No registered label boundaries available.")
+        if "seam_audit.json" in files:
+            write_json_lf(output_dir / "seam_audit.json", {
+                "method": "CIE76 on sRGB D65 over white, two-pixel inner band, before versus after",
+                "state": "review" if review else "unchanged_inner_band", "bands": rings,
+                "outside_changed_pixels": pixel.get("outside_changed_pixels"), "warnings": review})
+        if "fixed_figure.png" in files and (output_dir / "figure.png").is_file():
+            (output_dir / "fixed_figure.png").write_bytes((output_dir / "figure.png").read_bytes())
+        if "edit-prompt-pack.md" in files:
+            lines = ["# Label edits for review", "", "Change only the listed regions. Preserve axes, scales and curves.",
+                     "Target language: " + lang, "Protected boxes: " + str(protected_boxes)]
+            for item in labels:
+                if isinstance(item, dict):
+                    lines.append("- {label_id} {box} | {original_text} → {display}".format(
+                        label_id=item.get("label_id"), box=item.get("box"),
+                        original_text=item.get("original_text"), display=item.get("display_text",item.get("expected_text"))))
+            write_text_lf(output_dir / "edit-prompt-pack.md", "\n".join(lines))
+        extra = {"target_language": lang, "replacements_applied": [
+            {"label_id": l.get("label_id"), "from": l.get("original_text"), "to": l.get("expected_text")}
+            for l in labels if isinstance(l, dict) and l.get("verified_in_figure") is True and not errors],
+            "seam_warnings": review}
+        base_result.update({k:v for k,v in extra.items() if k in requested})
         for k, v in contract.items():
             if isinstance(v, dict) and v.get("type") == "path":
                 rel = v.get("value") or base_result.get(k)
@@ -809,6 +847,8 @@ def cmd_build(args: argparse.Namespace) -> int:
         "labels_verified_count": verified,
         "figure_sha256": sha256_file(output_dir / "figure.png") if (output_dir / "figure.png").is_file() else None,
         "pixel_check": pixel,
+        "output_checksums": {k:sha256_file(output_dir/k) for k in ("fixed_figure.png","seam_audit.json","edit-prompt-pack.md")
+                             if isinstance(contract,dict) and k in (contract.get("required_files") or []) and (output_dir/k).is_file()},
         "composite": composite_ev,
         "typesetting": evidence,
         "audit_sheet": audit_meta,
@@ -822,7 +862,7 @@ def cmd_build(args: argparse.Namespace) -> int:
     adapted = adapt_result_to_contract(base_result, case_obj)
     write_json_lf(output_dir / "result.json", adapted)
     clear_checkpoint_marker(work_dir)
-    check = validate_harness_contract(output_dir / "result.json", case_p if case_p.is_file() else None, work_dir)
+    check = validate_harness_contract(output_dir / "result.json", case_p if case_p.is_file() else None, work_dir, pending_files=("validation.json",))
     if check["errors"]:
         errors.extend(check["errors"])
         base_result["status"] = "partial"
@@ -851,7 +891,7 @@ def cmd_build(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Scientific Figure Text & Bilingual Label Guard v2.0 (G04).")
+    parser = argparse.ArgumentParser(description="Scientific Figure Text & Bilingual Label Guard v2.1.1 (G04).")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_i = sub.add_parser("init", help="Inspect inputs, discover container fonts, render coordinate grid, and write starter spec")
