@@ -3,11 +3,11 @@ name: paper-to-slides-architect
 description: Non-blocking evidence-grounded academic slide deck engine from research papers (PDF/MD/DOCX/CSV) with page-specific anchors, executive KPI metric strips, left/right 2-column layouts, normalized native editable CSV charts and tables, bounded PDF crops, structured speaker notes, usable-seconds pacing, title/footer-safe PDF overflow fixfit, and verified PPTX/PDF/contact-sheet delivery.
 license: MIT
 metadata:
-  version: "3.1.0"
+  version: "3.2.0"
   compatibility: "Python 3.9+ with python-pptx, Pillow (optional PyMuPDF / LibreOffice)"
 ---
 
-# 论文转学术 PPT 引擎（Paper-to-Slides Architect v3.1）
+# 论文转学术 PPT 引擎（Paper-to-Slides Architect v3.2）
 
 > 预算护栏：**64 请求 / 900 秒 / 16,384 tokens**。采用 **全量盘点 (`init`) → 规划循证讲稿与图文 → 非阻断构建与视觉核对 (`build`)** 两命令闭环；完整字段字典（`kpi_cards`、`media_side`、`claim_links`、`chart.evidence`、`pdf_crop`）见 [references/domain-rules.md](./references/domain-rules.md)。
 
@@ -46,6 +46,6 @@ python3 "$S" build --spec /app/work/deck-spec.json --index /app/work/material-in
 python3 /app/output/verify_pptx_deck.py /app/output /input
 ```
 
-- **100% 非阻断交付**：默认模式（不加 `--strict`）下，所有软性密度/措辞/锚点提示均降级写入 `validation.json["warnings"]`，只要 `slides[]` 非空即完整构建 `.pptx`、真 PDF、逐页 PNG、`deck_contact_sheet.png`（同步落盘 `/app/work/` 与 `/app/output/`）、`evidence-map.md/.csv`、`speaker-notes.md`、`delivery-hashes.json` 与 `result.json`。
+- **非阻断落盘 + 显式自纠闭环**：默认模式（不加 `--strict`）下始终先完整产出 `.pptx`、真 PDF、逐页 PNG、`deck_contact_sheet.png`、`evidence-map.md/.csv`、`claim-source-map.json`、`speaker-notes.md` 与 `result.json`（退出码 `0`）；若存在缺图、页数偏差、未锚定数值、媒体跳过或文本溢出，标准输出会明确打印 `BUILD NEEDS_FIX` 与逐条 `[FIX]` 清单。
 - **标题/页脚零误伤 `fixfit`**：若 PyMuPDF 检出正文区真实出界，自动最多执行 2 轮温和正文微调（严禁触碰 `idx == 0` 标题、页脚/页码占位符与母版继承字号，正文保底 `>= 13 pt`）。
-- 打开 `/app/output/deck_contact_sheet.png` 一图通览全部页面检查排版与数字，必要时修订 `deck-spec.json` 重跑，并确认 `verify_pptx_deck.py` 通过。
+- 务必逐条处理 `BUILD NEEDS_FIX` 并打开 `/app/output/deck_contact_sheet.png` 通览排版与数字，修订 `deck-spec.json` 重跑至 `BUILD PASS`（最多 2 轮），最后确认 `verify_pptx_deck.py` 通过。

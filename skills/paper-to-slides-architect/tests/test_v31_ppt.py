@@ -309,7 +309,10 @@ class TestPpt08V31(unittest.TestCase):
                 capture_output=True, text=True,
             )
             self.assertEqual(r_def.returncode, 0, r_def.stdout + r_def.stderr)
+            self.assertIn("BUILD NEEDS_FIX", r_def.stdout)
+            self.assertIn("[FIX]:", r_def.stdout)
             val_def = json.loads((out_def / "validation.json").read_text(encoding="utf-8"))
+            self.assertTrue(val_def.get("needs_fix"))
             self.assertTrue(any("64%" in w for w in val_def["warnings"]), val_def["warnings"])
             res_def = json.loads((out_def / "result.json").read_text(encoding="utf-8"))
             ec = res_def["evidence_coverage"]

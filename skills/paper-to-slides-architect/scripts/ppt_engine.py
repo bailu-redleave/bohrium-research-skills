@@ -71,11 +71,16 @@ from core_guardrails import (
 
 import native_deck as native
 import evidence
-ENGINE_VERSION = "3.1.0"
+ENGINE_VERSION = "3.2.0"
 DEFAULT_PPTX_NAME = "academic-presentation.pptx"
 
 
-def _resolve_pptx_name(spec: dict[str, Any], case_obj: dict[str, Any]) -> str:
+def _resolve_pptx_name(
+    spec: dict[str, Any],
+    case_obj: dict[str, Any],
+    workorder_obj: dict[str, Any] | None = None,
+    task_md: str = "",
+) -> str:
     explicit = str(spec.get("output_pptx_name") or "").strip()
     if explicit and "/" not in explicit and "\\" not in explicit and explicit.lower().endswith(".pptx"):
         return explicit
@@ -95,11 +100,24 @@ def _resolve_pptx_name(spec: dict[str, Any], case_obj: dict[str, Any]) -> str:
         req_files = contract.get("required_files")
         if isinstance(req_files, list):
             for rf in req_files:
-                s = str(rf or "").strip()
+                s = str(rf.get("path") if isinstance(rf, dict) else (rf or "")).strip()
                 if s.lower().endswith(".pptx") and "backup" not in s.lower():
                     bn = pathlib.Path(s).name
                     if bn:
                         return bn
+    if isinstance(workorder_obj, dict):
+        for k in ("output_pptx_name", "editable_source", "output_file", "output_pptx"):
+            cand = str(workorder_obj.get(k) or "").strip()
+            if cand.lower().endswith(".pptx") and "backup" not in cand.lower():
+                bn = pathlib.Path(cand).name
+                if bn:
+                    return bn
+    if task_md:
+        m = re.search(r"/app/output/([A-Za-z0-9_.-]+\.pptx)\b", task_md)
+        if m and "backup" not in m.group(1).lower():
+            return m.group(1)
+        if re.search(r"\bpresentation\.pptx\b", task_md):
+            return "presentation.pptx"
     return DEFAULT_PPTX_NAME
 
 SKIP_META = {"case.json", "sample-case.json", "task.md", "readme.md"}
@@ -680,7 +698,11 @@ def _build_pptx_deck(
             W, H = int(prs.slide_width), int(prs.slide_height)
             is_cover_sl = (idx == 1 and (lay_idx == 0 or "title slide" in (layout.name or "").lower() or "cover" in (layout.name or "").lower()))
             if sl.shapes.title and sl.shapes.title.has_text_frame:
-                native.format_title_safely(prs, sl.shapes.title, str(sl_spec.get("title", "")).strip(), is_cover=is_cover_sl)
+                try:
+                    native.format_title_safely(prs, sl.shapes.title, str(sl_spec.get("title", "")).strip(), is_cover=is_cover_sl)
+                except Exception as exc:
+                    sl.shapes.title.text_frame.text = native.strip_md_bold(str(sl_spec.get("title", ""))).strip()
+                    notes.append(f"Slide {idx}: title format fallback ({exc}).")
 
             bullets = [str(b).strip() for b in sl_spec.get("bullets", []) if str(b).strip()]
             if not sl.shapes.title and sl_spec.get("title"):
@@ -689,7 +711,11 @@ def _build_pptx_deck(
                 heading.text_frame.text = native.strip_md_bold(str(sl_spec["title"])).strip()
                 heading.text_frame.paragraphs[0].font.size = Pt(24)
                 heading.text_frame.paragraphs[0].font.bold = True
-            kpi_y_top = native.add_kpi_strip(prs, sl, sl_spec.get("kpi_cards"), accent_rgb=accent_rgb)
+            try:
+                kpi_y_top = native.add_kpi_strip(prs, sl, sl_spec.get("kpi_cards"), accent_rgb=accent_rgb)
+            except Exception as exc:
+                kpi_y_top = None
+                notes.append(f"Slide {idx}: kpi_cards skipped ({exc}).")
             if sl_spec.get("body_idx") is not None:
                 try:
                     native.slot(sl, sl_spec["body_idx"])
@@ -746,9 +772,15 @@ def _build_pptx_deck(
                 if strict:
                     raise
                 notes.append(f"Slide {idx}: media skipped ({exc}).")
-            native.add_source_footer(prs, sl, sl_spec, idx, len(slides_spec))
+            try:
+                native.add_source_footer(prs, sl, sl_spec, idx, len(slides_spec))
+            except Exception as exc:
+                notes.append(f"Slide {idx}: source footer skipped ({exc}).")
             if sl_spec.get("speaker_notes"):
-                sl.notes_slide.notes_text_frame.text = evidence.format_speaker_notes(sl_spec["speaker_notes"])
+                try:
+                    sl.notes_slide.notes_text_frame.text = evidence.format_speaker_notes(sl_spec["speaker_notes"])
+                except Exception as exc:
+                    notes.append(f"Slide {idx}: speaker notes warning ({exc}).")
 
             diffs.append({
                 "slide_number": idx,
@@ -1057,7 +1089,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         "mode": wo_mode,
         "template_rel": tpl_guess,
         "starting_deck_rel": start_guess,
-        "output_pptx_name": _resolve_pptx_name({}, case_obj),
+        "output_pptx_name": _resolve_pptx_name({}, case_obj, workorder_obj=workorder_obj, task_md=task_md),
         "deck_title": "Academic Presentation Title",
         "audience": wo_audience,
         "time_budget_minutes": wo_minutes,
@@ -1313,15 +1345,17 @@ def cmd_build(args: argparse.Namespace) -> int:
     if fatal_errors:
         return failure(fatal_errors)
 
-    # Build PPTX (auto-aligning filename from output_contract or default, 100% non-blocking in default mode)
-    pptx_name = _resolve_pptx_name(spec, case_obj)
+    # Build PPTX (auto-aligning filename from output_contract/workorder/task.md; never silently drop master template!)
+    task_md_build = (input_dir / "task.md").read_text(encoding="utf-8", errors="replace") if (input_dir / "task.md").is_file() else ""
+    pptx_name = _resolve_pptx_name(spec, case_obj, task_md=task_md_build)
     pptx_path = output_dir / pptx_name
     try:
         backend_used, diffs, build_notes = _build_pptx_deck(pptx_path, spec, input_dir, strict=bool(args.strict))
     except Exception as exc:
         if args.strict:
             return failure([str(exc)])
-        warnings.append(f"python_pptx_fallback: {exc}")
+        fatal_errors.append(f"pptx_build_error: {exc}")
+        warnings.append(f"pptx_build_error_fallback: {exc}")
         _write_stdlib_pptx(pptx_path, str(spec.get("deck_title", "Academic Presentation")), slides_spec)
         backend_used, diffs, build_notes = "stdlib_ooxml", [{"slide_number": i, "action": "stdlib_fallback", "after_title": str(s.get("title", ""))} for i, s in enumerate(slides_spec, 1) if isinstance(s, dict)], []
     if len(diffs) != len(slides_spec):
@@ -1649,14 +1683,29 @@ def cmd_build(args: argparse.Namespace) -> int:
         "actual_slide_count": actual_slides,
         "preview_status": preview_info["status"],
     }
+    actionable_fixes = list(effective_errors) + [
+        s for s in strict_issues if s not in effective_errors
+    ] + [
+        n for n in build_notes if any(k in n.lower() for k in ("skipped", "fallback", "error", "incompatible"))
+    ] + [
+        f"audit:{q}" for q in quality.get("issues", [])
+        if any(k in q for k in ("PDF text mismatch", "text extends beyond", "missing glyph", "missing PDF crop", "differs from CSV"))
+    ]
+    validation["needs_fix"] = len(actionable_fixes) > 0
+    validation["actionable_fixes"] = actionable_fixes[:12]
     write_json_lf(output_dir / "validation.json", validation)
 
     sealed = {f: sha256_file(output_dir / f) for f in deliverables if (output_dir / f).is_file()}
     write_json_lf(output_dir / "delivery-hashes.json", sealed)
 
     if effective_errors:
-        print(f"BUILD FAIL: {len(effective_errors)} error(s): {effective_errors}")
+        print(f"BUILD FAIL: {len(effective_errors)} error(s): {effective_errors[:6]}")
         return 1 if args.strict else 0
+    if actionable_fixes:
+        print(f"BUILD NEEDS_FIX (PPTX+PDF saved — fix these {len(actionable_fixes)} issue(s) and re-run build): case_id={cid} slides={actual_slides} backend={backend_used} preview={preview_info['status']}")
+        for fx in actionable_fixes[:8]:
+            print(f"  [FIX]: {fx}")
+        return 0
     print(f"BUILD PASS: case_id={cid} slides={actual_slides} backend={backend_used} preview={preview_info['status']} warnings={len(warnings)}")
     return 0
 
